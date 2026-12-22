@@ -38,15 +38,15 @@ test('the debug driver exists after start, with the developer flag', async () =>
 });
 
 test('a normal driver is not a developer and cannot use admin tools', async () => {
-  const { token } = await login('driver@uni.test', 'password123');
+  const { token } = await login('driver@demo.test', 'password123');
   assert.equal((await call('/me', token)).body.developer, false);
   assert.equal((await call('/admin/users', token)).status, 403);
 });
 
-test('the debug driver can open admin tools; a student cannot', async () => {
+test('the debug driver can open admin tools; a rider cannot', async () => {
   const dev = await login(MAIL, PASS);
   assert.equal((await call('/admin/users', dev.token)).status, 200);
-  const st = await login('student@uni.test', 'password123');
+  const st = await login('rider@demo.test', 'password123');
   assert.equal((await call('/admin/users', st.token)).status, 403);
 });
 
@@ -56,7 +56,7 @@ test('the debug driver has no rights over other customers', async () => {
 });
 
 test('the debug driver can take a bus that another driver is driving', async () => {
-  const dev = await login(MAIL, PASS), driver = await login('driver@uni.test', 'password123');
+  const dev = await login(MAIL, PASS), driver = await login('driver@demo.test', 'password123');
   const routes = (await call('/routes', dev.token)).body;
   const bus = (await call('/me', driver.token)).body.bus;
   const start = (token) => call('/driver/trips', token, { method: 'POST', body: JSON.stringify({ route_id: routes[0].id, bus_id: bus.id, direction: 'incoming' }) });

@@ -4,11 +4,11 @@ import { useOrg } from './brand.js';
 import { useLiveBuses } from './useLiveBuses.jsx';
 import { tripStatus, StatusPill } from './TripCard.jsx';
 import DayPicker, { dayOf, dayTitle } from './DayPicker.jsx';
-import { iconOf, isFaculty } from './busIcons.js';
+import { iconOf, isPriority } from './busIcons.js';
 import { useMyRoute } from './myRoute.js';
 import ConfirmModal from './ConfirmModal.jsx';
 
-const AUDIENCE = { all: null, students: 'Students', staff: 'Faculty & officers' };
+const AUDIENCE = { all: null, regular: 'Regular riders', priority: 'Priority riders' };
 
 function status(trip, bus) {
   if (!trip.active) return trip.endReason === 'driver' ? ['wait', 'Ended early'] : trip.endReason === 'admin' ? ['done', 'Ended by admin'] : ['done', '✓ Finished'];
@@ -34,7 +34,7 @@ function Block({ trips, busById, onShow, isAdmin }) {
     <div className="board-row" role="row" style={{ '--route': t.color }}>
       <div className="board-route" role="cell">
         <strong>{t.routeName}</strong>
-        <span className="muted small">{t.direction === 'outgoing' ? '← From campus' : '→ To campus'}</span>
+        <span className="muted small">{t.direction === 'outgoing' ? '← From base' : '→ To base'}</span>
         {t.custom && <span className="pill wait">Changed for this trip</span>}
         {t.note && <span className="small">⚠ {t.note}</span>}
         {trips.some((x) => x.active) && <button className="ghost small no-print" onClick={() => onShow(trips.find((x) => x.active))}>Show on map</button>}
@@ -51,7 +51,7 @@ function Block({ trips, busById, onShow, isAdmin }) {
           const bus = busById[x.busId], [tone, text] = status(x, bus);
           return (
             <div key={x.id} className="board-bus">
-              <div role="cell"><strong>{isFaculty(bus, x) && <span className="pill fc">FC</span>} {iconOf(bus).emoji} {x.busName}</strong><span className="muted small">{x.plate}</span></div>
+              <div role="cell"><strong>{isPriority(bus, x) && <span className="pill fc">★</span>} {iconOf(bus).emoji} {x.busName}</strong><span className="muted small">{x.plate}</span></div>
               <div role="cell"><strong>{x.driverName}</strong>{x.driverPhone && <a href={`tel:${x.driverPhone.replace(/[^\d+]/g, '')}`}>📞 {x.driverPhone}</a>}{x.self && isAdmin && <span className="muted small no-print">Chosen by the driver</span>}</div>
               <div role="cell" className="pills"><span className={`pill ${tone}`}>{text}</span>{x.active && <StatusPill bus={bus} />}</div>
             </div>
@@ -100,8 +100,8 @@ function Notices({ notices, routes, isAdmin, onError }) {
 
 function PrintSchedule({ day, trips, busById, notices }) {
   const groups = [
-    ['', trips.filter((t) => t.audience !== 'staff')],
-    ["For Faculty and Officers' Bus:", trips.filter((t) => t.audience === 'staff')],
+    ['', trips.filter((t) => t.audience !== 'priority')],
+    ["Priority riders:", trips.filter((t) => t.audience === 'priority')],
   ].filter(([, list]) => list.length > 0);
   const dayNotices = notices.filter((n) => dayOf(n.created_at) === day);
 
@@ -132,9 +132,9 @@ function PrintSchedule({ day, trips, busById, notices }) {
                   <tr key={`${t.id}-${s.id}`}>
                     {i === 0 && (
                       <td rowSpan={stops.length} className="pt-route">
-                        {t.audience === 'staff' && <span className="pt-fc">FC </span>}
+                        {t.audience === 'priority' && <span className="pt-fc">★ </span>}
                         <strong>{t.routeName}</strong>
-                        {t.direction === 'outgoing' && <span>(From campus)</span>}
+                        {t.direction === 'outgoing' && <span>(From base)</span>}
                       </td>
                     )}
                     <td className="pt-stop">
@@ -147,7 +147,7 @@ function PrintSchedule({ day, trips, busById, notices }) {
                           const [tone, text] = status(x, busById[x.busId]);
                           return (
                             <div key={x.id}>
-                              {isFaculty(busById[x.busId], x) && <span className="pt-fc">FC </span>}
+                              {isPriority(busById[x.busId], x) && <span className="pt-fc">★ </span>}
                               <strong>{x.driverName}{x.driverPhone ? `: ${x.driverPhone}` : ''}</strong>
                               <span className={`pt-st pt-st-${tone}`}> · {x.active && busById[x.busId]?.online ? '● ' : ''}{text}</span>
                             </div>
@@ -227,7 +227,7 @@ export default function Dashboard({ isAdmin, onMap, onNewTrip }) {
           <PrintSchedule day={day} trips={trips} busById={busById} notices={notices} />
           <section className="board-day">
           <header><span>{org.name}</span><h2>Bus Schedule</h2><strong>{dayTitle(day)}</strong></header>
-          {['all', 'students', 'staff'].map((who) => {
+          {['all', 'regular', 'priority'].map((who) => {
             const group = trips.filter((t) => t.audience === who);
             return group.length > 0 && (
               <div key={who} role="table" aria-label={AUDIENCE[who] ? `For ${AUDIENCE[who]}` : 'For everyone'}>

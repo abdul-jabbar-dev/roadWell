@@ -29,9 +29,9 @@ export default function Login({ onLogin }) {
         <input type="email" placeholder="Email" value={f.email} onChange={set('email')} required autoComplete="username" />
         <input type="password" placeholder="Password (min 8 chars)" value={f.password} onChange={set('password')} required minLength={mode === 'register' ? 8 : 1} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} />
         {err && <div className="error">{err}</div>}
-        <button disabled={busy}>{mode === 'login' ? 'Login' : 'Create student account'}</button>
+        <button disabled={busy}>{mode === 'login' ? 'Login' : 'Create rider account'}</button>
         <button type="button" className="ghost" onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setErr(''); }}>
-          {mode === 'login' ? 'New student? Register' : 'Have an account? Login'}
+          {mode === 'login' ? 'New rider? Register' : 'Have an account? Login'}
         </button>
       </form>
     </div>

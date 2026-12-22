@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 
-// The route a student follows. Kept on this device and shared by the map and the dashboard.
+// The route a rider follows. Kept on this device and shared by the map and the dashboard.
 const KEY = 'routewell.myRoute';
 const listeners = new Set();
 const subscribe = (l) => { listeners.add(l); return () => listeners.delete(l); };

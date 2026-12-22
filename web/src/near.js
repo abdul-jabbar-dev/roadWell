@@ -1,4 +1,4 @@
-// What is around the student: for every route, the nearest stop, the nearest point of its road,
+// What is around the rider: for every route, the nearest stop, the nearest point of its road,
 // and when the next bus is at each. Everything is worked out in this browser.
 import { locate, measure, stopsAt } from './line.js';
 

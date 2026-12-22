@@ -1,6 +1,6 @@
 import { snapToPolyline, projectOnSegment, haversine } from './geo.js';
 
-const FALLBACK_SPEED = 6; // m/s (~22 km/h), typical campus/city bus average
+const FALLBACK_SPEED = 6; // m/s (~22 km/h), typical base/city bus average
 const MAX_OFF_ROUTE_M = 150; // farther than this from the route => bus is off route
 
 const MIN_SPEED = 2;   // m/s

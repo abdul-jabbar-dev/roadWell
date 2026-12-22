@@ -16,10 +16,10 @@ function beep() {
   tone.stop(audio.currentTime + 0.35);
 }
 
-/** The student's own stop: the next bus, when to set off, an alert, and "I am waiting". */
+/** The rider's own stop: the next bus, when to set off, an alert, and "I am waiting". */
 export default function SmartStop({ stop, buses, trips, waiting, walkMin, onUnset }) {
   const [chosenWalk, setWalk] = useState(() => saved('routewell.walk', 5));
-  const walk = walkMin ?? chosenWalk; // from where the student is, when that is known
+  const walk = walkMin ?? chosenWalk; // from where the rider is, when that is known
   const [alerts, setAlerts] = useState(() => saved('routewell.alert', 0) === 1);
   const [mine, setMine] = useState(null); // the stop I said I am waiting at
   const [error, setError] = useState('');

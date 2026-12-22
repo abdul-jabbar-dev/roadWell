@@ -9,9 +9,9 @@ export async function loadOrgs() {
 }
 export const orgOf = (id) => orgs.get(id) ?? null;
 export const orgByCode = (code) => [...orgs.values()].find((o) => o.join_code === code) ?? null;
-export const campusOf = (id) => { const o = orgs.get(id); return o && { name: o.campus_name, lat: o.campus_lat, lng: o.campus_lng }; };
-/** Is this point at some customer's campus? Used only to choose which way round a road path is worked out. */
-export const atAnyCampus = (p) => [...orgs.values()].some((o) => haversine(p, { lat: o.campus_lat, lng: o.campus_lng }) < 200);
+export const baseOf = (id) => { const o = orgs.get(id); return o && { name: o.base_name, lat: o.base_lat, lng: o.base_lng }; };
+/** Is this point at some customer's base? Used only to choose which way round a road path is worked out. */
+export const atAnyBase = (p) => [...orgs.values()].some((o) => haversine(p, { lat: o.base_lat, lng: o.base_lng }) < 200);
 
 const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // none that look alike
 export const newJoinCode = () => Array.from({ length: 8 }, () => LETTERS[crypto.randomInt(LETTERS.length)]).join('');

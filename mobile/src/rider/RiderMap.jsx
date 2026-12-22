@@ -11,7 +11,7 @@ import { fmtEta } from '../format.js';
 import { c, themed } from '../theme.js';
 import STREETS from '../streets.json';
 
-import { CAMPUS } from '../campus.js';
+import { BASE } from '../base.js';
 const ROUND = { 'line-cap': 'round', 'line-join': 'round' };
 
 /**
@@ -106,7 +106,7 @@ function RiderMap({ lines, trips, main, lineOf, buses, selected, follow, onFollo
         scaleBar scaleBarPosition={{ top: 80, left: 14 }} onDidFinishLoadingMap={() => setReady(true)}
         onPress={(e) => { if (picking) { const [lng, lat] = e.nativeEvent.lngLat; onPick({ lat, lng }); } }}
         onRegionWillChange={(e) => { if (e.nativeEvent.userInteraction) onFollowEnd(); }} onRegionIsChanging={onMove} onRegionDidChange={onMove}>
-        <Camera ref={camera} initialViewState={{ center: me ? [me.lng, me.lat] : CAMPUS, zoom: 13 }} minZoom={SERVICE_AREA.minZoom} maxZoom={19} maxBounds={SERVICE_AREA.bounds} />
+        <Camera ref={camera} initialViewState={{ center: me ? [me.lng, me.lat] : BASE, zoom: 13 }} minZoom={SERVICE_AREA.minZoom} maxZoom={19} maxBounds={SERVICE_AREA.bounds} />
 
         <Shape id="idle" data={idle} paint={{ 'line-color': '#9aa5b8', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, ['case', ['==', ['get', 'main'], 1], 3, 2.1], 17, ['case', ['==', ['get', 'main'], 1], 7.5, 5.25]], 'line-opacity': 0.55 }} />
         <Shape id="planned" data={planned} layout={{ 'line-cap': 'butt', 'line-join': 'round' }} paint={{ 'line-color': ['get', 'color'], 'line-width': width(5), 'line-opacity': 0.95, 'line-dasharray': [4, 1.6, 1, 1.6] }} />

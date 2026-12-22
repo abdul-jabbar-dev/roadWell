@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 import * as SecureStore from 'expo-secure-store';
 import { File, Paths } from 'expo-file-system';
 
-// What this person chose: their route, stop, walking time, alerts, whether they are a student or faculty, and `ready`: the first questions are answered.
+// What this person chose: their route, stop, walking time, alerts, whether they are a rider or priority, and `ready`: the first questions are answered.
 // It stays on the phone.
 // Notification choices: `alerts` is the master switch; then one switch for each kind, how early to be told, sound, vibration and quiet hours.
 const START = {

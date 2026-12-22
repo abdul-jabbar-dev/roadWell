@@ -9,10 +9,10 @@ import { notFree } from '../src/ride.js';
 const src = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
 const files = ['Driver.jsx', 'Ride.jsx', 'Schedule.jsx', 'Riders.jsx', 'Account.jsx', 'Login.jsx', 'App.jsx', 'alerts.js', 'tracking.js', 'ride.js'];
 // Texts made in a loop or by a table, so they are not written inside t('…'): listed here.
-const TABLES = ['My ride', 'Schedule', 'Account', 'Traffic jam', 'Running late', 'Accident', 'To university', 'From university', 'Empty', 'Seats free', 'Full', 'Broken', 'Nobody on board', 'Still room to sit', 'No more seats', 'Cannot go on',
+const TABLES = ['My ride', 'Schedule', 'Account', 'Traffic jam', 'Running late', 'Accident', 'To base', 'From base', 'Empty', 'Seats free', 'Full', 'Broken', 'Nobody on board', 'Still room to sit', 'No more seats', 'Cannot go on',
   'Show {n} bus not free', 'Show {n} buses not free', 'Hide {n} bus not free', 'Hide {n} buses not free', 'Cannot reach the server.', 'Cannot reach the server. Trying again…', 'Cannot reach the server. Check your internet connection.', 'No internet. Trying again…', 'Stopped',
   'Your login has expired. Please log in again.', 'Location permission is needed. Allow it for MIU Driver in the phone settings.', 'Choose "Precise" location for MIU Driver in the phone settings.', 'Turn on Location (GPS) on this phone.', 'Invalid login credentials',
-  'This app is for drivers. Ask the admin to make your account a driver.', 'Notice · {route}', 'Notice from the university'];
+  'This app is for drivers. Ask the admin to make your account a driver.', 'Notice · {route}', 'Notice from the base'];
 
 test('every text the driver app shows has a Bangla version', () => {
   const used = new Set(TABLES);

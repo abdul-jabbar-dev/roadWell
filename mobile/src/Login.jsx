@@ -31,7 +31,7 @@ export default function Login({ onDone }) {
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
       <ScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">
-        <Image source={LOGO} style={s.logo} resizeMode="contain" accessibilityLabel={`Manarat International University Transport, ${isRider ? 'student and faculty' : 'driver'}`} />
+        <Image source={LOGO} style={s.logo} resizeMode="contain" accessibilityLabel={`Routewell, ${isRider ? 'rider and priority' : 'driver'}`} />
         {joining && <TextInput style={s.input} placeholder={t('Your name')} placeholderTextColor={c.muted} value={name} onChangeText={setName} autoComplete="name" />}
         <TextInput style={s.input} placeholder={t('Email')} placeholderTextColor={c.muted} value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" autoComplete="email" />
         <View style={s.password}>

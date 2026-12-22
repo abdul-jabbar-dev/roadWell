@@ -2,7 +2,7 @@
 const SPARE_S = 120;
 
 /**
- * Should the student set off? `eta`: seconds until the bus is at their stop. `walk`: minutes they need to get there.
+ * Should the rider set off? `eta`: seconds until the bus is at their stop. `walk`: minutes they need to get there.
  * Returns { tone, text, go } where go means "tell them now".
  */
 export function advice(eta, walk) {

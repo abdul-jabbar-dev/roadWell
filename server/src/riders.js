@@ -1,11 +1,11 @@
 // "I am waiting here" and automatic boarding. Live only: kept in memory, never in the database.
 //
-// A student who taps "I'm waiting here" sends a position every few seconds. If that position stays within
-// 100 ft (30.48 m) of a running bus for 10 seconds, the student is counted as ON THE BUS and is no longer
+// A rider who taps "I'm waiting here" sends a position every few seconds. If that position stays within
+// 100 ft (30.48 m) of a running bus for 10 seconds, the rider is counted as ON THE BUS and is no longer
 // "waiting". Nobody has to press a button. A phone may also send its position WITHOUT saying "I'm waiting"
 // (`wants: false`): nobody sees that person until they are on a bus, then they show as on that bus, like everyone else.
-// Whoever boards is no longer "waiting" anywhere. When the student drifts away from the bus (or the trip ends,
-// or the phone goes quiet) the student is removed again.
+// Whoever boards is no longer "waiting" anywhere. When the rider drifts away from the bus (or the trip ends,
+// or the phone goes quiet) the rider is removed again.
 import { haversine } from './geo.js';
 import { setWaiting } from './waiting.js';
 
@@ -23,13 +23,13 @@ let listener = () => {};
 export const onRiders = (fn) => { listener = fn; };
 
 const ID = /^[A-Za-z0-9-]{4,20}$/;
-/** What a student chooses to show: a name and an ID such as 2630CSE50466. Shown to everyone. */
+/** What a rider chooses to show: a name and an ID such as 2630CSE50466. Shown to everyone. */
 export function cleanProfile(raw = {}, fallbackName = '') {
-  const studentId = typeof raw.studentId === 'string' && ID.test(raw.studentId.trim()) ? raw.studentId.trim().toUpperCase() : null;
+  const memberId = typeof raw.memberId === 'string' && ID.test(raw.memberId.trim()) ? raw.memberId.trim().toUpperCase() : null;
   const name = String(raw.name ?? fallbackName).trim().slice(0, 60) || fallbackName;
   const avatarUrl = typeof raw.avatarUrl === 'string' && /^https:\/\/\S{3,300}$/.test(raw.avatarUrl) ? raw.avatarUrl : null;
   const phone = typeof raw.phone === 'string' && /^\+?[\d -]{6,20}$/.test(raw.phone) ? raw.phone : null; // for the driver and the admin only
-  return { name, studentId, faculty: raw.faculty === true, avatarUrl, phone };
+  return { name, memberId, priority: raw.priority === true, avatarUrl, phone };
 }
 
 /** A bus a person could be on: running a trip and sending its position. */
@@ -45,7 +45,7 @@ const nearest = (fix, buses) => {
 };
 
 /**
- * The student sent a position. `buses` are the current bus views.
+ * The rider sent a position. `buses` are the current bus views.
  * Returns { state: 'waiting' | 'onboard', busId, busName }.
  */
 export function update(user, fix, buses, now = Date.now()) {
@@ -110,18 +110,18 @@ export function prune(buses, now = Date.now()) {
   return orgs.size > 0;
 }
 
-const byPriority = (a, b) => Number(b.faculty) - Number(a.faculty) || a.since - b.since; // faculty first, then who came first
-const publicOf = (r) => ({ name: r.name, studentId: r.studentId, faculty: r.faculty });
+const byPriority = (a, b) => Number(b.priority) - Number(a.priority) || a.since - b.since; // priority first, then who came first
+const publicOf = (r) => ({ name: r.name, memberId: r.memberId, priority: r.priority });
 
-/** Public: what every student and driver may see. Counts, plus the name and ID people chose to show. */
+/** Public: what every rider and driver may see. Counts, plus the name and ID people chose to show. */
 export function summary(orgId) {
   const own = [...riders.values()].filter((r) => r.orgId === orgId);
   const waiting = own.filter((r) => r.state === 'waiting' && r.wants).sort(byPriority);
   const onboard = {};
   for (const r of own.filter((x) => x.state === 'onboard').sort(byPriority)) (onboard[r.busId] ??= []).push(publicOf(r));
   return {
-    waiting: { count: waiting.length, faculty: waiting.filter((r) => r.faculty).length, people: waiting.map(publicOf) },
-    onboard: Object.fromEntries(Object.entries(onboard).map(([busId, people]) => [busId, { count: people.length, faculty: people.filter((p) => p.faculty).length, people }])),
+    waiting: { count: waiting.length, priority: waiting.filter((r) => r.priority).length, people: waiting.map(publicOf) },
+    onboard: Object.fromEntries(Object.entries(onboard).map(([busId, people]) => [busId, { count: people.length, priority: people.filter((p) => p.priority).length, people }])),
   };
 }
 

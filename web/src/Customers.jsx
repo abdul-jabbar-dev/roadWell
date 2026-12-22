@@ -39,7 +39,7 @@ export default function Customers({ user, onLogout }) {
           <div className="page wide-page">
             <h2 className="page-title">Customers</h2>
             {err && <div className="error">{err}</div>}
-            {made && <div className="summary"><span>✓ {made.name} is ready. Its admin logs in with <strong>{made.email}</strong>.</span><span>Code for its students: <strong className="code">{made.joinCode}</strong></span></div>}
+            {made && <div className="summary"><span>✓ {made.name} is ready. Its admin logs in with <strong>{made.email}</strong>.</span><span>Code for its riders: <strong className="code">{made.joinCode}</strong></span></div>}
             {adding ? <NewCustomer onCancel={() => setAdding(false)} onDone={(m) => { setMade(m); setAdding(false); load(); }} /> : (
               <Table rows={orgs} rowKey={(o) => o.id} search="Search a customer or code" empty="No customers yet."
                 tools={<button onClick={() => { setMade(null); setAdding(true); }}>+ New customer</button>}
@@ -84,28 +84,28 @@ function Pick({ onPick }) {
 }
 
 function NewCustomer({ onDone, onCancel }) {
-  const [f, setF] = useState({ name: '', max_buses: 5, campusName: '', admin: '', email: '', password: '' });
+  const [f, setF] = useState({ name: '', max_buses: 5, baseName: '', admin: '', email: '', password: '' });
   const [at, setAt] = useState(null);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const field = (k, label, props) => <label>{label}<input value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} required {...props} /></label>;
-  const pick = (p) => { setAt({ lat: p.lat, lng: p.lng }); if (p.name) setF((x) => ({ ...x, campusName: x.campusName || p.name })); };
+  const pick = (p) => { setAt({ lat: p.lat, lng: p.lng }); if (p.name) setF((x) => ({ ...x, baseName: x.baseName || p.name })); };
 
   async function submit(e) {
     e.preventDefault();
-    if (!at) return setErr('Click the map where the campus is.');
+    if (!at) return setErr('Click the map where the main location is.');
     setErr(''); setBusy(true);
     try {
-      const { joinCode } = await api('/super/orgs', { method: 'POST', body: { name: f.name, max_buses: Number(f.max_buses), campus: { name: f.campusName, ...at }, admin: { name: f.admin, email: f.email, password: f.password } } });
+      const { joinCode } = await api('/super/orgs', { method: 'POST', body: { name: f.name, max_buses: Number(f.max_buses), base: { name: f.baseName, ...at }, admin: { name: f.admin, email: f.email, password: f.password } } });
       onDone({ name: f.name, email: f.email, joinCode });
     } catch (e2) { setErr(e2.message); setBusy(false); }
   }
 
   return (
     <form className="card builder" onSubmit={submit}>
-      <div className="row wrap">{field('name', 'Customer', { placeholder: 'University, school or company', minLength: 2, autoFocus: true })}{field('max_buses', 'Buses in the plan', { type: 'number', min: 1, max: 1000 })}</div>
-      {field('campusName', 'Name of the campus', { placeholder: 'Shown as the last stop of every route', maxLength: 80 })}
-      <span className="muted small">Campus: search or click the map. Every route starts or ends here; it cannot move once there are routes.</span>
+      <div className="row wrap">{field('name', 'Customer', { placeholder: 'Company, academy, school or other organization', minLength: 2, autoFocus: true })}{field('max_buses', 'Buses in the plan', { type: 'number', min: 1, max: 1000 })}</div>
+      {field('baseName', 'Name of the main location', { placeholder: 'Shown as the last stop of every route', maxLength: 80 })}
+      <span className="muted small">Main location (office, academy, factory): search or click the map. Every route starts or ends here; it cannot move once there are routes.</span>
       <div style={{ height: 320 }}>
         <MapContainer center={[23.7808, 90.4071]} zoom={11} className="map">
           <TileLayer {...tileProps} />

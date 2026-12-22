@@ -40,7 +40,7 @@ export default function Tester({ line, stops, buses, tripId, onStarted }) {
                 <option value="">Bus…</option>{buses.map((b) => <option key={b.busId} value={b.busId}>{b.name}{b.trip ? ' (on a trip)' : ''}</option>)}
               </select>
               <select value={ride.direction} onChange={(e) => setRide({ ...ride, direction: e.target.value })}>
-                <option value="incoming">To the university</option><option value="outgoing">From the university</option>
+                <option value="incoming">To the base</option><option value="outgoing">From the base</option>
               </select>
               <button disabled={!ride.route || !ride.bus} onClick={startRide}>Start this ride</button>
               <span className="muted small">Then press “Start trip” to begin sending positions.</span>

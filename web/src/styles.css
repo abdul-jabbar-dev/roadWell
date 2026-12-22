@@ -1,6 +1,6 @@
 :root { --bg:#f1f7f3; --card:#ffffff; --line:#d3e5d9; --text:#10302b; --muted:#566b66; --brand:#137c41; --on-brand:#fff; --accent:#137c41; --dark:#0d443e; --soft:#e6f4ea; --bad:#c62828; }
-/* The colours of the student logo. Yellow is only for surfaces: words on white use --accent or --dark. */
-:root[data-theme=student] { --bg:#fbf8ef; --line:#ebe3cd; --brand:#fabf28; --on-brand:#0d3b35; --soft:#fff5d9; }
+/* The colours of the rider logo. Yellow is only for surfaces: words on white use --accent or --dark. */
+:root[data-theme=rider] { --bg:#fbf8ef; --line:#ebe3cd; --brand:#fabf28; --on-brand:#0d3b35; --soft:#fff5d9; }
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
 body { background: var(--bg); color: var(--text); font: 15px/1.4 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
@@ -212,7 +212,7 @@ button.sort { background: none; color: var(--text); width: 100%; text-align: lef
   .bus-card { right: 10px; width: auto; max-height: 75%; }
 }
 
-/* The student's own stop */
+/* The rider's own stop */
 .smart { display: grid; gap: 8px; border: 1px solid var(--line); border-radius: 16px; padding: 14px; background: #fff; box-shadow: 0 4px 16px #0f172a14; flex: none; }
 .smart-head, .smart-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .smart-eta { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; } .smart-eta b { font-size: 32px; line-height: 1; color: var(--dark); } .smart-eta span { color: var(--muted); }
@@ -237,7 +237,7 @@ button.sort { background: none; color: var(--text); width: 100%; text-align: lef
 .report-row { display: flex; gap: 6px; } .report-row button { flex: 1; min-width: 0; padding: 8px 4px; font-size: 12px; }
 .report-note { background: #fdecec; color: #8e1c1c; border-radius: 8px; padding: 6px 10px; font-weight: 600; font-size: 13px; }
 
-/* Routes around the student */
+/* Routes around the rider */
 .near-me { display: grid; gap: 8px; flex: none; }
 .near-actions { display: flex; gap: 6px; }
 .near-route { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; text-align: left; background: #fff; color: var(--text); border: 1px solid var(--line); border-left: 6px solid var(--route); border-radius: 14px; padding: 10px 12px; transition: box-shadow .2s, transform .15s; }
@@ -253,7 +253,7 @@ button.sort { background: none; color: var(--text); width: 100%; text-align: lef
 .map-tools .scale-presets button.on { background: var(--dark); color: #fff; }
 @media (max-width: 760px) { .map-tools .scale-presets button:not(.small) { min-height: 30px; min-width: 0; padding: 2px 6px; font-size: 11px; } }
 
-/* Native app download card (login page and student home) */
+/* Native app download card (login page and rider home) */
 .app-download { display: flex; align-items: center; gap: 12px; width: min(420px, 100%); margin: 16px auto 0; padding: 12px 14px; border-radius: 16px; background: #fff; color: var(--dark, #0d443e); border: 1px solid #d7e7e3; box-shadow: 0 4px 14px rgba(13, 68, 62, 0.08); text-decoration: none; }
 .app-download:hover { border-color: var(--accent, #0d443e); }
 .app-download-logo { width: 52px; height: 52px; flex: none; object-fit: contain; }

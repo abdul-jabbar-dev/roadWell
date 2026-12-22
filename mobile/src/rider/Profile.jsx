@@ -23,7 +23,7 @@ const KINDS = [
   ['nLeave', 'walk', 'Time to leave', 'When to walk to your stop'],
   ['nStarted', 'play', 'Bus has started', 'A bus on your route leaves'],
   ['nProblems', 'alert', 'Bus problems', 'Broken or full'],
-  ['nNotices', 'bullhorn', 'Notices', 'News from the university'],
+  ['nNotices', 'bullhorn', 'Notices', 'News from the base'],
   ['nBoarding', 'bus-side', 'When I get on a bus', 'Counted on the bus'],
 ];
 const Sw = ({ on, set, label }) => <Switch accessibilityLabel={label} value={on !== false} onValueChange={set} trackColor={{ true: c.okBg, false: c.line }} thumbColor={on !== false ? c.accent : c.passed} />;
@@ -55,10 +55,10 @@ export default function Profile({ user, prefs, routes, stop, connected, onChoose
 
       <Card style={s.list}>
         {/* The type is set by an admin: shown here, not editable. */}
-        <Row icon={user?.faculty ? 'account-tie' : 'school'} title="Type" text="Set by the admin" last><View><Pill tone="ok">{user?.faculty ? 'Faculty / staff' : 'Student'}</Pill></View></Row>
+        <Row icon={user?.priority ? 'account-tie' : 'school'} title="Type" text="Set by the admin" last><View><Pill tone="ok">{user?.priority ? 'Priority / staff' : 'Rider'}</Pill></View></Row>
       </Card>
 
-      {user && 'studentId' in user && <ProfileFields me={user} onSaved={onSaved} />}
+      {user && 'memberId' in user && <ProfileFields me={user} onSaved={onSaved} />}
 
       <Card style={s.list}>
         <Row icon="map-marker-radius" title="My stop" text={stop?.name ?? 'Nearest to me'} onPress={onChooseStop} />

@@ -9,7 +9,7 @@ import { around, walkMinutes } from './near.js';
 import { useLiveBuses } from './useLiveBuses.jsx';
 import { useMyRoute } from './myRoute.js';
 
-export default function StudentMap({ focus, onSchedule }) {
+export default function RiderMap({ focus, onSchedule }) {
   const { routes, lines, lineOf, list: buses, connected, board, waiting } = useLiveBuses();
   const [myRoute, setMyRoute] = useMyRoute();
   const [myStop, setMyStop] = useState(() => Number(localStorage.getItem('routewell.myStop')) || null);
@@ -30,7 +30,7 @@ export default function StudentMap({ focus, onSchedule }) {
 
   const choices = myRoute ? routes.filter((r) => r.id === myRoute) : routes;
   const nearby = useMemo(() => (where.here ? around(where.here, lines, buses) : []), [where.here, lines, buses]);
-  // What the student is looking at: what they tapped, else their own route, else the nearest.
+  // What the rider is looking at: what they tapped, else their own route, else the nearest.
   const chosen = nearby.find((r) => r.key === picked) ?? nearby.find((r) => r.routeId === myRoute) ?? nearby[0];
   // Their own stop if they have set one, else the nearest.
   const stops = [...routes.flatMap((r) => r.stops), ...lines.flatMap((l) => l.stops)];

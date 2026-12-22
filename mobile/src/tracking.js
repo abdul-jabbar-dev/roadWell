@@ -160,7 +160,7 @@ async function take(locations) {
 }
 
 // Location first: when older records still wait (weak or no internet a moment ago), the newest position also goes
-// alone, so students see the bus where it is now. It stays in the outbox too and is stored later with the rest.
+// alone, so riders see the bus where it is now. It stays in the outbox too and is stored later with the rest.
 const LIVE_EVERY_MS = 3000;
 let liveAt = 0;
 function sendLive(fix) {

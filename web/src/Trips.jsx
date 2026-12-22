@@ -5,7 +5,7 @@ import WaitingList from './WaitingList.jsx';
 import RouteBuilder from './RouteBuilder.jsx';
 import Table from './Table.jsx';
 import { directionLabel, tripStatus, StatusPill } from './TripCard.jsx';
-import { iconOf, isFaculty } from './busIcons.js';
+import { iconOf, isPriority } from './busIcons.js';
 import { useLiveBuses } from './useLiveBuses.jsx';
 
 const toInput = (ms) => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
@@ -33,14 +33,14 @@ function timesOf(stops, typed) {
 export default function Trips({ onNewRoute, focus, newTrip }) {
   const { routes, lines, lineOf, list, connected, version } = useLiveBuses();
   const [drivers, setDrivers] = useState([]);
-  const [campus, setCampus] = useState(null);
+  const [base, setBase] = useState(null);
   const [open, setOpen] = useState(newTrip > 0);
   const [error, setError] = useState('');
   const [editing, setEditing] = useState(null); // { route, onApply } while one trip's path is being changed
   const [slot, setSlot] = useState(null);
   const [preview, setPreview] = useState(null); // the planned trip, drawn on the map
   useEffect(() => { api('/admin/users').then((u) => setDrivers(u.filter((x) => x.role === 'driver'))).catch((e) => setError(e.message)); }, [version]);
-  useEffect(() => { api('/campus').then(setCampus).catch((e) => setError(e.message)); }, []);
+  useEffect(() => { api('/base').then(setBase).catch((e) => setError(e.message)); }, []);
 
   const active = list.filter((b) => b.trip);
   const end = async (b) => {
@@ -59,11 +59,11 @@ export default function Trips({ onNewRoute, focus, newTrip }) {
       <aside className="panel" hidden={!!editing || !open}>
         <div className={`pill ${connected ? 'ok' : 'bad'}`}>{connected ? 'Live' : 'Reconnecting…'}</div>
         {error && <div className="error">{error}</div>}
-        {open && <NewTrip routes={routes} buses={list} drivers={drivers} campus={campus} onNewRoute={onNewRoute} onEdit={setEditing} onPreview={setPreview} onClose={closeForm} />}
+        {open && <NewTrip routes={routes} buses={list} drivers={drivers} base={base} onNewRoute={onNewRoute} onEdit={setEditing} onPreview={setPreview} onClose={closeForm} />}
       </aside>
       <BusMap lines={lines} lineOf={lineOf} buses={list} focus={look ?? focus} preview={preview} labels>
         {editing && slot && (
-          <RouteBuilder panel={slot} campus={campus} depots={[]} count={0} route={editing.route}
+          <RouteBuilder panel={slot} base={base} depots={[]} count={0} route={editing.route}
             onCancel={() => setEditing(null)} onApply={(points) => { editing.onApply(points); setEditing(null); }} />
         )}
       </BusMap>
@@ -76,8 +76,8 @@ export default function Trips({ onNewRoute, focus, newTrip }) {
             columns={[
               { key: 'start', label: 'Start', value: (b) => b.trip.startAt, cell: (b) => <strong>{fmtTime(b.trip.startAt)}</strong> },
               { key: 'route', label: 'Route', value: (b) => lineOf(b)?.name, cell: (b) => <><i className="dot" style={{ background: lineOf(b)?.color }} /> {lineOf(b)?.name}{lineOf(b)?.custom && <span className="block small changed">⚠ {lineOf(b).note || 'Changed for this trip'}</span>}</> },
-              { key: 'way', label: 'Direction', value: (b) => (b.trip.direction === 'outgoing' ? 'From campus' : 'To campus') },
-              { key: 'bus', label: 'Bus', value: (b) => `${b.name} ${b.plate}`, cell: (b) => <>{isFaculty(b) && <span className="pill fc">FC</span>} {iconOf(b).emoji} {b.name} <span className="muted small">{b.plate}</span></> },
+              { key: 'way', label: 'Direction', value: (b) => (b.trip.direction === 'outgoing' ? 'From base' : 'To base') },
+              { key: 'bus', label: 'Bus', value: (b) => `${b.name} ${b.plate}`, cell: (b) => <>{isPriority(b) && <span className="pill fc">★</span>} {iconOf(b).emoji} {b.name} <span className="muted small">{b.plate}</span></> },
               { key: 'driver', label: 'Driver', value: (b) => `${b.trip.driverName} ${b.trip.driverPhone ?? ''}`, cell: (b) => <>{b.trip.driverName}{b.trip.driverPhone && <a className="block small" href={`tel:${b.trip.driverPhone.replace(/[^\d+]/g, '')}`}>📞 {b.trip.driverPhone}</a>}</> },
               { key: 'next', label: 'Next stop', value: (b) => b.etas?.[0]?.name ?? null, cell: (b) => (b.etas?.[0] ? <>{b.etas[0].name} <span className="muted small">{fmtEta(b.etas[0].seconds)}</span></> : '—') },
               { key: 'end', label: 'Arrives', value: (b) => b.trip.arrival ?? b.trip.expectedEnd, cell: (b) => fmtTime(b.trip.arrival ?? b.trip.expectedEnd) },
@@ -90,7 +90,7 @@ export default function Trips({ onNewRoute, focus, newTrip }) {
   );
 }
 
-function NewTrip({ routes, buses, drivers, campus, onNewRoute, onEdit, onPreview, onClose }) {
+function NewTrip({ routes, buses, drivers, base, onNewRoute, onEdit, onPreview, onClose }) {
   const [f, setF] = useState({ driver: '', direction: 'incoming', route: '', bus: '', auto: {}, audience: 'all', note: '' });
   const [points, setPoints] = useState(null); // changed stops for this trip, depot first
   const [plan, setPlan] = useState(null);
@@ -153,7 +153,7 @@ function NewTrip({ routes, buses, drivers, campus, onNewRoute, onEdit, onPreview
   }
 
   const editPath = () => onEdit({
-    route: points ? { ...route, stops: [...points, campus] } : route,
+    route: points ? { ...route, stops: [...points, base] } : route,
     onApply: (p) => { setPoints(p); setTyped({}); },
   });
 
@@ -178,13 +178,13 @@ function NewTrip({ routes, buses, drivers, campus, onNewRoute, onEdit, onPreview
       <label>Bus
         <select value={f.bus} onChange={chooseBus} required>
           <option value="">Select a bus…</option>
-          {buses.map((b) => <option key={b.busId} value={b.busId} disabled={!!b.trip || b.status === 'broken'}>{isFaculty(b) ? 'FC · ' : ''}{iconOf(b).emoji} {b.name} · {b.plate}{b.trip ? ' (on a trip)' : b.status === 'broken' ? ' (broken)' : ''}</option>)}
+          {buses.map((b) => <option key={b.busId} value={b.busId} disabled={!!b.trip || b.status === 'broken'}>{isPriority(b) ? '★ ' : ''}{iconOf(b).emoji} {b.name} · {b.plate}{b.trip ? ' (on a trip)' : b.status === 'broken' ? ' (broken)' : ''}</option>)}
         </select>
       </label>
       {f.missing?.length > 0 && <p className="small changed">{f.missing.join('. ')}. Please select below.</p>}
       <div className="choice">
-        <button type="button" className={f.direction === 'incoming' ? '' : 'ghost'} onClick={() => choose({ direction: 'incoming' })}>Incoming<span>Depot → University</span></button>
-        <button type="button" className={f.direction === 'outgoing' ? '' : 'ghost'} onClick={() => choose({ direction: 'outgoing' })}>Outgoing<span>University → Depot</span></button>
+        <button type="button" className={f.direction === 'incoming' ? '' : 'ghost'} onClick={() => choose({ direction: 'incoming' })}>Incoming<span>Depot → Base</span></button>
+        <button type="button" className={f.direction === 'outgoing' ? '' : 'ghost'} onClick={() => choose({ direction: 'outgoing' })}>Outgoing<span>Base → Depot</span></button>
       </div>
       <label>Route
         <select value={f.route} onChange={(e) => choose({ route: e.target.value })} required>

@@ -35,7 +35,7 @@ export default function NextStops({ bus }) {
           ))}
         </>
       ) : <p className="muted">Waiting for the bus position…</p>}
-      <div className="report-row" role="group" aria-label="Tell the students">
+      <div className="report-row" role="group" aria-label="Tell the riders">
         {Object.entries(REPORTS).map(([key, text]) => <button key={key} className={bus.report?.kind === key ? '' : 'ghost'} aria-pressed={bus.report?.kind === key} onClick={() => report(key)}>{text}</button>)}
       </div>
       {error && <div className="error">{error}</div>}

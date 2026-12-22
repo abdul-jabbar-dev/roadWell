@@ -1,6 +1,6 @@
 # Routewell: system architecture
 
-Live bus tracking for universities, schools and companies in Bangladesh. The driver's phone is the GPS, so a customer needs no hardware. *No hardware. No hassle. Low cost.*
+Live bus tracking for companies, academies, schools and other organizations in Bangladesh. The driver's phone is the GPS, so a customer needs no hardware. *No hardware. No hassle. Low cost.*
 
 Status, 23 December 2026: the server and web app described here are built. The phone apps still work only for one organization, external GPS devices are designed but not built, and nothing is deployed.
 
@@ -10,7 +10,7 @@ Status, 23 December 2026: the server and web app described here are built. The p
 
 | Who | Can |
 |---|---|
-| Student, staff | join with a code; see live buses, arrival times and the timetable; say "I am waiting here" |
+| Rider (employee, learner, member) | join with a code; see live buses, arrival times and the timetable; say "I am waiting here" |
 | Driver | start and end a trip, send positions (also later, after driving without internet), report jams and breakdowns |
 | Customer's admin | let people in; manage routes, buses, drivers, trips and notices; see history |
 | Routewell (superadmin) | create customers, set the bus limit, pause a customer, read the system log |
@@ -20,7 +20,7 @@ Status, 23 December 2026: the server and web app described here are built. The p
 | Quality | Target |
 |---|---|
 | Isolation | no customer ever sees or changes another customer's data |
-| Freshness | a position reaches students within about 2 seconds of reaching the server |
+| Freshness | a position reaches riders within about 2 seconds of reaching the server |
 | Lost internet | no recorded position is lost; the phone keeps it until the server confirms it is saved |
 | Availability | short restarts are acceptable at first; drivers' phones hold their data meanwhile |
 | Cost | must be profitable at an expected price of 300-500 BDT per bus per month |
@@ -30,7 +30,7 @@ Status, 23 December 2026: the server and web app described here are built. The p
 ## 2. Components
 
 ```
- Driver app        Student app       Web app (admin, student, driver, superadmin)
+ Driver app        Rider app       Web app (admin, rider, driver, superadmin)
      |                  |                 |
      |  HTTPS: positions, batches         |  HTTPS + WebSocket
      +------------------+-----------------+
@@ -88,7 +88,7 @@ organizations 1--* users          (org_id empty until the person joins)
       |       1--* trip_log, stop_log, notices
 ```
 
-`organizations`: name, join code, campus position, status (`active`, `suspended`), bus limit. Number plates and student ids are unique within an organization, not across all.
+`organizations`: name, join code, base position, status (`active`, `suspended`), bus limit. Number plates and member ids are unique within an organization, not across all.
 
 All customers share one database and its tables. The other choice, a database per customer, isolates better, but every schema change and backup would have to run once per customer.
 
@@ -127,7 +127,7 @@ Positions in are easy for one server. Two things need attention before this size
 | Server restarts | live state is loaded from the database; apps connect again by themselves |
 | Server cannot start or hits an unexpected error | it prints the reason and exits with an error, so the host can restart it |
 | Road routing | routes are drawn as straight lines until it answers |
-| Many wrong passwords | the account is blocked after 20 in 15 minutes; a whole campus behind one address is not |
+| Many wrong passwords | the account is blocked after 20 in 15 minutes; a whole office or campus behind one address is not |
 
 `GET /readyz` answers 200 only when the database works. Point the uptime monitor and the host's health check at it.
 
@@ -137,7 +137,7 @@ Positions in are easy for one server. Two things need attention before this size
 |---|---|---|---|
 | One server, live state in memory | simple and fast | a restart is a short outage; cannot add a second server | messages out reach the limit in a load test, or a customer needs an uptime guarantee: move live state and rooms to Redis |
 | Shared tables with `org_id` | one schema, one backup | one forgotten filter is a leak; the tests guard it | a customer's contract demands its own database |
-| Join code and approval | no email setup, works for any school | the admin has to approve everyone | an admin complains: import a student list, or trust an email domain |
+| Join code and approval | no email setup, works for any organization | the admin has to approve everyone | an admin complains: import a rider list, or trust an email domain |
 | Invoices by hand, a limit on buses | few customers at first | manual work | about 10 customers: add bKash/SSLCommerz |
 | Each admin change reloads all organizations | simplest correct code | slower as customers are added | admin saves feel slow: reload only that organization |
 | Public Valhalla server | free | fair use only, no guarantee | **before the first paying customer**: own server or a paid one |
@@ -157,10 +157,10 @@ A cheap device sends its IMEI and no password, so anyone who knows an IMEI can s
 
 ## 11. Before the first customer goes live
 
-- [ ] A Supabase project of its own, not the one of an existing product
+- [ ] Connect the server to Routewell's own Supabase project (added in `.mcp.json`; not yet signed in, no tables created)
 - [ ] Daily database backup, and one restore that was really tried
 - [ ] Uptime monitor on `/readyz` that calls or messages someone
 - [ ] Own or paid road routing and map tiles
 - [ ] Phone apps with the join screen, released under their own signing key
-- [ ] Privacy policy: students' positions are personal data
+- [ ] Privacy policy: riders' positions are personal data
 - [ ] Load test with the numbers of section 7

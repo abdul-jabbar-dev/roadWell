@@ -12,20 +12,20 @@ const QUIET_MS = 45_000; // no bus close: only "still here" (the server forgets 
  * The server decides from the distance to a running bus: within 100 ft for 10 s is on the bus, and then nobody is "waiting" any more.
  * Live only: stopping, logging out or closing the app removes the person.
  */
-export function useWaitingHere({ here, name, studentId, faculty, getStop, auto = false, canRide = false, busNear = false }) {
+export function useWaitingHere({ here, name, memberId, priority, getStop, auto = false, canRide = false, busNear = false }) {
   const [active, setActive] = useState(false);
   const [ride, setRide] = useState(null); // { state: 'waiting' | 'onboard', busId, busName }
   const [error, setError] = useState('');
   const latest = useRef({});
-  latest.current = { here, name, studentId, faculty, active };
+  latest.current = { here, name, memberId, priority, active };
   const posting = active || (auto && canRide);
   const sent = useRef(false);
 
   const send = useCallback(async () => {
-    const { here: at, name: n, studentId: id, faculty: f, active: wants } = latest.current;
+    const { here: at, name: n, memberId: id, priority: f, active: wants } = latest.current;
     if (!at) return;
     try {
-      const out = await api('/here', { method: 'POST', body: { lat: at.lat, lng: at.lng, waiting: wants, profile: { name: n, studentId: id || undefined, faculty: !!f } } });
+      const out = await api('/here', { method: 'POST', body: { lat: at.lat, lng: at.lng, waiting: wants, profile: { name: n, memberId: id || undefined, priority: !!f } } });
       sent.current = true;
       setRide({ state: out.state, busId: out.busId, busName: out.busName });
       setError('');

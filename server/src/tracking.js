@@ -67,7 +67,7 @@ export async function reload() {
   typicalCache.clear();
 }
 
-/** A route's stops in travel order. Stored depot -> university; an outgoing trip runs them backwards. */
+/** A route's stops in travel order. Stored depot -> base; an outgoing trip runs them backwards. */
 export function stopsFor(routeId, direction) {
   const stops = stopsByRoute.get(routeId) || [];
   if (direction !== 'outgoing') return stops;
@@ -96,16 +96,16 @@ export const estimate = (routeId, direction) => {
 
 /**
  * A trip's stops in travel order, with the seconds from the start to each.
- * `points` (depot first, without the university) replaces the route's own stops for this trip only.
+ * `points` (depot first, without the base) replaces the route's own stops for this trip only.
  * Stops that are not part of the route get negative ids, so they never mix with stored ones.
  */
-export function makePlan(routeId, direction, campus, points) {
+export function makePlan(routeId, direction, base, points) {
   const usual = stopsFor(routeId, direction);
   let stops = usual;
   if (points) {
     const own = stopsByRoute.get(routeId) || [];
     const end = own.at(-1);
-    const list = [...points, { ...campus, id: end && haversine(end, campus) < 200 ? end.id : undefined }];
+    const list = [...points, { ...base, id: end && haversine(end, base) < 200 ? end.id : undefined }];
     if (direction === 'outgoing') {
       list.reverse();
       stops = list.map((s, i) => ({ ...s, via: [...(list[i + 1]?.via ?? [])].reverse() }));
@@ -366,7 +366,7 @@ export function backfill(busId, raw, at) {
   return finishIfArrived(bus, at) ?? view(bus, lastFix.get(busId) || null);
 }
 
-/** At the campus, or at the depot for an outgoing trip: over. */
+/** At the base, or at the depot for an outgoing trip: over. */
 const finishIfArrived = (bus, at) => (active.has(bus.id) && trips.get(bus.id)?.passed.has(stopsOf(bus).at(-1)?.id) ? closeTrip(bus.id, 'arrived', at) : null);
 
 /**

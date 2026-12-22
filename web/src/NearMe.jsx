@@ -4,7 +4,7 @@ import { walkMinutes } from './near.js';
 const distance = (m) => (m < 1000 ? `${m} m` : `${(m / 1000).toFixed(1)} km`);
 const FAR_M = 3000; // further than this is not walking distance
 
-/** The routes around the student, nearest first, with the next bus at the stop and on the road in front. */
+/** The routes around the rider, nearest first, with the next bus at the stop and on the road in front. */
 export default function NearMe({ where, routes, chosen, onChoose }) {
   const { here, error, picking, follow, choose } = where;
   return (
@@ -21,7 +21,7 @@ export default function NearMe({ where, routes, chosen, onChoose }) {
       {here && !routes.length && <div className="muted">No routes yet.</div>}
       {routes.map((r) => (
         <button key={r.key} className={`near-route${r.key === chosen ? ' on' : ''}`} style={{ '--route': r.color }} onClick={() => onChoose(r)}>
-          <span className="near-name"><strong>{r.name}</strong>{r.outgoing && <em>from university</em>}</span>
+          <span className="near-name"><strong>{r.name}</strong>{r.outgoing && <em>from base</em>}</span>
           <span className={`near-time${r.atStop ? '' : ' none'}`}>{r.atStop ? fmtEta(r.atStop.seconds) : r.planned ? fmtTime(r.planned) : '—'}</span>
           <span className="muted small near-line">🚏 {r.stop.name} · {distance(r.walk)}{r.walk <= FAR_M && ` · ${walkMinutes(r.walk)} min walk`}</span>
           <span className="muted small near-line">

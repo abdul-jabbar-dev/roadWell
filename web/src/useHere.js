@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 
 /**
- * Where the student is. It stays in this browser and is never sent to the server.
- * Phones give it only to https pages; otherwise the student taps the map instead.
+ * Where the rider is. It stays in this browser and is never sent to the server.
+ * Phones give it only to https pages; otherwise the rider taps the map instead.
  */
 export function useHere() {
   const [here, setHere] = useState(null);

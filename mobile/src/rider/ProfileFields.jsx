@@ -18,12 +18,12 @@ const Field = ({ label, need, value, set, onEdit, ...input }) => (
 );
 
 /**
- * Who you are, for the driver and the people at your stop. A student must give the ID; faculty must give a phone number;
+ * Who you are, for the driver and the people at your stop. A rider must give the ID; priority must give a phone number;
  * the picture address (https) is optional. `me` comes from the server and is saved back to it.
  */
 export default function ProfileFields({ me, onSaved, title = 'Save' }) {
-  const faculty = !!me?.faculty;
-  const [id, setId] = useState(me?.studentId ?? '');
+  const priority = !!me?.priority;
+  const [id, setId] = useState(me?.memberId ?? '');
   const [phone, setPhone] = useState(me?.phone ?? '');
   const [picture, setPicture] = useState(me?.avatarUrl ?? '');
   const [busy, setBusy] = useState(false);
@@ -32,14 +32,14 @@ export default function ProfileFields({ me, onSaved, title = 'Save' }) {
 
   async function save() {
     const cleanId = id.trim().toUpperCase(), cleanPhone = phone.trim(), cleanPicture = picture.trim();
-    if (!faculty && !ID.test(cleanId)) return setError('Enter your student ID, for example 2630CSE50466.');
-    if (faculty && !PHONE.test(cleanPhone)) return setError('Enter your phone number.');
+    if (!priority && !ID.test(cleanId)) return setError('Enter your ID number.');
+    if (priority && !PHONE.test(cleanPhone)) return setError('Enter your phone number.');
     if (cleanId && !ID.test(cleanId)) return setError('The ID can have letters, numbers and dashes (4 to 20).');
     if (cleanPhone && !PHONE.test(cleanPhone)) return setError('Enter a valid phone number.');
     if (cleanPicture && !PICTURE.test(cleanPicture)) return setError('The picture address must start with https://');
     setError(''); setBusy(true); setSaved(false);
     try {
-      await api('/me', { method: 'PATCH', body: { ...(cleanId && { studentId: cleanId }), ...(cleanPhone && { phone: cleanPhone }), avatarUrl: cleanPicture } });
+      await api('/me', { method: 'PATCH', body: { ...(cleanId && { memberId: cleanId }), ...(cleanPhone && { phone: cleanPhone }), avatarUrl: cleanPicture } });
       setSaved(true);
       await onSaved?.();
     } catch (e) { setError(e.message); }
@@ -48,10 +48,10 @@ export default function ProfileFields({ me, onSaved, title = 'Save' }) {
 
   return (
     <Card style={{ gap: 12 }}>
-      <Field onEdit={() => setSaved(false)} label={faculty ? 'Staff ID' : 'Student ID'} need={!faculty} value={id} set={(v) => setId(v.toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 20))} placeholder="2630CSE50466" autoCapitalize="characters" />
-      <Field onEdit={() => setSaved(false)} label="Phone number" need={faculty} value={phone} set={(v) => setPhone(v.replace(/[^\d+ -]/g, '').slice(0, 20))} placeholder="01XXXXXXXXX" keyboardType="phone-pad" />
+      <Field onEdit={() => setSaved(false)} label={priority ? 'ID number (optional)' : 'ID number'} need={!priority} value={id} set={(v) => setId(v.toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 20))} placeholder="2630CSE50466" autoCapitalize="characters" />
+      <Field onEdit={() => setSaved(false)} label="Phone number" need={priority} value={phone} set={(v) => setPhone(v.replace(/[^\d+ -]/g, '').slice(0, 20))} placeholder="01XXXXXXXXX" keyboardType="phone-pad" />
       <Field onEdit={() => setSaved(false)} label="Picture address" value={picture} set={setPicture} placeholder="https://…" autoCapitalize="none" keyboardType="url" />
-      <Text style={s.hint}>Your name and ID are shown to the people at your stop and on your bus. The driver also sees your phone number and picture. Other students do not.</Text>
+      <Text style={s.hint}>Your name and ID are shown to the people at your stop and on your bus. The driver also sees your phone number and picture. Other riders do not.</Text>
       {!!error && <Notice>{error}</Notice>}
       {saved && !error && <Notice tone="ok">Saved.</Notice>}
       <Button title={title} busy={busy} onPress={save} />

@@ -13,9 +13,9 @@ before(async () => {
   Object.assign(process.env, { DB_FILE: path.join(tmp, 't.sqlite'), ROAD_URL: '', JWT_SECRET: 'x' });
   delete process.env.DATABASE_URL; delete process.env.SUPABASE_URL;
   db = await import('../src/db.js');
-  await db.run("INSERT INTO organizations (id,name,join_code,campus_name,campus_lat,campus_lng,created_at) VALUES (1,'O','CODE','Campus',23.87788,?,0)", LNG);
+  await db.run("INSERT INTO organizations (id,name,join_code,base_name,base_lat,base_lng,created_at) VALUES (1,'O','CODE','Base',23.87788,?,0)", LNG);
   await db.run("INSERT INTO routes (id,org_id,name,direction) VALUES (1,1,'R','incoming')");
-  for (const [i, [name, lat]] of [['A', 23.80], ['B', 23.82], ['C', 23.84], ['Campus', 23.87788]].entries()) await db.run('INSERT INTO stops (route_id,name,lat,lng,seq) VALUES (1,?,?,?,?)', name, lat, LNG, i + 1);
+  for (const [i, [name, lat]] of [['A', 23.80], ['B', 23.82], ['C', 23.84], ['Base', 23.87788]].entries()) await db.run('INSERT INTO stops (route_id,name,lat,lng,seq) VALUES (1,?,?,?,?)', name, lat, LNG, i + 1);
   for (const id of [1, 2, 3]) {
     await db.run("INSERT INTO users (id,org_id,name,email,role) VALUES (?,1,'D',?,'driver')", id, `d${id}@x`);
     await db.run('INSERT INTO buses (id,org_id,name,plate,route_id,driver_id) VALUES (?,1,?,?,1,?)', id, `Bus ${id}`, `P${id}`, id);
@@ -54,7 +54,7 @@ test('stops passed without internet are kept, although the newest position came 
   assert.deepEqual(await stops(t), ['A', 'B', 'C']);
   assert.equal(tracking.snapshot(1).find((b) => b.busId === t).lat, 23.845);
   await sync(t, [fix(t, 23.87788, 0)], now);
-  assert.equal(tracking.activeTrip(t), undefined, 'and the trip still ends by itself at the campus');
+  assert.equal(tracking.activeTrip(t), undefined, 'and the trip still ends by itself at the base');
 });
 
 test('a server that cannot start says why and exits with an error', async () => {

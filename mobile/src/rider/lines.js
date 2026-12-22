@@ -1,7 +1,7 @@
 import { metres } from '../gps.js';
 
 const SAME_M = 80;
-/** Every route has its own stops, so one place, like the university, has several ids. Returns all of them. */
+/** Every route has its own stops, so one place, like the base, has several ids. Returns all of them. */
 export const samePlace = (stop, lines) => new Set(stop ? [stop.id, ...lines.flatMap((l) => l.stops).filter((s) => metres(s, stop) <= SAME_M).map((s) => s.id)] : []);
 
 /** What to draw. A running trip may differ from its route, so it replaces it. */

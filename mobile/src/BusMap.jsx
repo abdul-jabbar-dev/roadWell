@@ -4,20 +4,20 @@ import { Icon, Text } from './Text.jsx';
 import { Camera, GeoJSONSource, Layer, Map, Marker, OfflineManager } from '@maplibre/maplibre-react-native';
 import { darker, detours, measure, motion, piece, summary } from './line.js';
 import { declutter, nameWidth } from './declutter.js';
-import { STATUS, iconOf, isFaculty } from './ride.js';
+import { STATUS, iconOf, isPriority } from './ride.js';
 import { fmtEta } from './format.js';
 import { SCALES, savedScale, saveScale } from './scales.js';
 import { c, shadow, themed } from './theme.js';
 import STREETS from './streets.json'; // OpenFreeMap "liberty" with English names: sharp at any angle, no key needed
 
-import { CAMPUS } from './campus.js';
+import { BASE } from './base.js';
 // Map pieces already seen are kept on the phone, so they are not downloaded again. 30 MB holds the whole service area
 // at street level many times over, without filling small phones (the map's own default is 50 MB).
 OfflineManager.setMaximumAmbientCacheSize(30_000_000).catch(() => {});
-/** Only the area round the university (Dhaka, Gazipur, Savar): 100 km each way. The map cannot be moved or zoomed out past it, so nothing else is fetched. */
+/** Only the area round the base (Dhaka, Gazipur, Savar): 100 km each way. The map cannot be moved or zoomed out past it, so nothing else is fetched. */
 const AREA_KM = 100;
-const dLat = AREA_KM / 111.32, dLng = AREA_KM / (111.32 * Math.cos((CAMPUS[1] * Math.PI) / 180));
-export const SERVICE_AREA = { bounds: [CAMPUS[0] - dLng, CAMPUS[1] - dLat, CAMPUS[0] + dLng, CAMPUS[1] + dLat], minZoom: 7 }; // [west, south, east, north]
+const dLat = AREA_KM / 111.32, dLng = AREA_KM / (111.32 * Math.cos((BASE[1] * Math.PI) / 180));
+export const SERVICE_AREA = { bounds: [BASE[0] - dLng, BASE[1] - dLat, BASE[0] + dLng, BASE[1] + dLat], minZoom: 7 }; // [west, south, east, north]
 export const CLASSIC = {
   version: 8,
   glyphs: STREETS.glyphs,
@@ -73,7 +73,7 @@ export function Pulse({ color, size }) {
 
 export function Bus({ bus, color, mine, bearing, named, line, cum, onPress }) {
   const { w, h } = iconOf(bus);
-  const fc = isFaculty(bus);
+  const fc = isPriority(bus);
   // Another bus is put on its own trip's road.
   const own = useMemo(() => (bus.path ? { line: bus.path, cum: measure(bus.path) } : null), [bus.path]);
   const at = useGlide(bus.lat, bus.lng, bus.heading ?? 0, line ?? own?.line, cum ?? own?.cum);
@@ -93,7 +93,7 @@ export function Bus({ bus, color, mine, bearing, named, line, cum, onPress }) {
             </View>
           </View>
         </View>
-        {named && <Text style={s.name} numberOfLines={1}>{fc ? 'FC · ' : ''}{bus.status ? `${STATUS[bus.status]?.icon ?? ''} ` : ''}{bus.name}</Text>}
+        {named && <Text style={s.name} numberOfLines={1}>{fc ? '★ ' : ''}{bus.status ? `${STATUS[bus.status]?.icon ?? ''} ` : ''}{bus.name}</Text>}
       </View>
     </Marker>
   );
@@ -190,7 +190,7 @@ function BusMap({ route, road, trail, mine, others, cover, draw }) {
       <Map key={classic ? 'classic' : 'streets'} style={{ flex: 1 }} mapStyle={classic ? CLASSIC : STREETS} logo={false} compass={false} touchPitch={false} attributionPosition={{ top: 28, left: 6 }} scaleBar scaleBarPosition={{ top: 8, left: 8 }}
         onPress={(e) => { if (draw?.on) { const [lng, lat] = e.nativeEvent.lngLat; draw.onAdd(lat, lng); } }}
         onRegionWillChange={(e) => { if (e.nativeEvent.userInteraction) setFollow(false); }} onRegionIsChanging={onMove} onRegionDidChange={onMove}>
-        <Camera ref={camera} initialViewState={{ center: lat != null ? [lng, lat] : CAMPUS, zoom: SCALES[scale].zoom }} minZoom={SERVICE_AREA.minZoom} maxZoom={19} maxBounds={SERVICE_AREA.bounds} />
+        <Camera ref={camera} initialViewState={{ center: lat != null ? [lng, lat] : BASE, zoom: SCALES[scale].zoom }} minZoom={SERVICE_AREA.minZoom} maxZoom={19} maxBounds={SERVICE_AREA.bounds} />
 
         {/* Always present, with or without a line, so that their order never changes. */}
         {draw && <Shape id="drawn" data={lines(draw.points)} paint={{ 'line-color': '#d946ef', 'line-width': width(6), 'line-dasharray': [2, 1.5] }} />}

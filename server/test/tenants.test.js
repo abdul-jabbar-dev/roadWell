@@ -27,11 +27,11 @@ before(async () => {
   assert.ok(up, 'server did not start');
 
   // A is the seeded customer. B is made the way we would make a real one.
-  T.owner = await login('owner@uni.test');
-  T.adminA = await login('admin@uni.test');
-  T.driverA = await login('driver@uni.test');
-  T.studentA = await login('student@uni.test');
-  const made = await call('POST', '/super/orgs', T.owner, { name: 'School B', campus: { name: 'B Campus', lat: 22.36, lng: 91.78 }, max_buses: 2, admin: { name: 'Admin B', email: 'admin@b.test', password: 'password123' } });
+  T.owner = await login('owner@demo.test');
+  T.adminA = await login('admin@demo.test');
+  T.driverA = await login('driver@demo.test');
+  T.riderA = await login('rider@demo.test');
+  const made = await call('POST', '/super/orgs', T.owner, { name: 'School B', base: { name: 'B Base', lat: 22.36, lng: 91.78 }, max_buses: 2, admin: { name: 'Admin B', email: 'admin@b.test', password: 'password123' } });
   assert.equal(made.status, 201, JSON.stringify(made.data));
   B.org = made.data.id; B.code = made.data.joinCode;
   T.adminB = await login('admin@b.test');
@@ -72,11 +72,11 @@ test('lists show only the own organization', async () => {
   assert.deepEqual(await ids('/buses', T.adminB, 'busId'), [B.bus]);
   assert.deepEqual((await call('GET', '/admin/users', T.adminB)).data.map((u) => u.email), ['admin@b.test', 'driver@b.test']);
   assert.deepEqual((await call('GET', '/depots', T.adminB)).data.map((d) => d.lat), [22.40]);
-  assert.equal((await call('GET', '/campus', T.adminB)).data.name, 'B Campus');
+  assert.equal((await call('GET', '/base', T.adminB)).data.name, 'B Base');
   const board = (await call('GET', '/board', T.adminB)).data;
   assert.deepEqual([board.trips.map((t) => t.id), board.notices.map((n) => n.id)], [[B.trip], [B.notice]]);
-  for (const p of ['/routes', '/buses']) assert.equal((await ids(p, T.studentA, p === '/buses' ? 'busId' : 'id')).includes(p === '/buses' ? B.bus : B.route), false);
-  assert.equal((await call('GET', '/board', T.studentA)).data.trips.some((t) => t.id === B.trip), false);
+  for (const p of ['/routes', '/buses']) assert.equal((await ids(p, T.riderA, p === '/buses' ? 'busId' : 'id')).includes(p === '/buses' ? B.bus : B.route), false);
+  assert.equal((await call('GET', '/board', T.riderA)).data.trips.some((t) => t.id === B.trip), false);
 });
 
 test('an admin cannot change, delete or use anything of another organization', async () => {
@@ -116,8 +116,8 @@ test('an admin cannot change, delete or use anything of another organization', a
   assert.equal(await state(), was, 'B is exactly as before');
 });
 
-test('live positions, waiting students and riders are heard only inside the organization', async () => {
-  const a = await listen(T.studentA), b = await listen(T.adminB);
+test('live positions, waiting riders and riders are heard only inside the organization', async () => {
+  const a = await listen(T.riderA), b = await listen(T.adminB);
   await wait(200);
   assert.deepEqual(a.heard.find(([e]) => e === 'buses:snapshot')[1].map((x) => x.busId).includes(B.bus), false);
   a.heard.length = b.heard.length = 0;
@@ -130,19 +130,19 @@ test('live positions, waiting students and riders are heard only inside the orga
   assert.deepEqual(a.heard, [], 'A hears nothing of it');
 
   b.heard.length = 0;
-  await call('POST', '/waiting', T.studentA, { stopId: A.stop });
-  await call('POST', '/here', T.studentA, { lat: 23.9, lng: 90.31, profile: { name: 'Hidden Student' } });
+  await call('POST', '/waiting', T.riderA, { stopId: A.stop });
+  await call('POST', '/here', T.riderA, { lat: 23.9, lng: 90.31, profile: { name: 'Hidden Rider' } });
   await wait(300);
   assert.deepEqual(a.heard.map(([e]) => e).sort(), ['riders', 'waiting']);
   assert.deepEqual(b.heard, [], 'B hears nothing of it');
   assert.equal(JSON.stringify((await call('GET', '/riders', T.driverB)).data).includes('Hidden'), false);
-  assert.equal((await call('POST', '/waiting', T.studentA, { stopId: B.stop })).status, 404);
+  assert.equal((await call('POST', '/waiting', T.riderA, { stopId: B.stop })).status, 404);
   a.s.close(); b.s.close();
 });
 
-test('a student standing next to another organization\'s bus is not counted on it', async () => {
+test('a rider standing next to another organization\'s bus is not counted on it', async () => {
   await call('POST', '/driver/location', T.driverB, { lat: 22.39, lng: 91.78, accuracy: 5 });
-  const r = await call('POST', '/here', T.studentA, { lat: 22.39, lng: 91.78, waiting: false });
+  const r = await call('POST', '/here', T.riderA, { lat: 22.39, lng: 91.78, waiting: false });
   assert.deepEqual([r.data.busId, r.data.onboard], [null, {}]);
 });
 
@@ -177,7 +177,7 @@ test('joining: a code only asks, an admin of that organization lets the person i
 });
 
 test('only we manage customers; a plan limits buses; a suspended customer is out at once', async () => {
-  for (const t of [T.adminA, T.driverA, T.studentA]) assert.equal((await call('GET', '/super/orgs', t)).status, 403);
+  for (const t of [T.adminA, T.driverA, T.riderA]) assert.equal((await call('GET', '/super/orgs', t)).status, 403);
   assert.equal((await call('PATCH', `/admin/users/${A.driver}`, T.adminA, { role: 'superadmin' })).status, 400);
   assert.equal((await call('GET', '/buses', T.owner)).status, 403, 'and we do not see their buses');
 
@@ -185,7 +185,7 @@ test('only we manage customers; a plan limits buses; a suspended customer is out
   assert.equal((await call('POST', '/admin/buses', T.adminB, { name: 'Three', plate: 'B-3' })).status, 402);
   assert.equal((await call('PATCH', `/super/orgs/${B.org}`, T.owner, { max_buses: 3 })).status, 200);
   assert.equal((await call('POST', '/admin/buses', T.adminB, { name: 'Three', plate: 'B-3' })).status, 201);
-  assert.equal((await call('PATCH', `/super/orgs/${B.org}`, T.owner, { campus: { name: 'Moved', lat: 1, lng: 1 } })).status, 409);
+  assert.equal((await call('PATCH', `/super/orgs/${B.org}`, T.owner, { base: { name: 'Moved', lat: 1, lng: 1 } })).status, 409);
 
   const b = await listen(T.adminB);
   const gone = new Promise((r) => b.s.on('disconnect', r));

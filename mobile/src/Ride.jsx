@@ -5,11 +5,11 @@ import { Icon, Text } from './Text.jsx';
 import { api } from './api.js';
 import { reportStatus } from './tracking.js';
 import { Button, Card, Choice, Notice, Pill } from './ui.jsx';
-import { DIRECTION, STATUS, iconOf, isFaculty, notFree, usualDirection } from './ride.js';
+import { DIRECTION, STATUS, iconOf, isPriority, notFree, usualDirection } from './ride.js';
 import { fmtTime, fmtEta, fmtMetres, ago } from './format.js';
 import { c, themed } from './theme.js';
 import { Line } from './parts.jsx';
-import { atCampus } from './campus.js';
+import { atBase } from './base.js';
 import { t, digits } from './i18n.js';
 
 /** The trip this driver has to drive, before it starts. */
@@ -47,16 +47,16 @@ export function ChooseRide({ me, routes, buses, onStart, onPreview, busy }) {
   const [direction, setDirection] = useState(() => usualDirection());
   const [chosen, setChosen] = useState(false); // the driver picked a direction: the phone's place no longer decides
   const picked = useRef(false); // the same, for the place lookup below, which started before the driver tapped
-  const [place, setPlace] = useState(null); // 'campus' | 'away' | null (not known yet)
-  // At the university the ride leaves it; anywhere else it goes to it. Asked only when the permission is already given.
+  const [place, setPlace] = useState(null); // 'base' | 'away' | null (not known yet)
+  // At the base the ride leaves it; anywhere else it goes to it. Asked only when the permission is already given.
   useEffect(() => {
     let gone = false;
     (async () => {
       if (!(await Location.getForegroundPermissionsAsync()).granted) return;
       const p = (await Location.getLastKnownPositionAsync()) ?? (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }));
       if (gone || !p) return;
-      const at = atCampus({ lat: p.coords.latitude, lng: p.coords.longitude });
-      setPlace(at ? 'campus' : 'away');
+      const at = atBase({ lat: p.coords.latitude, lng: p.coords.longitude });
+      setPlace(at ? 'base' : 'away');
       if (!picked.current) setDirection(at ? 'outgoing' : 'incoming');
     })().catch(() => {});
     return () => { gone = true; };
@@ -78,7 +78,7 @@ export function ChooseRide({ me, routes, buses, onStart, onPreview, busy }) {
       <View style={s.pair}>
         {Object.entries(DIRECTION).map(([k, text]) => <Choice key={k} style={{ flex: 1 }} on={direction === k} title={t(text)} onPress={() => { picked.current = true; setChosen(true); setDirection(k); }} />)}
       </View>
-      {!!place && !chosen && <Text style={s.muted}>{place === 'campus' ? t('You are at the university: the ride leaves from here.') : t('You are away from the university: the ride goes to it.')}</Text>}
+      {!!place && !chosen && <Text style={s.muted}>{place === 'base' ? t('You are at the base: the ride leaves from here.') : t('You are away from the base: the ride goes to it.')}</Text>}
       <Text style={s.step}>{t('Route')}</Text>
       {!usable.length && <Notice tone="wait">{t('There are no routes yet. Ask the admin to add one.')}</Notice>}
       {usable.map((r) => (
@@ -90,7 +90,7 @@ export function ChooseRide({ me, routes, buses, onStart, onPreview, busy }) {
       {!!buses.length && !spare.length && <Notice tone="wait">{t('Every bus is in use or broken now.')}</Notice>}
       {[...spare, ...(all ? taken : [])].map((b) => {
         const why = taken_(b);
-        return <Choice key={b.busId} on={busId === b.busId} disabled={!!why} title={`${isFaculty(b) ? `${t('FC')} · ` : ''}${iconOf(b).emoji} ${b.name}`} text={b.plate} aside={why ?? t('Free')} onPress={() => setBus(b.busId)} />;
+        return <Choice key={b.busId} on={busId === b.busId} disabled={!!why} title={`${isPriority(b) ? `${'★'} · ` : ''}${iconOf(b).emoji} ${b.name}`} text={b.plate} aside={why ?? t('Free')} onPress={() => setBus(b.busId)} />;
       })}
       {taken.length > 0 && <Pressable accessibilityRole="button" accessibilityState={{ expanded: all }} hitSlop={6} onPress={() => setAll(!all)}><Line icon={all ? 'chevron-up' : 'chevron-down'} color={c.accent} strong>{t(`${all ? 'Hide' : 'Show'} {n} ${taken.length === 1 ? 'bus' : 'buses'} not free`, { n: taken.length })}</Line></Pressable>}
       <Button icon="play" title={t('Start this ride')} busy={busy} disabled={!route || busId == null} onPress={() => onStart({ route_id: routeId, bus_id: busId, direction })} />
@@ -100,7 +100,7 @@ export function ChooseRide({ me, routes, buses, onStart, onPreview, busy }) {
 
 const REPORTS = { jam: ['traffic-light', 'Traffic jam'], late: ['clock-alert-outline', 'Running late'], accident: ['car-emergency', 'Accident'] }; // translated where shown
 
-/** One tap tells the students why the bus is late. */
+/** One tap tells the riders why the bus is late. */
 export function Reports({ view, onError }) {
   const [sending, setSending] = useState(false);
   async function report(kind) {
@@ -111,7 +111,7 @@ export function Reports({ view, onError }) {
   }
   return (
     <View style={{ gap: 8 }}>
-      <Text style={s.label}>{t('Tell the students')}</Text>
+      <Text style={s.label}>{t('Tell the riders')}</Text>
       <View style={s.grid}>
         {Object.entries(REPORTS).map(([key, [icon, text]]) => <Tile key={key} icon={icon} text={t(text)} on={view.report?.kind === key} bg={c.warnBg} fg={c.warnText} disabled={sending} onPress={() => report(key)} />)}
       </View>
@@ -156,7 +156,7 @@ export function Stops({ route, view, distances, waiting = {}, ahead, now }) {
   );
 }
 
-/** Four buttons: how full is the bus, or is it broken? Students see the answer at once. */
+/** Four buttons: how full is the bus, or is it broken? Riders see the answer at once. */
 export function BusStatus({ bus, now, onError }) {
   const [saving, setSaving] = useState(null);
   async function save(status) {

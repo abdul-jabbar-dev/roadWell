@@ -17,11 +17,11 @@ test('without such a bus the trip is not counted as coming', () => {
   assert.equal(r.notStarted, false);
 });
 
-test('at the university only rides that leave it are listed; elsewhere only rides to it', () => {
-  const to = { key: 'a', id: 1, name: 'To campus', color: '#0a0', direction: 'incoming', stops };
-  const from = { key: 'b', id: 1, name: 'From campus', color: '#0a0', direction: 'outgoing', stops };
-  const campus = { lat: 23.8779, lng: 90.3124 }, away = { lat: 23.905, lng: 90.401 };
-  assert.deepEqual(around(campus, [to, from], []).map((e) => e.name), ['From campus']);
-  assert.deepEqual(around(away, [to, from], []).map((e) => e.name), ['To campus']);
-  assert.equal(around(campus, [to], []).length, 1, 'when nothing leaves the campus, the others still show');
+test('at the base only rides that leave it are listed; elsewhere only rides to it', () => {
+  const to = { key: 'a', id: 1, name: 'To base', color: '#0a0', direction: 'incoming', stops };
+  const from = { key: 'b', id: 1, name: 'From base', color: '#0a0', direction: 'outgoing', stops };
+  const base = { lat: 23.8779, lng: 90.3124 }, away = { lat: 23.905, lng: 90.401 };
+  assert.deepEqual(around(base, [to, from], []).map((e) => e.name), ['From base']);
+  assert.deepEqual(around(away, [to, from], []).map((e) => e.name), ['To base']);
+  assert.equal(around(base, [to], []).length, 1, 'when nothing leaves the base, the others still show');
 });

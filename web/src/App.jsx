@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useState } fro
 import { api, auth, session } from './api.js';
 import { PRODUCT, OrgContext, wear } from './brand.js';
 import Login from './Login.jsx';
-import StudentMap from './StudentMap.jsx';
+import RiderMap from './RiderMap.jsx';
 import Driver from './Driver.jsx';
 import Timetable from './Timetable.jsx';
 import History from './History.jsx';
@@ -10,12 +10,12 @@ import Dashboard from './Dashboard.jsx';
 import Gate from './Gate.jsx';
 import { LiveProvider } from './useLiveBuses.jsx';
 
-// Students and drivers never need the admin code, so it is downloaded only when used.
+// Riders and drivers never need the admin code, so it is downloaded only when used.
 const Admin = lazy(() => import('./Admin.jsx'));
 const Customers = lazy(() => import('./Customers.jsx'));
 
 const MENU = {
-  student: [['map', '🗺️', 'Live Map'], ['home', '📅', 'Bus Schedule'], ['timetable', '🛣️', 'Routes']],
+  rider: [['map', '🗺️', 'Live Map'], ['home', '📅', 'Bus Schedule'], ['timetable', '🛣️', 'Routes']],
   driver: [['map', '🚌', 'My Trip'], ['home', '📅', 'Bus Schedule'], ['history', '📋', 'My History'], ['timetable', '🛣️', 'Routes']],
   admin: [['home', '📅', 'Dashboard'], ['trips', '🚦', 'Active Trips'], ['routes', '🛣️', 'Routes & Stops'], ['buses', '🚌', 'Buses'], ['users', '👥', 'Users'], ['history', '📋', 'Trip History']],
 };
@@ -88,7 +88,7 @@ export default function App() {
         <main>
           {/* The map stays mounted under the timetable, so a driver's trip keeps running. */}
           {user.role === 'driver' && <Driver focus={focus} />}
-          {user.role === 'student' && <StudentMap focus={focus} onSchedule={() => go('home')} />}
+          {user.role === 'rider' && <RiderMap focus={focus} onSchedule={() => go('home')} />}
           {user.role === 'admin' && <Suspense fallback={<p className="muted page">Loading…</p>}><Admin tab={current} go={setPage} focus={focus} newTrip={newTrip} /></Suspense>}
           {current === 'home' && <div className="overlay"><Dashboard isAdmin={user.role === 'admin'} onMap={showOnMap} onNewTrip={user.role === 'admin' ? () => { setNewTrip((n) => n + 1); go('trips'); } : null} /></div>}
           {current === 'history' && <div className="overlay"><History isAdmin={user.role === 'admin'} /></div>}

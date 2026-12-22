@@ -11,8 +11,8 @@ const Person = ({ p }) => (
   <View style={s.person}>
     <Avatar url={p.avatarUrl} name={p.name} size={36} />
     <View style={{ flex: 1 }}>
-      <View style={s.line}><Text style={s.name} numberOfLines={1}>{p.name}</Text>{p.faculty && <Pill tone="wait">{t('Faculty')}</Pill>}</View>
-      <Text style={s.muted} numberOfLines={1}>{[p.studentId, p.phone, p.email].filter(Boolean).join(' · ')}</Text>
+      <View style={s.line}><Text style={s.name} numberOfLines={1}>{p.name}</Text>{p.priority && <Pill tone="wait">{t('Priority')}</Pill>}</View>
+      <Text style={s.muted} numberOfLines={1}>{[p.memberId, p.phone, p.email].filter(Boolean).join(' · ')}</Text>
     </View>
   </View>
 );
@@ -38,7 +38,7 @@ export default function Riders({ riders, busId }) {
       <Pressable accessibilityRole="button" accessibilityLabel={t('Show who is waiting and on board')} onPress={() => setOpen(!open)} style={s.head}>
         <Icon name="account-group" size={24} color={c.dark} />
         <View style={{ flex: 1 }}>
-          <Text style={s.title}>{riders.waiting.faculty ? t('{n} waiting ({f} faculty)', { n: waiting, f: riders.waiting.faculty }) : t('{n} waiting', { n: waiting })}</Text>
+          <Text style={s.title}>{riders.waiting.priority ? t('{n} waiting ({f} priority)', { n: waiting, f: riders.waiting.priority }) : t('{n} waiting', { n: waiting })}</Text>
           <Text style={s.muted}>{t('{n} on your bus', { n: mine })}</Text>
         </View>
         <Icon name={open ? 'chevron-up' : 'chevron-down'} size={22} color={c.muted} />

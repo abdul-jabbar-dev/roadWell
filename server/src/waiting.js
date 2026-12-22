@@ -1,6 +1,6 @@
-// "I am waiting at this stop": one per student, kept in memory only and never in the database.
+// "I am waiting at this stop": one per rider, kept in memory only and never in the database.
 // Drivers and the admin see how many are at each stop, not who.
-const KEEP_MS = 30 * 60_000; // after this the student has surely gone
+const KEEP_MS = 30 * 60_000; // after this the rider has surely gone
 const waiting = new Map();   // user id -> { orgId, stopId, at }
 let listener = () => {};
 

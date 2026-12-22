@@ -1,7 +1,7 @@
 import { serverUrl } from './server.js';
 import { isRider } from './which.js';
 
-const SOURCE = isRider ? 'student-app' : 'driver-app';
+const SOURCE = isRider ? 'rider-app' : 'driver-app';
 
 /** Best-effort error report to the server's /developer-log. Never throws or loops. */
 const sentAt = new Map(); // message -> when it was last sent

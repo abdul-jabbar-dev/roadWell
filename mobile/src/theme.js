@@ -5,7 +5,7 @@ import { isRider } from './which.js';
 import { palette } from './palette.js';
 
 // The colours come from the two logos. `brand` fills buttons, with `onBrand` written on it. `accent` is for words and
-// icons on the card: the yellow of the student logo cannot be read there. Light or dark: see palette.js.
+// icons on the card: the yellow of the rider logo cannot be read there. Light or dark: see palette.js.
 //
 // `c` is one object that changes in place when the look changes. A style written once (StyleSheet.create) keeps the
 // colours it was made with, so styles are written as `themed(() => StyleSheet.create({...}))`: made again after a change.
@@ -22,7 +22,7 @@ function apply() {
   const next = choice === 'dark' || (choice === 'system' && Appearance.getColorScheme() === 'dark');
   if (next === dark) return;
   dark = next;
-  Object.assign(c, palette(isRider ? 'student' : 'driver', dark ? 'dark' : 'light'));
+  Object.assign(c, palette(isRider ? 'rider' : 'driver', dark ? 'dark' : 'light'));
   shadow.shadowColor = c.shadow;
   version++;
   listeners.forEach((l) => l());

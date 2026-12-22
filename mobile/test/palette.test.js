@@ -7,7 +7,7 @@ const PAIRS = [
   ['text', 'bg'], ['text', 'card'], ['muted', 'card'], ['muted', 'bg'], ['dark', 'card'], ['dark', 'soft'], ['dark', 'tint'], ['accent', 'card'], ['accent', 'bg'],
   ['onBrand', 'brand'], ['okText', 'okBg'], ['warnText', 'warnBg'], ['badText', 'badBg'], ['offText', 'offBg'], ['bad', 'card'], ['text', 'soft'],
 ];
-for (const app of ['driver', 'student']) {
+for (const app of ['driver', 'rider']) {
   for (const mode of ['light', 'dark']) {
     test(`${app} ${mode}: readable colours`, () => {
       const p = palette(app, mode);

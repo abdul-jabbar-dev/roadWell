@@ -24,12 +24,12 @@ function ShowRoute({ points }) {
   return null;
 }
 
-/** An existing route split into what the editor works with. The university end is added by the server. */
-function parts(route, campus) {
+/** An existing route split into what the editor works with. The base end is added by the server. */
+function parts(route, base) {
   const own = route?.stops ?? [];
   const end = own.at(-1);
-  const endsAtUni = !!end && !!campus && L.latLng(at(end)).distanceTo(at(campus)) < 200;
-  const rest = endsAtUni ? own.slice(0, -1) : own;
+  const endsAtBase = !!end && !!base && L.latLng(at(end)).distanceTo(at(base)) < 200;
+  const rest = endsAtBase ? own.slice(0, -1) : own;
   return { depot: rest[0] ? toPoint(rest[0]) : null, stops: rest.slice(1).map(toPoint) };
 }
 
@@ -38,17 +38,17 @@ function ClickPicker({ onPick }) {
   return null;
 }
 /**
- * New route, or editing `route`: name -> depot -> stops -> university. Which way to drive it is chosen per trip.
+ * New route, or editing `route`: name -> depot -> stops -> base. Which way to drive it is chosen per trip.
  * Nothing changes on the server until Save.
  * With `onApply` the result goes to the caller instead of the server: a change for one trip only.
  * Lives INSIDE the page's existing map (it renders the map layers) and sends its form to `panel`,
  * so starting a new route never creates a second Leaflet map.
  */
-export default function RouteBuilder({ panel, campus, depots, count, route, onApply, onDone, onCancel, onDelete }) {
-  const [initial] = useState(() => ({ name: route?.name ?? '', color: route?.color ?? COLORS[count % COLORS.length], ...parts(route, campus) }));
+export default function RouteBuilder({ panel, base, depots, count, route, onApply, onDone, onCancel, onDelete }) {
+  const [initial] = useState(() => ({ name: route?.name ?? '', color: route?.color ?? COLORS[count % COLORS.length], ...parts(route, base) }));
   const [name, setName] = useState(initial.name);
   const [color, setColor] = useState(initial.color);
-  const uni = campus; // fixed; set by the server
+  const uni = base; // fixed; set by the server
   const [depot, setDepot] = useState(initial.depot);
   const [stops, setStops] = useState(initial.stops);
   const [pick, setPick] = useState(null);
@@ -156,7 +156,7 @@ export default function RouteBuilder({ panel, campus, depots, count, route, onAp
         {points.length > 0 && (
           <ol className="path">
             {points.map((p) => (p === uni
-              ? <li key="uni"><span>{p.name} 🎓</span></li>
+              ? <li key="uni"><span>{p.name} 🏁</span></li>
               : (
                 <li key={p.key}>
                   <div className="path-row">

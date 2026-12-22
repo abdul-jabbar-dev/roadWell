@@ -7,8 +7,8 @@ export const BUS_ICONS = {
   car: { emoji: '🚗', label: 'Car', w: 16, h: 28 },
 };
 export const BUS_TYPES = {
-  all: 'Student',
-  staff: 'FC · Faculty',
+  all: 'Everyone',
+  priority: '★ Priority',
 };
-export const isFaculty = (bus, trip) => (trip?.audience ?? bus?.audience) === 'staff';
+export const isPriority = (bus, trip) => (trip?.audience ?? bus?.audience) === 'priority';
 export const iconOf = (bus) => BUS_ICONS[bus?.icon] ?? BUS_ICONS.bus;

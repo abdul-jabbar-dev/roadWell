@@ -118,7 +118,7 @@ export async function login(email, password) {
   return enter(bearer, sb);
 }
 
-/** A new student or faculty account. */
+/** A new rider or priority account. */
 export async function register(name, email, password) {
   const sb = await connect();
   if (!sb) return enter((await api('/auth/register', { method: 'POST', body: { name: name.trim(), email: email.trim(), password }, bearer: '' })).token, null);

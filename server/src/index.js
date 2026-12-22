@@ -57,7 +57,7 @@ app.use('/api', (req, res, next) => {
 });
 
 // Brute-force protection on login/register
-// A whole campus shares one address, so guessing is limited per account; the address limit only stops floods.
+// A whole base shares one address, so guessing is limited per account; the address limit only stops floods.
 const WINDOW = { windowMs: 15 * 60_000, standardHeaders: true, legacyHeaders: false };
 app.use('/api/auth', rateLimit({ ...WINDOW, limit: 600 }));
 app.use('/api/auth/login', rateLimit({ ...WINDOW, limit: 20, skipSuccessfulRequests: true, keyGenerator: (r) => `login:${String(r.body?.email ?? '').trim().toLowerCase().slice(0, 120)}` }));

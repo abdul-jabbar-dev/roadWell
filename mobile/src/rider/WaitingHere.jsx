@@ -6,10 +6,10 @@ import { c, themed } from '../theme.js';
 
 const Person = ({ p }) => (
   <View style={s.person}>
-    <Icon name={p.faculty ? 'account-tie' : 'school'} size={18} color={c.dark} />
+    <Icon name={p.priority ? 'account-tie' : 'school'} size={18} color={c.dark} />
     <Text style={s.name} numberOfLines={1}>{p.name}</Text>
-    {!!p.studentId && <Text style={s.id}>{p.studentId}</Text>}
-    {p.faculty && <Pill tone="wait">Faculty</Pill>}
+    {!!p.memberId && <Text style={s.id}>{p.memberId}</Text>}
+    {p.priority && <Pill tone="wait">Priority</Pill>}
   </View>
 );
 
@@ -47,7 +47,7 @@ export default function WaitingHere({ here, locationError, wait, riders, buses, 
       {!!wait.error && <Text style={[s.muted, { color: c.bad }]}>{wait.error}</Text>}
       <Pressable accessibilityRole="button" accessibilityLabel="Show who is waiting" onPress={() => setOpen(!open)} style={s.counts}>
         <Icon name="account-group" size={20} color={c.dark} />
-        <Text style={s.countText}>{waiting.count} waiting{waiting.faculty ? ` (${waiting.faculty} faculty)` : ''} · {onboardTotal} on buses</Text>
+        <Text style={s.countText}>{waiting.count} waiting{waiting.priority ? ` (${waiting.priority} priority)` : ''} · {onboardTotal} on buses</Text>
         <Icon name={open ? 'chevron-up' : 'chevron-down'} size={20} color={c.muted} />
       </Pressable>
       {open && (

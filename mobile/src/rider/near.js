@@ -1,7 +1,7 @@
-// What is around the student: for every route, the nearest stop, the nearest point of its road,
+// What is around the rider: for every route, the nearest stop, the nearest point of its road,
 // and when the next bus is at each. Everything is worked out in this browser.
 import { locate, measure, stopsAt } from '../line.js';
-import { directionAt } from '../campus.js';
+import { directionAt } from '../base.js';
 
 const WALK_M_PER_MIN = 75;
 const DETOUR = 1.3; // streets are longer than a straight line
@@ -65,7 +65,7 @@ export function around(me, lines, buses, now = Date.now()) {
     found.set(key, entry);
   }
   const all = [...found.values()].map(({ stopBuses, roadBuses, ...e }) => ({ ...e, atStop: soonest(stopBuses), atRoad: soonest(roadBuses) }));
-  // At the university: rides that leave it. Elsewhere: rides to it. Only when there is none of that kind, the others are shown.
+  // At the base: rides that leave it. Elsewhere: rides to it. Only when there is none of that kind, the others are shown.
   const want = directionAt(me), mode = all.filter((e) => (e.outgoing ? 'outgoing' : 'incoming') === want);
   return (mode.length ? mode : all)
     .sort((a, b) => a.walk - b.walk || (a.atStop?.seconds ?? 1e9) - (b.atStop?.seconds ?? 1e9));

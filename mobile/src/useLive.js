@@ -4,7 +4,7 @@ import { io } from 'socket.io-client';
 import { fresh, kept, token } from './api.js';
 import { serverUrl, findServer } from './server.js';
 
-const NO_RIDERS = { waiting: { count: 0, faculty: 0, people: [] }, onboard: {} };
+const NO_RIDERS = { waiting: { count: 0, priority: 0, people: [] }, onboard: {} };
 export const EXPIRED = 'Your login has expired. Please log in again.';
 
 /** Live buses, routes and my own assignment. Disconnects while the app is in the background to save battery. */
@@ -18,7 +18,7 @@ export function useLive() {
   const reconnect = useRef(async () => {});
   const [buses, setBuses] = useState({});
   const [connected, setConnected] = useState(false);
-  const [waiting, setWaiting] = useState({}); // stop id -> students waiting there
+  const [waiting, setWaiting] = useState({}); // stop id -> riders waiting there
   const [riders, setRiders] = useState(NO_RIDERS); // who is waiting and who is on a bus (public name and ID)
   const [error, setError] = useState(null);
 

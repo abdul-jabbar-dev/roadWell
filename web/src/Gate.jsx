@@ -35,7 +35,7 @@ export default function Gate({ user, refresh, onLogout }) {
         <div className="login-head"><img className="logo" src="/icon.svg" alt="" /><h2>{PRODUCT}</h2><p className="muted">{user.name}</p></div>
         {form ? (
           <>
-            <label htmlFor="code">Enter the code of your university, school or company. Its admin has it.</label>
+            <label htmlFor="code">Enter the code of your company, academy, school or organization. Its admin has it.</label>
             <input id="code" className="code" placeholder="ABCD2345" value={text} onChange={(e) => setText(e.target.value.toUpperCase())} required minLength={4} maxLength={20} autoComplete="off" autoFocus />
             {err && <div className="error">{err}</div>}
             <button disabled={busy}>{busy ? 'Please wait…' : 'Join'}</button>

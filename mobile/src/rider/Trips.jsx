@@ -13,7 +13,7 @@ const DAYS = [-1, 0, 1, 2, 3, 4, 5, 6];
 const dayOf = (offset) => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + offset); return d; };
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const FOR = { students: 'Students only', staff: 'Faculty & staff only' };
+const FOR = { regular: 'Regular riders only', priority: 'Priority riders only' };
 
 /** The trips of one day, with the time at this person's own stop. */
 export default function Trips({ today, notices, buses, prefs, mine, now, loading, onRefresh, onShow }) {

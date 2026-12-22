@@ -5,7 +5,7 @@ import { SCALES, savedScale, saveScale } from './scales.js';
 import { fmtEta, fmtDelay, fmtTime, BUS_STATUS } from './api.js';
 import AnimatedMarker from './AnimatedMarker.jsx';
 import { useLiveBuses } from './useLiveBuses.jsx';
-import { iconOf, isFaculty } from './busIcons.js';
+import { iconOf, isPriority } from './busIcons.js';
 import TripCard, { StatusPill } from './TripCard.jsx';
 import { waypoints } from './EditablePath.jsx';
 import { darker, summary } from './line.js';
@@ -157,13 +157,13 @@ function DrawPath({ draw }) {
   );
 }
 
-/** While the student is choosing where they are, a tap on the map says so. */
+/** While the rider is choosing where they are, a tap on the map says so. */
 function Tap({ onTap }) {
   useMapEvents({ click: (e) => onTap({ lat: e.latlng.lat, lng: e.latlng.lng }) });
   return null;
 }
 
-/** Bring the student and their nearest road into view, when they are first found or choose another route. */
+/** Bring the rider and their nearest road into view, when they are first found or choose another route. */
 function ShowMe({ here, to }) {
   const map = useMap();
   const shown = useRef('');
@@ -171,7 +171,7 @@ function ShowMe({ here, to }) {
   useEffect(() => {
     if (shown.current === key) return;
     shown.current = key;
-    const near = to && map.distance(here, to) < 5000; // far away: show the student, not half the city
+    const near = to && map.distance(here, to) < 5000; // far away: show the rider, not half the city
     const t = setTimeout(() => (near ? map.fitBounds([[here.lat, here.lng], [to.lat, to.lng]], { padding: [70, 70], maxZoom: 16 }) : map.setView(here, 15)), 300);
     return () => clearTimeout(t);
   }, [key]); // eslint-disable-line
@@ -181,12 +181,12 @@ function ShowMe({ here, to }) {
 function BusMarker({ bus, color, path, mine, selected, label, onSelect }) {
   // Rebuild the icon only when its look changes; a new icon on every update redraws the DOM.
   const live = bus.online && !bus.waiting;
-  const fc = isFaculty(bus);
+  const fc = isPriority(bus);
   const icon = useMemo(() => busIcon(bus.icon, color, mine, selected, live, fc), [bus.icon, color, mine, selected, live, fc]);
   return (
     <AnimatedMarker position={[bus.lat, bus.lng]} heading={bus.heading ?? 0} path={path} icon={icon} zIndexOffset={mine ? 2000 : 1000} eventHandlers={{ click: () => onSelect(bus.busId) }}>
       <Tooltip key={String(label)} permanent={label} direction="top" offset={[0, -22]}>
-        {fc ? 'FC · ' : ''}{mine ? 'You' : bus.name} · {bus.plate}{bus.waiting ? ' (waiting for driver)' : bus.paused ? ' (paused)' : bus.online ? '' : ' (offline)'}{bus.status && ` · ${BUS_STATUS[bus.status][1]}`}
+        {fc ? '★ ' : ''}{mine ? 'You' : bus.name} · {bus.plate}{bus.waiting ? ' (waiting for driver)' : bus.paused ? ' (paused)' : bus.online ? '' : ' (offline)'}{bus.status && ` · ${BUS_STATUS[bus.status][1]}`}
       </Tooltip>
     </AnimatedMarker>
   );
@@ -198,7 +198,7 @@ function BusCard({ bus, route, me, following, onFollow, onClose }) {
   return (
     <div className="bus-card">
       <button className="ghost small close" onClick={onClose} aria-label="Close">✕</button>
-      <h4>{isFaculty(bus) && <span className="pill fc">FC</span>} {iconOf(bus).emoji} {bus.name} <span className="muted small">{bus.plate}</span></h4>
+      <h4>{isPriority(bus) && <span className="pill fc">★</span>} {iconOf(bus).emoji} {bus.name} <span className="muted small">{bus.plate}</span></h4>
       {bus.trip
         ? <TripCard bus={bus} route={route} />
         : <div className={`pill ${bus.online ? 'ok' : 'bad'}`}>{bus.online ? (bus.offRoute ? 'Off route' : 'On the way') : 'Offline'}</div>}
@@ -227,7 +227,7 @@ function BusCard({ bus, route, me, following, onFollow, onClose }) {
  * preview: a trip being planned. children: an editor that takes the map over (no second map is made).
  */
 export default function BusMap({ lines, lineOf, buses: allBuses, focus, onlyRoute, mainRoute, preview, myStop, onPickStop, myBusId, autoFollow, labels, here, walkTo, onHere, draw, children }) {
-  const { campus } = useOrg();
+  const { base } = useOrg();
   const { waiting, board } = useLiveBuses();
   // A trip the admin made is "running" for the server at once, but until its driver sends a first position it is only planned.
   const notYet = allBuses.filter((b) => b.waiting && b.trip).map((b) => b.trip.id).join();
@@ -308,7 +308,7 @@ export default function BusMap({ lines, lineOf, buses: allBuses, focus, onlyRout
 
   return (
     <div className={`mapwrap${onHere ? ' picking' : ''}`}>
-      <MapContainer center={[campus.lat, campus.lng]} zoom={SCALES[savedScale()].web} className="map" ref={setMap}>
+      <MapContainer center={[base.lat, base.lng]} zoom={SCALES[savedScale()].web} className="map" ref={setMap}>
         <TileLayer {...tileProps} />
         <ScaleControl imperial={false} position="bottomleft" />
         <Resize />

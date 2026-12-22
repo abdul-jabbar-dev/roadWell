@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from './api.js';
 import ConfirmModal from './ConfirmModal.jsx';
 
-const SOURCES = ['all', 'server', 'api', 'web', 'driver-app', 'student-app'];
+const SOURCES = ['all', 'server', 'api', 'web', 'driver-app', 'rider-app'];
 
 export default function DeveloperLog() {
   const [logs, setLogs] = useState([]);

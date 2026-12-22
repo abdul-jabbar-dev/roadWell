@@ -1,7 +1,7 @@
-import { iconOf, isFaculty } from './busIcons.js';
+import { iconOf, isPriority } from './busIcons.js';
 import { fmtDelay, fmtTime, BUS_STATUS, REPORTS } from './api.js';
 
-export const directionLabel = { incoming: 'Incoming → University', outgoing: 'Outgoing ← University' };
+export const directionLabel = { incoming: 'Incoming → Base', outgoing: 'Outgoing ← Base' };
 
 /** How full the bus is, or that it is broken. Nothing when the driver has not said. */
 export function StatusPill({ bus }) {
@@ -22,7 +22,7 @@ export default function TripCard({ bus, route, aside, children }) {
     <div className="trip" style={{ borderLeftColor: route?.color }}>
       {bus.report && <div className="report-note">{REPORTS[bus.report.kind]}: reported by the driver</div>}
       <div className="trip-head">
-        <div><strong>{isFaculty(bus, trip) && <span className="pill fc">FC</span>} {iconOf(bus).emoji} {bus.name}</strong> <span className="muted small">{bus.plate}</span><div>{route?.name}</div></div>
+        <div><strong>{isPriority(bus, trip) && <span className="pill fc">★</span>} {iconOf(bus).emoji} {bus.name}</strong> <span className="muted small">{bus.plate}</span><div>{route?.name}</div></div>
         <div>{aside}<span className={`pill ${bus.waiting || bus.paused ? 'wait' : bus.online ? 'ok' : 'bad'}`}>{tripStatus(bus)}</span><StatusPill bus={bus} /></div>
       </div>
       <div className="muted small">{directionLabel[trip.direction]}{trip.driverName && ` · Driver: ${trip.driverName}`}{trip.driverPhone && <> · <a href={`tel:${trip.driverPhone.replace(/[^\d+]/g, '')}`}>📞 {trip.driverPhone}</a></>}</div>

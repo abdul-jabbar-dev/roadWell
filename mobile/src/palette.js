@@ -4,7 +4,7 @@
 const LIGHT = { card: '#fff', text: '#10302b', muted: '#566b66', dark: '#0d443e', accent: '#137c41', bad: '#c62828', badBg: '#fdecec', badText: '#8e1c1c', warnBg: '#fff3cd', warnText: '#7a5200', passed: '#9ca3af', okBg: '#d7f0df', okText: '#0f5c33', offBg: '#eceff1', offText: '#4b5563', grip: '#b9cfc0', shadow: '#0d443e' };
 const DARK = { card: '#fff', text: '#e8f1ed', muted: '#a3b6ae', dark: '#a8e0c0', accent: '#4fc884', bad: '#ff7b7b', badBg: '#3b1c1c', badText: '#ffb3b3', warnBg: '#3a2f0c', warnText: '#f3d58a', passed: '#6b7a75', okBg: '#173a28', okText: '#9be3b8', offBg: '#2a3431', offText: '#b9c6c1', grip: '#46574f', shadow: '#000' };
 const APP = {
-  student: {
+  rider: {
     light: { bg: '#fbf8ef', line: '#ebe3cd', brand: '#fabf28', onBrand: '#0d3b35', soft: '#fff5d9', tint: '#ffe6a0', off: '#f1e8cf' },
     dark: { bg: '#14120b', card: '#1f1c11', line: '#3a3420', brand: '#fabf28', onBrand: '#0d3b35', soft: '#2c2713', tint: '#4d4015', off: '#4a4226' },
   },
@@ -15,7 +15,7 @@ const APP = {
 };
 const FIXED = { deep: '#0d443e', go: '#137c41' };
 
-/** app: 'student' | 'driver'; mode: 'light' | 'dark'. */
+/** app: 'rider' | 'driver'; mode: 'light' | 'dark'. */
 export const palette = (app, mode) => ({ ...(mode === 'dark' ? DARK : LIGHT), ...APP[app][mode], ...FIXED });
 
 /** WCAG contrast of two #rrggbb colours: 1 (none) to 21. */

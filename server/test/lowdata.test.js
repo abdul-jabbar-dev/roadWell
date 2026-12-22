@@ -31,7 +31,7 @@ const login = async (email) => (await call('/auth/login', null, 'POST', { email,
 const busOf = async (token, id) => (await call('/buses', token)).body.find((b) => b.busId === id);
 
 test('the newest position moves the bus at once; the backlog sent later does not move it back', async () => {
-  const dr = await login('driver@uni.test');
+  const dr = await login('driver@demo.test');
   const me = (await call('/me', dr)).body;
   const trip = (await call('/driver/trips', dr, 'POST', { route_id: me.bus.route_id, bus_id: me.bus.id, direction: 'incoming' })).body;
   await new Promise((r) => setTimeout(r, 400));
@@ -53,16 +53,16 @@ test('the newest position moves the bus at once; the backlog sent later does not
 });
 
 test('a position for a trip that is not the driver\'s own is ignored', async () => {
-  const dr = await login('driver@uni.test');
+  const dr = await login('driver@demo.test');
   const r = await call('/driver/live', dr, 'POST', { sentAt: Date.now(), fix: { trip: 999999, lat: 1, lng: 1, ts: Date.now() } });
   assert.equal(r.status, 200);
   assert.notEqual(r.body.trip, 999999);
-  const st = await login('student@uni.test');
+  const st = await login('rider@demo.test');
   assert.equal((await call('/driver/live', st, 'POST', { sentAt: Date.now(), fix: { trip: 1, lat: 1, lng: 1, ts: 1 } })).status, 403);
 });
 
 test('big answers come zipped, and an unchanged one is a 304 with no body', async () => {
-  const st = await login('student@uni.test');
+  const st = await login('rider@demo.test');
   const raw = await fetch(`${BASE}/api/routes`, { headers: { authorization: `Bearer ${st}`, 'accept-encoding': 'gzip' } });
   const routes = await raw.json(); // fetch unzips by itself
   assert.ok(Array.isArray(routes));

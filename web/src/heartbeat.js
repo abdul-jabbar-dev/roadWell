@@ -9,7 +9,7 @@ const MAX_SILENCE_MS = 5 * 60_000;
  *
  * TODO(you): this is your policy call.
  *  - Longer: a bus waiting at a stop stays "online", but a frozen GPS looks live for longer.
- *  - Shorter: students see "Offline" sooner, including for buses that are only parked.
+ *  - Shorter: riders see "Offline" sooner, including for buses that are only parked.
  *
  * @param {number} silenceMs time since the GPS last reported a position
  * @returns {boolean}

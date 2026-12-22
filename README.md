@@ -3,8 +3,8 @@
 Live bus tracking for many organizations. *No hardware. No hassle. Low cost.*
 
 - `server/`: Node.js API and live positions
-- `web/`: web app for students, drivers, admins and us
-- `mobile/`: driver and student apps (**not converted yet**: still made for one organization)
+- `web/`: web app for riders, drivers, admins and us
+- `mobile/`: driver and rider apps (**not converted yet**: still made for one organization)
 - `docs/ARCHITECTURE.md`: how it works and why
 
 ## Try it
@@ -14,7 +14,7 @@ cd server && npm ci && npm run seed && npm start   # http://localhost:3000
 cd web && npm ci && npm run build                  # the server serves the result
 ```
 
-Demo logins, password `password123`: `owner@uni.test` (us), `admin@uni.test`, `driver@uni.test`, `student@uni.test`. Join code of the demo university: `DEMO2345`. Never seed a real server.
+Demo logins, password `password123`: `owner@demo.test` (us), `admin@demo.test`, `driver@demo.test`, `rider@demo.test`. Join code of the demo company: `DEMO2345`. Never seed a real server.
 
 ## Test
 

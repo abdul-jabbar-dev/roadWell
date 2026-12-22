@@ -94,7 +94,7 @@ export default function Driver({ focus }) {
     watch.current = await BackgroundGeolocation.addWatcher(
       {
         backgroundTitle: 'Routewell trip in progress',
-        backgroundMessage: 'Sharing the bus location with students.',
+        backgroundMessage: 'Sharing the bus location with riders.',
         requestPermissions: true,
         stale: false,
         distanceFilter: 5,

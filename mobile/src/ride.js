@@ -1,6 +1,6 @@
 // What the driver can say about the bus, and the rules for choosing a ride.
 import { t } from './i18n.js';
-import { directionAt } from './campus.js';
+import { directionAt } from './base.js';
 
 export const STATUS = {
   empty: { glyph: 'seat-outline', icon: '🟦', label: 'Empty', hint: 'Nobody on board', bg: '#e0ecff', fg: '#1e4a9c' },
@@ -14,12 +14,12 @@ const ICONS = {
   bus: { emoji: '🚌', w: 22, h: 42 }, coach: { emoji: '🚍', w: 24, h: 46 }, double: { emoji: '🚎', w: 24, h: 44 },
   mini: { emoji: '🚐', w: 20, h: 34 }, car: { emoji: '🚗', w: 18, h: 30 },
 };
-export const isFaculty = (bus, trip) => (trip?.audience ?? bus?.audience) === 'staff';
+export const isPriority = (bus, trip) => (trip?.audience ?? bus?.audience) === 'priority';
 export const iconOf = (bus) => ICONS[bus?.icon] ?? ICONS.bus;
 
-export const DIRECTION = { incoming: 'To university', outgoing: 'From university' };
+export const DIRECTION = { incoming: 'To base', outgoing: 'From base' };
 
-/** At the university the ride leaves it; anywhere else it goes to the university. Without a position: mornings go in, afternoons go out. */
+/** At the base the ride leaves it; anywhere else it goes to the base. Without a position: mornings go in, afternoons go out. */
 export const usualDirection = (date = new Date(), pos = null) => (pos?.lat != null ? directionAt(pos) : date.getHours() < 12 ? 'incoming' : 'outgoing');
 
 /** Why this bus cannot be taken now, or null when it is free. */

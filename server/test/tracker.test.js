@@ -112,21 +112,21 @@ test('socket without a valid token is rejected', async () => {
   await assert.rejects(connect('garbage'));
 });
 
-test('driver location is broadcast to students with ETAs', async () => {
-  const [dt, st] = [await login('driver@uni.test'), await login('student@uni.test')];
-  const student = await connect(st);
+test('driver location is broadcast to riders with ETAs', async () => {
+  const [dt, st] = [await login('driver@demo.test'), await login('rider@demo.test')];
+  const rider = await connect(st);
   const driver = await connect(dt);
-  const got = new Promise((resolve) => student.on('bus:update', resolve));
+  const got = new Promise((resolve) => rider.on('bus:update', resolve));
   const ack = await new Promise((r) => driver.emit('driver:location', { lat: 23.799, lng: 90.358, speed: 7 }, r));
   assert.equal(ack.ok, true);
   const u = await got;
   assert.equal(u.online, true);
   assert.ok(u.etas.length >= 1 && u.etas.every((e) => Number.isFinite(e.seconds)));
-  student.close(); driver.close();
+  rider.close(); driver.close();
 });
 
 test('ending a trip shows the bus offline at once', async () => {
-  const [dt, st] = [await login('driver@uni.test'), await login('student@uni.test')];
+  const [dt, st] = [await login('driver@demo.test'), await login('rider@demo.test')];
   const res = await fetch(`${BASE}/api/driver/stop`, { method: 'POST', headers: { authorization: `Bearer ${dt}` } });
   assert.equal(res.status, 200);
   const buses = await (await fetch(`${BASE}/api/buses`, { headers: { authorization: `Bearer ${st}` } })).json();
@@ -139,22 +139,22 @@ test('each route has one depot, which everyone can see', async () => {
     headers: { 'content-type': 'application/json', authorization: `Bearer ${await login(email)}` },
     body: JSON.stringify({ name: 'Depot route', depot: { name: 'Main depot', lat: 23.8, lng: 90.36 } }),
   });
-  assert.equal((await post('student@uni.test')).status, 403);
-  assert.equal((await post('admin@uni.test')).status, 201);
-  const list = await (await fetch(`${BASE}/api/depots`, { headers: { authorization: `Bearer ${await login('student@uni.test')}` } })).json();
+  assert.equal((await post('rider@demo.test')).status, 403);
+  assert.equal((await post('admin@demo.test')).status, 201);
+  const list = await (await fetch(`${BASE}/api/depots`, { headers: { authorization: `Bearer ${await login('rider@demo.test')}` } })).json();
   assert.deepEqual(list.map((d) => d.name), ['Main depot']);
 });
 
 test('an admin change is pushed to open screens', async () => {
-  const student = await connect(await login('student@uni.test'));
-  const pushed = new Promise((resolve) => student.once('config:changed', resolve));
-  await fetch(`${BASE}/api/admin/routes`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${await login('admin@uni.test')}` }, body: JSON.stringify({ name: 'Extra' }) });
+  const rider = await connect(await login('rider@demo.test'));
+  const pushed = new Promise((resolve) => rider.once('config:changed', resolve));
+  await fetch(`${BASE}/api/admin/routes`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${await login('admin@demo.test')}` }, body: JSON.stringify({ name: 'Extra' }) });
   await pushed;
-  student.close();
+  rider.close();
 });
 
 test('history keeps driver, bus and stop times; a driver sees only their own', async () => {
-  const [dt, at, st] = [await login('driver@uni.test'), await login('admin@uni.test'), await login('student@uni.test')];
+  const [dt, at, st] = [await login('driver@demo.test'), await login('admin@demo.test'), await login('rider@demo.test')];
   const call = (p, token, body) => fetch(`${BASE}/api${p}`, { method: body ? 'POST' : 'GET', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: body && JSON.stringify(body) });
   const wait = () => new Promise((r) => setTimeout(r, 600));
   await call('/driver/stop', dt, {});
@@ -176,7 +176,7 @@ test('history keeps driver, bus and stop times; a driver sees only their own', a
 });
 
 test('full trip flow: route, instant start, live position, automatic finish', async () => {
-  const [dt, at, st] = [await login('driver@uni.test'), await login('admin@uni.test'), await login('student@uni.test')];
+  const [dt, at, st] = [await login('driver@demo.test'), await login('admin@demo.test'), await login('rider@demo.test')];
   const call = async (method, p, token, body) => {
     const res = await fetch(`${BASE}/api${p}`, { method, headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: body && JSON.stringify(body) });
     return { status: res.status, data: await res.json().catch(() => null) };
@@ -184,14 +184,14 @@ test('full trip flow: route, instant start, live position, automatic finish', as
   const pause = () => new Promise((r) => setTimeout(r, 600));
   const depot = { name: 'North depot', lat: 23.90, lng: 90.40 };
   const draft = { name: 'North', depot, stops: [{ name: 'Mid', lat: 23.89, lng: 90.40 }] };
-  const campus = (await call('GET', '/campus', st)).data;
-  assert.deepEqual([campus.lat, campus.lng], [23.87788, 90.31235]); // fixed
+  const base = (await call('GET', '/base', st)).data;
+  assert.deepEqual([base.lat, base.lng], [23.87788, 90.31235]); // fixed
   const inId = (await call('POST', '/admin/routes', at, draft)).data.id;
   // A stop added later stays before the destination.
   await call('POST', `/admin/routes/${inId}/stops`, at, { name: 'Late stop', lat: 23.885, lng: 90.40 });
   const routes = (await call('GET', '/routes', st)).data;
   const route = routes.find((r) => r.id === inId);
-  assert.deepEqual(route.stops.map((s) => s.name), ['North depot', 'Mid', 'Late stop', campus.name]);
+  assert.deepEqual(route.stops.map((s) => s.name), ['North depot', 'Mid', 'Late stop', base.name]);
   assert.ok(route.estimate.meters > 2000 && route.estimate.seconds > 300);
   assert.equal((await call('DELETE', `/admin/stops/${route.stops[0].id}`, at)).status, 400);
   // Dragging the path stores points on one leg; removing the stop at its end clears them.
@@ -223,18 +223,18 @@ test('full trip flow: route, instant start, live position, automatic finish', as
   assert.deepEqual(b.done, [[23.90, 90.40], [23.89, 90.40]]); // the stretch driven
   assert.equal((await call('POST', '/driver/location', dt, { lat: 23.8899, lng: 90.40 })).data.trip, trip.id); // tells the app its trip is on
   await pause();
-  assert.equal((await call('POST', '/driver/location', dt, campus)).data.trip, null); // at the university: over
+  assert.equal((await call('POST', '/driver/location', dt, base)).data.trip, null); // at the base: over
   b = await bus();
   assert.deepEqual([b.trip, b.online], [null, false]);
   await pause();
-  await call('POST', '/driver/location', dt, campus); // a late position does not reopen it
+  await call('POST', '/driver/location', dt, base); // a late position does not reopen it
   assert.equal((await bus()).online, false);
 
   // An admin can end a trip early, and the bus can go straight out again.
   const second = (await call('POST', '/admin/trips', at, { ...body, direction: 'outgoing' })).data;
-  // An outgoing trip waits at the university and heads for the depot.
+  // An outgoing trip waits at the base and heads for the depot.
   const back = await bus();
-  assert.deepEqual([back.trip.direction, back.lat], ['outgoing', campus.lat]);
+  assert.deepEqual([back.trip.direction, back.lat], ['outgoing', base.lat]);
   assert.equal((await call('PATCH', '/admin/buses/1', at, { route_id: inId })).status, 409);
   assert.equal((await call('POST', `/admin/trips/${second.id}/end`, at)).status, 200);
   assert.equal((await call('POST', `/admin/trips/${second.id}/end`, at)).status, 404);
@@ -242,17 +242,17 @@ test('full trip flow: route, instant start, live position, automatic finish', as
 });
 
 test('an admin registers a driver who can then log in', async () => {
-  const at = await login('admin@uni.test');
-  const create = async (token) => (await fetch(`${BASE}/api/admin/users`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify({ name: 'New Driver', email: 'new.driver@uni.test', password: 'password123', role: 'driver' }) })).status;
-  assert.equal(await create(await login('student@uni.test')), 403);
+  const at = await login('admin@demo.test');
+  const create = async (token) => (await fetch(`${BASE}/api/admin/users`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify({ name: 'New Driver', email: 'new.driver@demo.test', password: 'password123', role: 'driver' }) })).status;
+  assert.equal(await create(await login('rider@demo.test')), 403);
   assert.equal(await create(at), 201);
   assert.equal(await create(at), 409);
-  const me = await (await fetch(`${BASE}/api/me`, { headers: { authorization: `Bearer ${await login('new.driver@uni.test')}` } })).json();
+  const me = await (await fetch(`${BASE}/api/me`, { headers: { authorization: `Bearer ${await login('new.driver@demo.test')}` } })).json();
   assert.equal(me.role, 'driver');
 });
 
 test('a trip started part way marks only what was driven', async () => {
-  const [dt, at] = [await login('driver@uni.test'), await login('admin@uni.test')];
+  const [dt, at] = [await login('driver@demo.test'), await login('admin@demo.test')];
   const call = async (method, p, token, body) => (await fetch(`${BASE}/api${p}`, { method, headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: body && JSON.stringify(body) })).json().catch(() => null);
   const pause = () => new Promise((r) => setTimeout(r, 600));
   const { id } = await call('POST', '/admin/routes', at, { name: 'Partial', depot: { name: 'Far depot', lat: 23.95, lng: 90.31235 }, stops: [{ name: 'One', lat: 23.93, lng: 90.31235 }, { name: 'Two', lat: 23.91, lng: 90.31235 }] });
@@ -268,7 +268,7 @@ test('a trip started part way marks only what was driven', async () => {
 });
 
 test('an admin edits a saved route; stops keep their ids', async () => {
-  const [at, st] = [await login('admin@uni.test'), await login('student@uni.test')];
+  const [at, st] = [await login('admin@demo.test'), await login('rider@demo.test')];
   const call = async (method, p, token, body) => {
     const res = await fetch(`${BASE}/api${p}`, { method, headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: body && JSON.stringify(body) });
     return { status: res.status, data: await res.json().catch(() => null) };
@@ -296,7 +296,7 @@ test('an admin edits a saved route; stops keep their ids', async () => {
 });
 
 test('a trip can have its own stops and times; the board shows them to everyone', async () => {
-  const [dt, at, st] = [await login('driver@uni.test'), await login('admin@uni.test'), await login('student@uni.test')];
+  const [dt, at, st] = [await login('driver@demo.test'), await login('admin@demo.test'), await login('rider@demo.test')];
   const call = async (method, p, token, body) => {
     const res = await fetch(`${BASE}/api${p}`, { method, headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: body && JSON.stringify(body) });
     return { status: res.status, data: await res.json().catch(() => null) };
@@ -307,7 +307,7 @@ test('a trip can have its own stops and times; the board shows them to everyone'
   assert.equal((await call('POST', '/admin/plan', st, { route_id: id, direction: 'incoming' })).status, 403);
   const usual = (await call('POST', '/admin/plan', at, { route_id: id, direction: 'outgoing' })).data;
   assert.equal(usual.custom, false);
-  assert.deepEqual(usual.stops.map((s) => s.name), ['Demo Campus', 'Zirani', 'Chandra']);
+  assert.deepEqual(usual.stops.map((s) => s.name), ['Demo Base', 'Zirani', 'Chandra']);
   // Replace Zirani with another stop, for one outgoing trip.
   const changed = (await call('POST', '/admin/plan', at, { route_id: id, direction: 'outgoing', points: [before[0], { name: 'Polashbari', lat: 23.92, lng: 90.31235 }].map(({ via, ...p }) => ({ ...p, id: p.id })) })).data;
   assert.equal(changed.custom, true);
@@ -315,14 +315,14 @@ test('a trip can have its own stops and times; the board shows them to everyone'
 
   const t0 = Date.now();
   const stops = changed.stops.map(({ offset, ...s }, i) => ({ ...s, at: t0 + i * 600_000 }));
-  const body = { route_id: id, bus_id: 1, driver_id: 2, direction: 'outgoing', stops, note: 'Road block', audience: 'students' };
+  const body = { route_id: id, bus_id: 1, driver_id: 2, direction: 'outgoing', stops, note: 'Road block', audience: 'regular' };
   assert.equal((await call('POST', '/admin/trips', at, { ...body, stops: [...stops].reverse() })).status, 400);
   assert.equal((await call('PATCH', '/admin/users/2', at, { phone: 'abc' })).status, 400);
   assert.equal((await call('PATCH', '/admin/users/2', at, { phone: '01700000000' })).status, 200);
   const trip = (await call('POST', '/admin/trips', at, body)).data;
   const onBoard = async () => (await call('GET', '/board', st)).data.trips.find((t) => t.id === trip.id);
   const b = await onBoard();
-  assert.deepEqual([b.active, b.custom, b.note, b.audience, b.driverPhone], [true, true, 'Road block', 'students', '01700000000']);
+  assert.deepEqual([b.active, b.custom, b.note, b.audience, b.driverPhone], [true, true, 'Road block', 'regular', '01700000000']);
   assert.deepEqual(b.stops.map((s) => [s.name, s.at]), stops.map((s) => [s.name, s.at]));
   assert.deepEqual(await route(), before); // the route itself is untouched
 
@@ -332,11 +332,11 @@ test('a trip can have its own stops and times; the board shows them to everyone'
   assert.equal(bus.etas.at(-1).name, 'Chandra');
   await call('POST', `/admin/trips/${trip.id}/end`, at);
   assert.equal((await onBoard()).active, false);
-  assert.equal((await call('POST', '/admin/plan', at, { route_id: id, direction: 'outgoing' })).data.last.audience, 'students');
+  assert.equal((await call('POST', '/admin/plan', at, { route_id: id, direction: 'outgoing' })).data.last.audience, 'regular');
 });
 
 test('notices reach everyone, only an admin writes them', async () => {
-  const [at, st] = [await login('admin@uni.test'), await login('student@uni.test')];
+  const [at, st] = [await login('admin@demo.test'), await login('rider@demo.test')];
   const call = async (method, p, token, body) => {
     const res = await fetch(`${BASE}/api${p}`, { method, headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: body && JSON.stringify(body) });
     return { status: res.status, data: await res.json().catch(() => null) };
@@ -348,7 +348,7 @@ test('notices reach everyone, only an admin writes them', async () => {
 });
 
 test('a driver chooses a free bus and reports its status', async () => {
-  const [at, dt, st] = [await login('admin@uni.test'), await login('driver@uni.test'), await login('student@uni.test')];
+  const [at, dt, st] = [await login('admin@demo.test'), await login('driver@demo.test'), await login('rider@demo.test')];
   const call = async (method, p, token, body) => {
     const res = await fetch(`${BASE}/api${p}`, { method, headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: body && JSON.stringify(body) });
     return { status: res.status, data: await res.json().catch(() => null) };
@@ -369,7 +369,7 @@ test('a driver chooses a free bus and reports its status', async () => {
   assert.equal((await bus()).status, 'full');
   assert.ok((await bus()).etas.length);
   await call('POST', '/driver/status', dt, { status: 'broken' });
-  assert.deepEqual((await bus()).etas, []); // students must not wait for it
+  assert.deepEqual((await bus()).etas, []); // riders must not wait for it
   await call('POST', '/driver/stop', dt);
   assert.equal((await bus()).status, 'broken');
   assert.equal((await call('POST', '/driver/trips', dt, ride)).status, 409);
@@ -381,7 +381,7 @@ test('a driver chooses a free bus and reports its status', async () => {
 });
 
 test('pause, early end and resume; the trip ends by itself within 100 m of the last stop', async () => {
-  const [at, dt, st] = [await login('admin@uni.test'), await login('driver@uni.test'), await login('student@uni.test')];
+  const [at, dt, st] = [await login('admin@demo.test'), await login('driver@demo.test'), await login('rider@demo.test')];
   const call = async (method, p, token, body) => {
     const res = await fetch(`${BASE}/api${p}`, { method, headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: body && JSON.stringify(body) });
     return { status: res.status, data: await res.json().catch(() => null) };
@@ -411,14 +411,14 @@ test('pause, early end and resume; the trip ends by itself within 100 m of the l
   assert.deepEqual([(await bus()).trip.id, (await bus()).passed], [id, before]); // nothing is forgotten
   assert.equal((await call('GET', '/me', dt)).data.resume, null);
 
-  assert.equal(await at_(23.87788 + 0.0015), id);   // 167 m before the university
+  assert.equal(await at_(23.87788 + 0.0015), id);   // 167 m before the base
   assert.equal(await at_(23.87788 + 0.0008), null); // 89 m
   assert.equal((await call('GET', '/me', dt)).data.resume, null); // arrived: nothing to go on with
   const day = new Date().toLocaleDateString('en-CA');
   assert.equal((await call('GET', `/board?date=${day}`, st)).data.trips.find((t) => t.id === id).endReason, 'arrived');
   assert.deepEqual((await call('GET', '/board?date=2020-01-01', st)).data.trips, []);
 
-  // Outgoing: standing at the university must not end it, the depot does.
+  // Outgoing: standing at the base must not end it, the depot does.
   const out = (await call('POST', '/admin/trips', at, { route_id, bus_id: 1, driver_id: 2, direction: 'outgoing' })).data.id;
   for (const lat of [23.87788, 23.885, 23.94]) assert.equal(await at_(lat), out);
   assert.equal(await at_(23.9495), null);
@@ -430,7 +430,7 @@ test('pause, early end and resume; the trip ends by itself within 100 m of the l
 });
 
 test('a bus keeps its icon and defaults, whatever its trips do', async () => {
-  const at = await login('admin@uni.test');
+  const at = await login('admin@demo.test');
   const call = async (method, p, body) => { const res = await fetch(`${BASE}/api${p}`, { method, headers: { 'content-type': 'application/json', authorization: `Bearer ${at}` }, body: body && JSON.stringify(body) }); return { status: res.status, data: await res.json().catch(() => null) }; };
   const bus = async () => (await call('GET', '/buses')).data.find((b) => b.busId === 1);
   const { id } = (await call('POST', '/admin/routes', { name: 'Usual', depot: { name: 'D', lat: 23.95, lng: 90.31235 } })).data;
@@ -442,30 +442,30 @@ test('a bus keeps its icon and defaults, whatever its trips do', async () => {
   assert.equal((await bus()).defaultRouteId, null); // gone: the trip form leaves it blank
 });
 
-test('a student cannot publish bus locations', async () => {
-  const student = await connect(await login('student@uni.test'));
-  const ack = await new Promise((r) => student.emit('driver:location', { lat: 1, lng: 1 }, r));
+test('a rider cannot publish bus locations', async () => {
+  const rider = await connect(await login('rider@demo.test'));
+  const ack = await new Promise((r) => rider.emit('driver:location', { lat: 1, lng: 1 }, r));
   assert.equal(ack.error, 'forbidden');
-  student.close();
+  rider.close();
 });
 
 test('invalid coordinates are rejected', async () => {
-  const driver = await connect(await login('driver@uni.test'));
+  const driver = await connect(await login('driver@demo.test'));
   const ack = await new Promise((r) => driver.emit('driver:location', { lat: 999, lng: 0 }, r));
   assert.equal(ack.error, 'invalid');
   driver.close();
 });
 
-test('students cannot self-register as admin, and admin API is protected', async () => {
+test('riders cannot self-register as admin, and admin API is protected', async () => {
   const res = await fetch(`${BASE}/api/auth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Evil', email: 'e@x.test', password: 'longenough1', role: 'admin' }) });
   const body = await res.json();
-  assert.equal(body.user.role, 'student');
+  assert.equal(body.user.role, 'rider');
   const r2 = await fetch(`${BASE}/api/admin/users`, { headers: { authorization: `Bearer ${body.token}` } });
   assert.equal(r2.status, 403);
 });
 
 test('a phone that was offline sends everything later, once, with the right times', async () => {
-  const [dt, at] = [await login('driver@uni.test'), await login('admin@uni.test')];
+  const [dt, at] = [await login('driver@demo.test'), await login('admin@demo.test')];
   const call = async (method, p, token, body) => (await fetch(`${BASE}/api${p}`, { method, headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: body && JSON.stringify(body) })).json().catch(() => null);
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   await call('POST', '/driver/stop', dt, {});
@@ -495,8 +495,8 @@ test('a phone that was offline sends everything later, once, with the right time
   assert.ok(Math.abs(trip.ended - Date.now()) < 10_000, 'times are the server\'s, not the slow phone\'s');
 });
 
-test('a student says they are waiting: everyone sees the number, not the name, until a bus comes', async () => {
-  const [st, at] = [await login('student@uni.test'), await login('admin@uni.test')];
+test('a rider says they are waiting: everyone sees the number, not the name, until a bus comes', async () => {
+  const [st, at] = [await login('rider@demo.test'), await login('admin@demo.test')];
   const call = async (method, p, token, body) => { const r = await fetch(`${BASE}/api${p}`, { method, headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: body && JSON.stringify(body) }); return { status: r.status, data: await r.json().catch(() => null) }; };
   const stop = (await call('GET', '/routes', st)).data.find((r) => r.name === 'North').stops[0];
   const screen = await connect(at);
@@ -514,10 +514,11 @@ test('a student says they are waiting: everyone sees the number, not the name, u
   screen.close();
 });
 
-test('a trip from the university shows the admin\'s path backwards; a driver can report a jam', async () => {
+test('a trip from the base shows the admin\'s path backwards; a driver can report a jam', async () => {
+  process.env.DB_FILE = path.join(tmp, 'unit.sqlite'); // importing must not open the real data file
   const { cachedRoad } = await import('../src/roads.js');
   assert.equal(typeof cachedRoad, 'function');
-  const [dt, at] = [await login('driver@uni.test'), await login('admin@uni.test')];
+  const [dt, at] = [await login('driver@demo.test'), await login('admin@demo.test')];
   const call = async (method, p, token, body) => { const r = await fetch(`${BASE}/api${p}`, { method, headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: body && JSON.stringify(body) }); return { status: r.status, data: await r.json().catch(() => null) }; };
   await call('POST', '/driver/stop', dt, {});
   const me = (await call('GET', '/me', dt)).data;

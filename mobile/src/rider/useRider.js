@@ -10,7 +10,7 @@ const SILENT_MS = 60_000;
 export function useRider() {
   const live = useLive();
   usePrefs(); // keeps this screen in step with the saved choices
-  const person = live.me?.faculty ? 'staff' : 'students'; // set by an admin, not by the phone
+  const person = live.me?.priority ? 'priority' : 'regular'; // set by an admin, not by the phone
   const [now, setNow] = useState(Date.now());
   useEffect(() => { const t = setInterval(() => { if (AppState.currentState === 'active') setNow(Date.now()); }, 5000); return () => clearInterval(t); }, []);
 

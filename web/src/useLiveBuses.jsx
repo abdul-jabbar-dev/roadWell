@@ -34,7 +34,7 @@ export function LiveProvider({ children }) {
   const [board, setBoard] = useState(null);
   const [buses, setBuses] = useState({});
   const [connected, setConnected] = useState(false);
-  const [waiting, setWaiting] = useState({}); // stop id -> how many students are waiting there
+  const [waiting, setWaiting] = useState({}); // stop id -> how many riders are waiting there
   const socket = useRef(null);
   const [version, setVersion] = useState(0); // bumps when an admin changes something
 

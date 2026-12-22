@@ -21,7 +21,7 @@ import Profile from './Profile.jsx';
 import ProfileSetup from './ProfileSetup.jsx';
 import { advice, remindAt } from './advice.js';
 import { around, walkMinutes } from './near.js';
-import { directionAt } from '../campus.js';
+import { directionAt } from '../base.js';
 import { plannedAt, samePlace } from './lines.js';
 import { alertAt, alertNow, allowAlerts, forgetAlerts } from './reminder.js';
 import { setNotifyOptions } from '../notify.js';
@@ -58,7 +58,7 @@ function Home({ user, onLogout }) {
   const [cover, setCover] = useState(300);
   const lookAt = (points) => { setFollow(null); setLook((l) => ({ points, n: (l?.n ?? 0) + 1 })); };
 
-  // At the university only the trips that leave it are shown; anywhere else only the trips going to it. Routes with no trip and the
+  // At the base only the trips that leave it are shown; anywhere else only the trips going to it. Routes with no trip and the
   // bus you chose stay. While you are on a bus the choice is kept, because the road carries you away from where you got on.
   const riding = useRef(false), mode = useRef(null);
   if (here && !riding.current) mode.current = directionAt(here);
@@ -102,16 +102,16 @@ function Home({ user, onLogout }) {
   waitStop.current = next?.eta.stopId ?? stop?.id ?? null;
   // Nothing to wait for: no bus is running, or every bus has already passed my stop. "I'm waiting here" is off, and a waiting person is stopped.
   const noBus = !running.length || (!!stop && !coming.length && !chosen?.notStarted);
-  const canWait = (me ?? user)?.role === 'student';
+  const canWait = (me ?? user)?.role === 'rider';
   const busNear = !!here && buses.some((b) => b.online && !b.waiting && b.lat != null && metres(here, b) < BUS_NEAR_M);
-  const waitHere = useWaitingHere({ here, name: (me ?? user)?.name, studentId: me?.studentId, faculty: !!me?.faculty, getStop: getWaitStop, auto: prefs.autoBoard !== false && canWait, canRide: running.length > 0, busNear });
+  const waitHere = useWaitingHere({ here, name: (me ?? user)?.name, memberId: me?.memberId, priority: !!me?.priority, getStop: getWaitStop, auto: prefs.autoBoard !== false && canWait, canRide: running.length > 0, busNear });
   const onBus = waitHere.state?.state === 'onboard';
   riding.current = onBus;
   useAlerts({
     buses: buses.map((b) => ({ busId: b.busId, name: b.name, status: b.status, routeId: b.routeId, waiting: !!b.waiting })),
     notices: notices.map((n) => ({ id: n.id, text: n.text, route_id: n.route_id, route_name: n.route_name })),
     mine: waitHere.state ? { state: waitHere.state.state, busName: waitHere.state.busName } : null,
-  }, { role: 'student', route: prefs.route, types: { started: prefs.nStarted, problems: prefs.nProblems, notices: prefs.nNotices, boarding: prefs.nBoarding } }, prefs.alerts);
+  }, { role: 'rider', route: prefs.route, types: { started: prefs.nStarted, problems: prefs.nProblems, notices: prefs.nNotices, boarding: prefs.nBoarding } }, prefs.alerts);
   useEffect(() => { setNotifyOptions({ sound: prefs.sound, vibrate: prefs.vibrate, quiet: prefs.quiet }); }, [prefs.sound, prefs.vibrate, prefs.quiet]);
   useEffect(() => { if (noBus && waitHere.active && waitHere.state?.state !== 'onboard') waitHere.stop(); }, [noBus, waitHere.active, waitHere.state?.state]); // eslint-disable-line
   const planned = stop ? plannedAt(trips, ids, now) : null;
@@ -210,9 +210,9 @@ function Home({ user, onLogout }) {
     : stop ? { over: `${own ? 'My stop' : 'Nearest stop'}${next ? ` · ${next.name}` : ''}`, title: stop.name, ...(next ? etaOf(next) : planned && { value: fmtTime(planned.at), under: 'Planned' }) }
     : { over: connected ? 'Welcome' : 'Please wait', title: routes.length ? 'Choose your stop' : 'Loading routes…' };
 
-  // A student must have given the ID (faculty: the phone number) before using the app.
-  // (Only when the server knows these fields: an older server has no `studentId` in /me and could not save them.)
-  if (me?.role === 'student' && 'studentId' in me && (me.faculty ? !me.phone : !me.studentId)) return <ProfileSetup me={me} onSaved={live.reload} onLogout={leave} />;
+  // A rider must have given the ID (priority: the phone number) before using the app.
+  // (Only when the server knows these fields: an older server has no `memberId` in /me and could not save them.)
+  if (me?.role === 'rider' && 'memberId' in me && (me.priority ? !me.phone : !me.memberId)) return <ProfileSetup me={me} onSaved={live.reload} onLogout={leave} />;
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
@@ -249,7 +249,7 @@ function Home({ user, onLogout }) {
               onFollow={() => setFollow(follow === bus.busId ? null : bus.busId)} onClose={() => { setSelected(null); setFollow(null); }} onStop={onStop} />
           ) : (
             <>
-              {capture && <Notice tone="wait">{mineEntry ? 'No trip on your route now. ' : ''}Nearest trip: {capture.name}{capture.outgoing ? ' · from university' : ''}{capture.notStarted && !capture.atStop ? '. Its driver has not started yet.' : '.'}</Notice>}
+              {capture && <Notice tone="wait">{mineEntry ? 'No trip on your route now. ' : ''}Nearest trip: {capture.name}{capture.outgoing ? ' · from base' : ''}{capture.notStarted && !capture.atStop ? '. Its driver has not started yet.' : '.'}</Notice>}
               {!nearby.some(hasTrip) && !!nearby.length && <Notice tone="wait">Today no upcoming or ongoing trip on your route.</Notice>}
               {stop && !onBus && <StopCard stop={stop} ids={ids} own={!!own} bus={next} color={lineOf(next)?.color ?? c.accent} now={now} after={after} say={say} planned={planned} walkMin={walkMin} waiting={waiting} canWait={canWait} onForget={() => setStop(null)} />}
               {notice && <Pressable accessibilityRole="button" onPress={() => setTab('trips')}><View style={s.news}><Icon name="bullhorn" size={20} color={c.warnText} /><Text style={s.newsText} numberOfLines={3}>{notice.text}</Text></View></Pressable>}
@@ -266,7 +266,7 @@ function Home({ user, onLogout }) {
                   onPress={() => { setPicked(r.key); if (prefs.route) setPrefs({ route: r.routeId }); if (prefs.stop) setPrefs({ stop: r.stop.id }); lookAt(pathOf(ofRoute(r.routeId))); }}>
                   <View style={[s.stripe, { backgroundColor: r.color }]} />
                   <View style={{ flex: 1, gap: 4 }}>
-                    <Text style={s.nearName} numberOfLines={1}>{r.name}{r.outgoing ? ' · from university' : ''}</Text>
+                    <Text style={s.nearName} numberOfLines={1}>{r.name}{r.outgoing ? ' · from base' : ''}</Text>
                     <Line icon="bus-stop">{r.stop.name} · {r.walk <= WALKABLE_M ? `${walkMinutes(r.walk)} min walk` : fmtMetres(r.walk)}</Line>
                     {(r.atRoad || r.roadWalk < r.walk - 150) && <Line icon="road-variant">Road {fmtMetres(r.roadWalk)} away{r.atRoad ? ` · passes in ${fmtEta(r.atRoad.seconds)}` : ''}</Line>}
                   </View>

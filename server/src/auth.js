@@ -45,7 +45,7 @@ export async function createAccount(name, email, password) {
 /** What the rest of the server knows about a person. Read from the database, never from the token, so rights can be taken away. */
 const personOf = (r) => ({ id: r.id, name: r.name, role: r.role, developer: !!r.developer, orgId: r.org_id ?? null, status: r.status });
 
-/** The profile for a Supabase account, created as a STUDENT on first sight. */
+/** The profile for a Supabase account, created as a RIDER on first sight. */
 async function profileFor(claims) {
   const find = async () => { const r = await get('SELECT * FROM users WHERE auth_id = ?', claims.sub); return r && personOf(r); };
   const existing = await find();
@@ -53,12 +53,12 @@ async function profileFor(claims) {
   const email = String(claims.email || `${claims.sub}@no-email`).toLowerCase();
   const name = String(claims.user_metadata?.name || email.split('@')[0]).slice(0, 80);
   // Never link to an existing row by email: an unconfirmed sign-up could claim someone else's role.
-  await run("INSERT INTO users (name, email, password_hash, role, auth_id) VALUES (?, ?, '', 'student', ?) ON CONFLICT DO NOTHING", name, email, claims.sub);
+  await run("INSERT INTO users (name, email, password_hash, role, auth_id) VALUES (?, ?, '', 'rider', ?) ON CONFLICT DO NOTHING", name, email, claims.sub);
   const created = await find();
   if (created) return created;
-  // The email is taken by an earlier account. A student row can move to this one, but not its place in an organization
+  // The email is taken by an earlier account. A rider row can move to this one, but not its place in an organization
   // or its details: the email may be unconfirmed, so this could be somebody else.
-  await run("UPDATE users SET auth_id = ?, name = ?, org_id = NULL, status = 'active', phone = NULL, student_id = NULL, avatar_url = NULL, faculty = FALSE WHERE email = ? AND role = 'student'", claims.sub, name, email);
+  await run("UPDATE users SET auth_id = ?, name = ?, org_id = NULL, status = 'active', phone = NULL, member_id = NULL, avatar_url = NULL, priority = FALSE WHERE email = ? AND role = 'rider'", claims.sub, name, email);
   const relinked = await find();
   if (relinked) return relinked;
   throw Object.assign(new Error('This email has an older driver or admin profile. Delete its row in Supabase -> Table Editor -> users, then log in again.'), { expose: true });

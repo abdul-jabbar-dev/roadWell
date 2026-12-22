@@ -5,7 +5,7 @@ import { declutter } from '../src/declutter.js';
 import { createOutbox } from '../src/outbox.js';
 import { detours, locate, measure, piece, stopsAt, motion } from '../src/line.js';
 import { nearestBus, notFree, settle, turn, usualDirection } from '../src/ride.js';
-import { directionAt } from '../src/campus.js';
+import { directionAt } from '../src/base.js';
 
 const fix = (o) => ({ lat: 23.88, lng: 90.31, accuracy: 8, speed: 10, heading: 90, ts: 10_000, mocked: false, ...o });
 
@@ -81,18 +81,18 @@ test('only a working bus that nobody drives can be chosen', () => {
   assert.equal(notFree({ ...bus, status: 'broken' }, 2), 'Broken');
 });
 
-test('the bus turns the short way round; mornings go to the university', () => {
+test('the bus turns the short way round; mornings go to the base', () => {
   assert.equal(turn(350, 10), 20);
   assert.equal(turn(10, 350), -20);
   assert.equal(usualDirection(new Date(2026, 0, 5, 7)), 'incoming');
   assert.equal(usualDirection(new Date(2026, 0, 5, 16)), 'outgoing');
 });
 
-test('at the university the ride leaves it; elsewhere it goes to it, whatever the hour', () => {
-  const campus = { lat: 23.8779, lng: 90.3124 }, away = { lat: 23.8103, lng: 90.4125 };
-  assert.equal(usualDirection(new Date(2026, 0, 5, 7), campus), 'outgoing');
+test('at the base the ride leaves it; elsewhere it goes to it, whatever the hour', () => {
+  const base = { lat: 23.8779, lng: 90.3124 }, away = { lat: 23.8103, lng: 90.4125 };
+  assert.equal(usualDirection(new Date(2026, 0, 5, 7), base), 'outgoing');
   assert.equal(usualDirection(new Date(2026, 0, 5, 16), away), 'incoming');
-  assert.equal(directionAt({ lat: 23.9, lng: 90.3124 }), 'incoming'); // 2.4 km north: not on the campus
+  assert.equal(directionAt({ lat: 23.9, lng: 90.3124 }), 'incoming'); // 2.4 km north: not on the base
 });
 
 test('names and pins never lie on each other; the important ones win', () => {

@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { atAnyCampus } from './orgs.js';
+import { atAnyBase } from './orgs.js';
 
 // Turns a route's stops into the path along real roads, using the free Valhalla routing server run
 // by FOSSGIS, in its "bus" mode: it keeps to main roads where a car router would cut through lanes.
@@ -79,9 +79,9 @@ export const waypoints = (stops) => stops.flatMap((s, i) => [
   s, ...(i < stops.length - 1 ? (s.via ?? []).map(([lat, lng]) => ({ lat, lng, through: true })) : []),
 ]);
 
-// The admin sets one path, and everyone sees that one. A trip from the university is the same path driven
-// backwards, so it is always worked out in the direction that ends at the campus.
-const homeward = (stops) => stops.length > 1 && atAnyCampus(stops[0]) && !atAnyCampus(stops.at(-1));
+// The admin sets one path, and everyone sees that one. A trip from the base is the same path driven
+// backwards, so it is always worked out in the direction that ends at the base.
+const homeward = (stops) => stops.length > 1 && atAnyBase(stops[0]) && !atAnyBase(stops.at(-1));
 const turned = (path) => path?.toReversed() ?? null;
 
 /** Is the path for these stops the one worked out by today's rules, not an older one standing in? */

@@ -148,7 +148,7 @@ export default function Driver({ user, onLogout }) {
     { text: tr('Keep'), style: 'cancel' },
     { text: tr('Cancel ride'), style: 'destructive', onPress: act(() => endTrip(trip.id, { finished: false })) },
   ]);
-  const confirmEnd = () => Alert.alert(tr('End this trip?'), left != null && left > 100 ? tr('You are still {dist} from the last stop. For a short stop use Pause. An ended trip can be resumed for 3 hours.', { dist: fmtMetres(left) }) : tr('Students and the admin will see the bus as offline.'), [
+  const confirmEnd = () => Alert.alert(tr('End this trip?'), left != null && left > 100 ? tr('You are still {dist} from the last stop. For a short stop use Pause. An ended trip can be resumed for 3 hours.', { dist: fmtMetres(left) }) : tr('Riders and the admin will see the bus as offline.'), [
     { text: tr('Cancel'), style: 'cancel' },
     { text: tr('End trip'), style: 'destructive', onPress: act(async () => { await endTrip(trip?.id); reload(); }) },
   ]);
@@ -198,7 +198,7 @@ export default function Driver({ user, onLogout }) {
       <View style={s.figures}>
         <Figure value={digits(kmh(t.fix?.speed))} label={tr('km/h')} big />
         <Figure value={delay?.value ?? '—'} label={delay?.label ?? tr('Timetable')} color={view?.delaySec > 300 ? c.bad : c.accent} />
-        <Figure value={last?.seconds != null ? fmtTime(now + last.seconds * 1000) : '—'} label={last ? `${trip?.direction === 'outgoing' ? tr('Last stop') : tr('University')} · ${fmtEta(last.seconds)}` : tr('Arrival')} wide />
+        <Figure value={last?.seconds != null ? fmtTime(now + last.seconds * 1000) : '—'} label={last ? `${trip?.direction === 'outgoing' ? tr('Last stop') : tr('Base')} · ${fmtEta(last.seconds)}` : tr('Arrival')} wide />
         <View style={[s.statusIcon, { backgroundColor: status?.bg ?? c.bg }]}><Icon name={status?.glyph ?? 'seat-outline'} size={24} color={status?.fg ?? c.muted} /></View>
       </View>
     );
@@ -242,7 +242,7 @@ export default function Driver({ user, onLogout }) {
           <Image source={require('../assets/mark-driver.webp')} style={s.mark} accessibilityLabel="" />
           <View style={{ flex: 1 }}>
             <Text style={s.bus} numberOfLines={1}>{tab !== 'ride' ? tr(TABS[tab][2]) : tr('Hello, {name}', { name: (me ?? user)?.name?.split(' ')[0] ?? tr('driver') })}</Text>
-            <Text style={s.muted} numberOfLines={1}>{trip && me?.bus ? `${me.bus.name} · ${me.bus.plate}` : tr('Manarat International University')}</Text>
+            <Text style={s.muted} numberOfLines={1}>{trip && me?.bus ? `${me.bus.name} · ${me.bus.plate}` : tr('Routewell')}</Text>
           </View>
           <View><Pill tone={connected ? 'ok' : 'bad'}>{connected ? tr('Connected') : tr('Connecting…')}</Pill></View>
         </View>
@@ -263,7 +263,7 @@ export default function Driver({ user, onLogout }) {
               {t.pending > 1 && <Line icon="cloud-upload-outline" color={c.warnText} strong>{tr('{n} records saved on this phone, sent when there is internet', { n: t.pending })}</Line>}
               {view && <BusStatus bus={{ ...view, status: shownStatus }} now={now} onError={setError} />}
               {trip && <Riders riders={riders} busId={me?.bus?.id} />}
-              {broken && <Notice>{tr('Students see that this bus is broken. Tap “Broken” again when it is fixed.')}</Notice>}
+              {broken && <Notice>{tr('Riders see that this bus is broken. Tap “Broken” again when it is fixed.')}</Notice>}
               {view && trip && <Reports view={view} onError={setError} />}
               <View style={s.pair}>
                 {trip && !offline && <View style={{ flex: 1 }}><Button kind="pause" icon="pause" title={tr('Pause')} busy={busy} onPress={act(pause)} /></View>}
@@ -282,7 +282,7 @@ export default function Driver({ user, onLogout }) {
           {!t.sharing && trip && me?.bus && (
             <>
               <Button icon="play" title={paused ? tr('Resume trip') : tr('Start this ride')} busy={busy} onPress={startRide} />
-              {paused && <Notice tone="wait">{tr('The trip is paused. Students see the bus as offline until you resume.')}</Notice>}
+              {paused && <Notice tone="wait">{tr('The trip is paused. Riders see the bus as offline until you resume.')}</Notice>}
               {paused && <Button kind="stop" icon="stop" title={tr('End trip')} onPress={confirmEnd} />}
               <MyRide paused={paused} trip={trip} route={route} bus={me.bus} now={now} />
               {!paused && !!shown?.stops[0] && <Button kind="ghost" icon="directions" title={tr('Directions to the first stop')} onPress={() => Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${shown.stops[0].lat},${shown.stops[0].lng}&travelmode=driving`).catch(() => {})} />}
