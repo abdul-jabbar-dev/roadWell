@@ -1,0 +1,117 @@
+// What a driver's phone saved and sends here: positions (with time and speed) and things that happened.
+// Online that is one position at a time; after a time without internet it is the whole backlog, oldest first.
+import { all, run } from './db.js';
+import { haversine } from './geo.js';
+import { activeTrip, ingest, backfill, setPaused, setStatus, closeTrip, lastSeen, statusTime, tripOfDriver, validFix } from './tracking.js';
+
+export const MAX_ITEMS = 200;
+const EVENTS = new Set(['pause', 'status', 'end', 'net_lost', 'net_back', 'gps_lost', 'gps_back', 'restarted']);
+const STATUSES = new Set(['empty', 'seats', 'full', 'broken']);
+const num = (x) => (Number.isFinite(x) ? x : null);
+
+// Every position is used (stops, arrival, live map) but few are stored: enough to draw where the bus went.
+const EVERY_M = 150;           // one point per this much road
+const PARKED_MS = 5 * 60_000;  // and one now and then while standing
+const FASTER = 1;              // m/s: a new top speed is always kept
+const KEEP_DAYS = 30;
+const trips = new Map();       // trip id -> { seen: newest phone time handled, kept: last stored point, top }
+let cleaned = 0;
+
+const memoryOf = (trip) => trips.get(trip) ?? { seen: 0, kept: null, top: 0 };
+
+/** Choose the positions worth a database row. Changes `memory`, a copy that counts only after everything is saved. */
+function worthKeeping(x, memory) {
+  const t = memory.get(x.trip), speed = num(x.speed) ?? 0;
+  if (t.kept && x.at - t.kept.at < PARKED_MS && haversine(t.kept, x) < EVERY_M && speed < t.top + FASTER) return false;
+  t.kept = x;
+  t.top = Math.max(t.top, speed);
+  return true;
+}
+
+/** Insert in one statement; rows already there (sent twice) are skipped. */
+async function insertNew(table, columns, rows) {
+  if (!rows.length) return;
+  const marks = `(${columns.map(() => '?').join(',')})`;
+  await run(`INSERT INTO ${table} (${columns.join(',')}) VALUES ${rows.map(() => marks).join(',')} ON CONFLICT DO NOTHING`,
+    ...rows.flatMap((r) => columns.map((c) => r[c])));
+}
+
+/**
+ * Live first: the newest position alone, while older ones still wait on the phone (weak internet, or a long backlog).
+ * It moves the bus on the map at once and stores nothing: the same position comes again later with the backlog,
+ * which is then stored as usual. Returns the view to broadcast (or null) and the driver's trip now.
+ */
+export async function live(driverId, fix, sentAt) {
+  const now = Date.now();
+  const trip = tripOfDriver(driverId);
+  if (!trip || Number(trip.id) !== fix.trip || !validFix(fix) || !Number.isSafeInteger(fix.ts)) return { view: null, trip: trip?.id ?? null };
+  const busId = Number(trip.bus_id);
+  const at = Math.min(fix.ts + (Number.isFinite(sentAt) ? now - sentAt : 0), now);
+  const view = activeTrip(busId)?.id === fix.trip && at > lastSeen(busId) ? ingest(busId, fix, at, { showOnly: true }) : null;
+  return { view, trip: trip.id };
+}
+
+// One batch at a time per driver: a phone that gave up waiting sends the same one again while the first is still running.
+const running = new Map(); // driver id -> promise
+/** Returns the views to broadcast and the driver's trip now (null: nothing to share any more). */
+export function sync(driverId, items, sentAt) {
+  const mine = (running.get(driverId) ?? Promise.resolve()).catch(() => {}).then(() => handle(driverId, items, sentAt));
+  running.set(driverId, mine);
+  const done = () => { if (running.get(driverId) === mine) running.delete(driverId); };
+  mine.then(done, done);
+  return mine;
+}
+
+/**
+ * The phone deletes a batch once this succeeds, so nothing may be marked as handled before it is saved. When any step
+ * throws, the phone sends the batch again: every step can therefore be repeated without counting anything twice.
+ */
+async function handle(driverId, items, sentAt) {
+  const now = Date.now();
+  const offset = Number.isFinite(sentAt) ? now - sentAt : 0; // the phone's clock may be wrong
+  const good = items.filter((x) => x && Number.isSafeInteger(x.trip) && x.trip > 0 && Number.isSafeInteger(x.ts) &&
+    (x.k === 'fix' ? validFix(x) : EVENTS.has(x.k)));
+  const ids = [...new Set(good.map((x) => x.trip))];
+  const own = ids.length ? await all(`SELECT id, bus_id, org_id FROM dispatches WHERE driver_id = ? AND id IN (${ids.map(() => '?').join(',')})`, driverId, ...ids) : [];
+  const trip = new Map(own.map((d) => [Number(d.id), d]));
+  const list = good.filter((x) => trip.has(x.trip)).sort((a, b) => a.ts - b.ts)
+    .map((x) => ({ ...x, busId: Number(trip.get(x.trip).bus_id), orgId: trip.get(x.trip).org_id, at: Math.min(x.ts + offset, now) }));
+
+  // What was handled before? A phone repeats a batch when the answer got lost.
+  const memory = new Map(own.map((d) => [Number(d.id), { ...memoryOf(Number(d.id)) }]));
+  const notes = list.filter((x) => x.k !== 'fix');
+  const before = new Set(notes.length ? (await all(`SELECT phone_ts, type FROM trip_events WHERE driver_id = ? AND phone_ts IN (${notes.map(() => '?').join(',')})`, driverId, ...notes.map((x) => x.ts))).map((r) => `${r.type}:${Number(r.phone_ts)}`) : []);
+  const fresh = list.filter((x) => {
+    if (x.k !== 'fix') { const key = `${x.k}:${x.ts}`; return !before.has(key) && before.add(key); }
+    const t = memory.get(x.trip);
+    return x.ts > t.seen && (t.seen = x.ts);
+  });
+
+  const base = (x) => ({ trip_id: x.trip, bus_id: x.busId, phone_ts: x.ts, ts: x.at });
+  await insertNew('trip_path', ['trip_id', 'bus_id', 'phone_ts', 'ts', 'lat', 'lng', 'speed'],
+    fresh.filter((x) => x.k === 'fix' && worthKeeping(x, memory)).map((x) => ({ ...base(x), lat: x.lat, lng: x.lng, speed: num(x.speed) })));
+
+  // Replay in the order it happened, so stops, pauses and the arrival come out as if it had been live.
+  const views = new Map();
+  for (const x of fresh) {
+    const on = activeTrip(x.busId)?.id === x.trip;
+    let view = null;
+    if (x.k === 'fix') { if (on) view = x.at > lastSeen(x.busId) ? ingest(x.busId, x, x.at) : backfill(x.busId, x, x.at); }
+    else if (x.k === 'pause') { if (on && x.at >= lastSeen(x.busId)) view = await setPaused(x.busId, true, x.at); } // not when it has driven on since
+    else if (x.k === 'end') { if (on) view = closeTrip(x.busId, 'driver', x.at); }
+    else if (x.k === 'status') {
+      const status = STATUSES.has(x.value) ? x.value : null;
+      // A broken bus stays broken even if the word arrives after the trip.
+      if ((on || status === 'broken') && x.at > statusTime(x.busId)) view = await setStatus(x.busId, status, x.at);
+    }
+    if (view) views.set(x.busId, view);
+  }
+  await insertNew('trip_events', ['org_id', 'trip_id', 'bus_id', 'driver_id', 'phone_ts', 'ts', 'type', 'value'],
+    fresh.filter((x) => x.k !== 'fix').map((x) => ({ ...base(x), org_id: x.orgId, driver_id: driverId, type: x.k, value: typeof x.value === 'string' ? x.value.slice(0, 20) : null })));
+
+  // Everything is saved: from here on these items are done.
+  if (trips.size > 5000) trips.clear();
+  for (const [id, t] of memory) trips.set(id, t);
+  if (now - cleaned > 86_400_000) { cleaned = now; run('DELETE FROM trip_path WHERE ts < ?', now - KEEP_DAYS * 86_400_000).catch((e) => console.error('[sync] clean-up:', e.message)); }
+  return { views: [...views.values()], trip: tripOfDriver(driverId)?.id ?? null };
+}

@@ -1,0 +1,14 @@
+/** The kinds of bus an admin can pick: the symbol in lists, and the size of the body on the map (px). */
+export const BUS_ICONS = {
+  bus: { emoji: '🚌', label: 'Bus', w: 20, h: 40 },
+  coach: { emoji: '🚍', label: 'Big coach', w: 22, h: 44 },
+  double: { emoji: '🚎', label: 'Double-decker', w: 22, h: 42 },
+  mini: { emoji: '🚐', label: 'Minibus', w: 18, h: 32 },
+  car: { emoji: '🚗', label: 'Car', w: 16, h: 28 },
+};
+export const BUS_TYPES = {
+  all: 'Student',
+  staff: 'FC · Faculty',
+};
+export const isFaculty = (bus, trip) => (trip?.audience ?? bus?.audience) === 'staff';
+export const iconOf = (bus) => BUS_ICONS[bus?.icon] ?? BUS_ICONS.bus;

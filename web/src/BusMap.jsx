@@ -1,0 +1,420 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { MapContainer, TileLayer, Polyline, Circle, CircleMarker, Marker, Popup, ScaleControl, Tooltip, useMap, useMapEvents } from 'react-leaflet';
+import L from 'leaflet';
+import { SCALES, savedScale, saveScale } from './scales.js';
+import { fmtEta, fmtDelay, fmtTime, BUS_STATUS } from './api.js';
+import AnimatedMarker from './AnimatedMarker.jsx';
+import { useLiveBuses } from './useLiveBuses.jsx';
+import { iconOf, isFaculty } from './busIcons.js';
+import TripCard, { StatusPill } from './TripCard.jsx';
+import { waypoints } from './EditablePath.jsx';
+import { darker, summary } from './line.js';
+import { useOrg } from './brand.js';
+
+export const tileProps = { attribution: '&copy; OpenStreetMap contributors', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', maxZoom: 19, className: 'soft-tiles' };
+
+// Top-down vehicle, nose pointing north. AnimatedMarker turns the <svg> to the direction of travel.
+const busIcon = (type, color, mine, selected, live, fc) => {
+  const { w, h } = iconOf({ icon: type }), x = 12 - w / 2, y = 22 - h / 2, car = type === 'car';
+  const stroke = fc ? '#dc2626' : '#fff';
+  return L.divIcon({
+    className: '',
+    html: `<div class="car${mine ? ' mine' : ''}${selected ? ' selected' : ''}${live ? ' live' : ''}${fc ? ' fc' : ''}" style="--route:${color}">
+      <svg viewBox="0 0 24 44" width="26" height="48">
+        <rect x="${x - 1.6}" y="${y + 6}" width="3" height="4" rx="1" fill="#1f2937"/><rect x="${x + w - 1.4}" y="${y + 6}" width="3" height="4" rx="1" fill="#1f2937"/>
+        <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${car ? 8 : 6}" fill="${color}" stroke="${stroke}" stroke-width="${fc ? 2.4 : 1.8}"/>
+        <path d="M${x + 3} ${y + (car ? 10 : 8)}L${x + 4} ${y + (car ? 6 : 3.5)}Q12 ${y + (car ? 4.5 : 2)} ${x + w - 4} ${y + (car ? 6 : 3.5)}L${x + w - 3} ${y + (car ? 10 : 8)}Z" fill="#e6f6ff"/>
+        <rect x="${x + 3.5}" y="${y + (car ? 12 : 11)}" width="${w - 7}" height="${h - (car ? 18 : 17)}" rx="2.5" fill="#fff" opacity=".3"/>
+        ${type === 'double' ? `<path d="M12 ${y + 11}v${h - 17}" stroke="#fff" stroke-width="1.6"/>` : ''}
+        <rect x="${x + 4}" y="${y + h - 4.5}" width="${w - 8}" height="2.2" rx="1" fill="#e6f6ff"/>
+        <circle cx="${x + 3.6}" cy="${y + 2.2}" r="1.3" fill="#fde047"/><circle cx="${x + w - 3.6}" cy="${y + 2.2}" r="1.3" fill="#fde047"/>
+      </svg></div>`,
+    iconSize: [52, 52],
+    iconAnchor: [26, 26],
+  });
+};
+
+// The same pin is reused, so Leaflet does not rebuild it (and restart its pulse) on every position.
+const icons = new Map();
+const cached = (html, size) => icons.get(html) ?? icons.set(html, L.divIcon({ className: '', html, iconSize: [size, size], iconAnchor: [size / 2, size / 2] })).get(html);
+const pinIcon = (text, kind, color) =>
+  cached(`<div class="pin ${kind}" style="--route:${color}"><span>${text}</span></div>`, 28);
+const dotIcon = (color, kind) => cached(`<div class="stop-dot ${kind}" style="--route:${color}"></div>`, 22);
+
+const metres = (a, b) =>
+  111_320 * Math.hypot(b.lat - a.lat, (b.lng - a.lng) * Math.cos((a.lat * Math.PI) / 180));
+const fmtDistance = (m) => (m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(1)} km`);
+
+/** The part of `line` between two points near it, whichever way round they come. */
+function stretch(line, [a, b]) {
+  const at = ([lat, lng]) => L.point(lng, lat);
+  const segment = (p) => {
+    let best = 0, nearest = Infinity;
+    for (let i = 0; i < line.length - 1; i++) {
+      const d = L.LineUtil.pointToSegmentDistance(at(p), at(line[i]), at(line[i + 1]));
+      if (d < nearest) { nearest = d; best = i; }
+    }
+    return best;
+  };
+  const i = segment(a), j = segment(b);
+  if (i === j) return [a, b];
+  return i < j ? [a, ...line.slice(i + 1, j + 1), b] : [a, ...line.slice(j + 1, i + 1).reverse(), b];
+}
+
+/** Fits the map when there is something new to show: the first data, another route, or "Show all". */
+function Fit({ points, request, skip }) {
+  const map = useMap();
+  const done = useRef(null);
+  useEffect(() => {
+    if (!points.length || done.current === request) return;
+    if (!skip || done.current != null) map.fitBounds(L.latLngBounds(points), { padding: [50, 50], maxZoom: 16, animate: done.current != null });
+    done.current = request;
+  }, [points, request, skip, map]);
+  return null;
+}
+
+/** The map must know when its box changes size (menu opened, phone turned), or part of it stays grey. */
+export function Resize() {
+  const map = useMap();
+  useEffect(() => {
+    const seen = new ResizeObserver(() => map.invalidateSize({ animate: false }));
+    seen.observe(map.getContainer());
+    return () => seen.disconnect();
+  }, [map]);
+  return null;
+}
+
+/** "1 h 19 min · 20.9 km", sitting on the middle of a route. */
+export function RouteBubble({ path, stops, seconds }) {
+  const info = useMemo(() => summary(path, stops, seconds), [path, stops, seconds]);
+  if (!info) return null;
+  return <Marker position={[info.lat, info.lng]} interactive={false} zIndexOffset={900}
+    icon={cached(`<div class="route-bubble"><strong>${info.time}</strong><span>${info.distance}</span></div>`, 0)} />;
+}
+
+/** Draws the line from its start, once, when it first appears. */
+const draw = { add: ({ target }) => {
+  const el = target.getElement();
+  if (!el?.getTotalLength || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const n = el.getTotalLength();
+  el.animate([{ strokeDasharray: `0 ${n}` }, { strokeDasharray: `${n} ${n}` }], { duration: 900, easing: 'ease-in-out' });
+} };
+
+/** One route: soft shadow, white edge, colour, the driven part in grey, and dashes flowing the way a running bus goes. */
+/**
+ * Every route is on the map, in three states (`phase`):
+ *  idle: no trip today, gray;  planned: a trip is made but has not started, its colour as a dash-dot line;  live: a running trip, full colour.
+ */
+function Line({ line, done, faded, moving, phase }) {
+  const path = line.path ?? waypoints(line.stops).map((p) => [p.lat, p.lng]);
+  if (path.length < 2) return null;
+  const round = { lineCap: 'round', lineJoin: 'round', interactive: false };
+  if (phase === 'idle') return <Polyline smoothFactor={0.3} positions={path} interactive={false} pathOptions={{ ...round, color: '#9aa5b8', weight: faded ? 4 : 5.5, opacity: 0.55 }} />;
+  // Assigned but not started: the same colour as a dash-dot line. It becomes the solid, full line when the driver starts the trip.
+  if (phase === 'planned') return <Polyline smoothFactor={0.3} positions={path} interactive={false} pathOptions={{ ...round, lineCap: 'butt', color: line.color, weight: 5, opacity: 0.95, dashArray: '16 7 3 7' }} />;
+  return (
+    <>
+      <Polyline smoothFactor={0.3} positions={path} interactive={false} pathOptions={{ ...round, color: '#0f172a', weight: 13, opacity: 0.14 }} />
+      <Polyline smoothFactor={0.3} positions={path} interactive={false} pathOptions={{ ...round, color: darker(line.color), weight: 10, opacity: 1 }} />
+      <Polyline smoothFactor={0.3} positions={path} interactive={false} eventHandlers={faded ? undefined : draw} pathOptions={{ ...round, color: line.color, weight: 6.5, opacity: 1 }} />
+      {moving && <Polyline smoothFactor={0.3} positions={path} interactive={false} pathOptions={{ ...round, color: '#fff', weight: 3, opacity: 0.85, dashArray: '2 16', className: 'flow' }} />}
+      {!faded && done && <Polyline smoothFactor={0.3} positions={stretch(path, done)} interactive={false} pathOptions={{ ...round, color: '#cbd5e1', weight: 6.5, opacity: 1 }} />}
+    </>
+  );
+}
+
+/** Keeps the map centred on `target` until the user drags the map away. */
+function Follow({ target, zoom, onStop }) {
+  const map = useMapEvents({ dragstart: onStop });
+  const applied = useRef(''); // set the scale once, then leave the viewer's own pinching alone
+  const lat = target?.lat, lng = target?.lng;
+  useEffect(() => {
+    // Leaflet ignores a new move while a zoom animation runs, so only animate plain panning.
+    if (lat == null) return;
+    const key = `${target.busId}|${zoom}`;
+    if (applied.current === key) return void map.panTo([lat, lng], { animate: true, duration: 1, easeLinearity: 1 });
+    applied.current = key;
+    map.setView([lat, lng], zoom, { animate: false });
+  }, [lat, lng, zoom, map]); // eslint-disable-line
+  useEffect(() => { if (!target) applied.current = ''; }, [target]);
+  return null;
+}
+
+function PanTo({ point, zoom }) {
+  const map = useMap();
+  useEffect(() => { if (point) map.setView([point.lat, point.lng], zoom, { animate: map.getZoom() === zoom }); }, [point, map]); // eslint-disable-line
+  return null;
+}
+
+/** The debug driver's drawn test path: clicks add points while drawing is on. */
+function DrawPath({ draw }) {
+  useMapEvents({ click: (e) => { if (draw.on) draw.onAdd(e.latlng.lat, e.latlng.lng); } });
+  return (
+    <>
+      {draw.points.length > 1 && <Polyline positions={draw.points} interactive={false} pathOptions={{ color: '#d946ef', weight: 5, dashArray: '8 6' }} />}
+      {draw.points.map((p, i) => <CircleMarker key={i} center={p} radius={6} interactive={false} pathOptions={{ color: '#fff', weight: 2, fillColor: i === 0 ? '#16a34a' : '#d946ef', fillOpacity: 1 }} />)}
+    </>
+  );
+}
+
+/** While the student is choosing where they are, a tap on the map says so. */
+function Tap({ onTap }) {
+  useMapEvents({ click: (e) => onTap({ lat: e.latlng.lat, lng: e.latlng.lng }) });
+  return null;
+}
+
+/** Bring the student and their nearest road into view, when they are first found or choose another route. */
+function ShowMe({ here, to }) {
+  const map = useMap();
+  const shown = useRef('');
+  const key = to ? `${to.lat},${to.lng}` : 'me';
+  useEffect(() => {
+    if (shown.current === key) return;
+    shown.current = key;
+    const near = to && map.distance(here, to) < 5000; // far away: show the student, not half the city
+    const t = setTimeout(() => (near ? map.fitBounds([[here.lat, here.lng], [to.lat, to.lng]], { padding: [70, 70], maxZoom: 16 }) : map.setView(here, 15)), 300);
+    return () => clearTimeout(t);
+  }, [key]); // eslint-disable-line
+  return null;
+}
+
+function BusMarker({ bus, color, path, mine, selected, label, onSelect }) {
+  // Rebuild the icon only when its look changes; a new icon on every update redraws the DOM.
+  const live = bus.online && !bus.waiting;
+  const fc = isFaculty(bus);
+  const icon = useMemo(() => busIcon(bus.icon, color, mine, selected, live, fc), [bus.icon, color, mine, selected, live, fc]);
+  return (
+    <AnimatedMarker position={[bus.lat, bus.lng]} heading={bus.heading ?? 0} path={path} icon={icon} zIndexOffset={mine ? 2000 : 1000} eventHandlers={{ click: () => onSelect(bus.busId) }}>
+      <Tooltip key={String(label)} permanent={label} direction="top" offset={[0, -22]}>
+        {fc ? 'FC · ' : ''}{mine ? 'You' : bus.name} · {bus.plate}{bus.waiting ? ' (waiting for driver)' : bus.paused ? ' (paused)' : bus.online ? '' : ' (offline)'}{bus.status && ` · ${BUS_STATUS[bus.status][1]}`}
+      </Tooltip>
+    </AnimatedMarker>
+  );
+}
+
+function BusCard({ bus, route, me, following, onFollow, onClose }) {
+  const [, tick] = useState(0); // keeps "Updated … ago" counting
+  useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(t); }, []);
+  return (
+    <div className="bus-card">
+      <button className="ghost small close" onClick={onClose} aria-label="Close">✕</button>
+      <h4>{isFaculty(bus) && <span className="pill fc">FC</span>} {iconOf(bus).emoji} {bus.name} <span className="muted small">{bus.plate}</span></h4>
+      {bus.trip
+        ? <TripCard bus={bus} route={route} />
+        : <div className={`pill ${bus.online ? 'ok' : 'bad'}`}>{bus.online ? (bus.offRoute ? 'Off route' : 'On the way') : 'Offline'}</div>}
+      {!bus.trip && <StatusPill bus={bus} />}
+      <dl>
+        <dt>Route</dt><dd>{route?.name ?? '—'}</dd>
+        <dt>Timetable</dt><dd>{(bus.online && fmtDelay(bus.delaySec)) || '—'}</dd>
+        <dt>Speed</dt><dd>{bus.online ? `${Math.round((bus.speed ?? 0) * 3.6)} km/h` : '—'}</dd>
+        <dt>Accuracy</dt><dd>{bus.accuracy != null ? `±${Math.round(bus.accuracy)} m` : '—'}</dd>
+        <dt>Updated</dt><dd>{bus.seenAt && !bus.waiting ? `${Math.max(0, Math.round((Date.now() - bus.seenAt) / 1000))} s ago` : '—'}</dd>
+        {me && bus.lat != null && <><dt>From you</dt><dd>{fmtDistance(metres(me, bus))}</dd></>}
+      </dl>
+      {bus.online && !bus.offRoute && bus.etas?.length > 0 && (
+        <ul className="etas">
+          {bus.etas.map((e) => <li key={e.stopId}><span>{e.name}</span><strong>{fmtEta(e.seconds)}</strong></li>)}
+        </ul>
+      )}
+      {bus.lat != null && <button onClick={onFollow}>{following ? 'Stop following' : 'Follow this bus'}</button>}
+    </div>
+  );
+}
+
+/**
+ * The live map for every role.
+ * lines / lineOf: from useLiveBuses. onlyRoute: hide the other routes. mainRoute: emphasise one.
+ * preview: a trip being planned. children: an editor that takes the map over (no second map is made).
+ */
+export default function BusMap({ lines, lineOf, buses: allBuses, focus, onlyRoute, mainRoute, preview, myStop, onPickStop, myBusId, autoFollow, labels, here, walkTo, onHere, draw, children }) {
+  const { campus } = useOrg();
+  const { waiting, board } = useLiveBuses();
+  // A trip the admin made is "running" for the server at once, but until its driver sends a first position it is only planned.
+  const notYet = allBuses.filter((b) => b.waiting && b.trip).map((b) => b.trip.id).join();
+  const soon = useMemo(() => new Set((board?.trips ?? []).filter((t) => !t.active && !t.endedAt).map((t) => t.routeId)), [board]); // routes with a trip that is made but not running
+  const [selected, setSelected] = useState(null);
+  const [followId, setFollowId] = useState(null);
+  const [fitRequest, setFitRequest] = useState(0);
+  const [me, setMe] = useState(null);
+  const [panTo, setPanTo] = useState(null);
+  const [note, setNote] = useState('');
+  const [show, setShow] = useState({ others: false, names: true, trail: true });
+  const watch = useRef(null);
+  const [scale, setScale] = useState(savedScale);
+  const [map, setMap] = useState(null);
+  const zoom = SCALES[scale].web;
+  const wantPan = useRef(false);
+
+  useEffect(() => { if (autoFollow) setFollowId(autoFollow); }, [autoFollow]);
+  useEffect(() => () => { if (watch.current != null) navigator.geolocation.clearWatch(watch.current); }, []);
+  useEffect(() => { // "Show on map" on the dashboard
+    if (!focus) return;
+    setFollowId(null);
+    setSelected(focus.busId);
+    setFitRequest((n) => n + 1);
+  }, [focus]);
+
+  // The viewer's own position stays in this browser; it is never sent to the server.
+  function locate() {
+    setFollowId(null);
+    setNote('');
+    if (!navigator.geolocation) return setNote('This device has no location support.');
+    if (me) return setPanTo({ ...me });
+    wantPan.current = true;
+    if (watch.current != null) return;
+    watch.current = navigator.geolocation.watchPosition(
+      (p) => {
+        const here = { lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy };
+        setMe(here);
+        setNote('');
+        if (wantPan.current) { wantPan.current = false; setPanTo(here); }
+      },
+      () => setNote('Could not read your location. Allow it, and open the site with https.'),
+      { enableHighAccuracy: true },
+    );
+  }
+
+  function pickScale(key) {
+    setScale(key);
+    saveScale(key);
+    if (map && !followId) map.setZoom(SCALES[key].web); // while following, Follow applies it around the bus
+  }
+
+  const only = onlyRoute && !show.others ? onlyRoute : null;
+  const buses = only ? allBuses.filter((b) => b.routeId === only) : allBuses;
+  const bus = buses.find((b) => b.busId === selected);
+  // The line in full colour: the one planned, of the bus you tapped, or of your route. Others step back.
+  const main = preview?.id ?? bus?.routeId ?? focus?.routeId ?? onlyRoute ?? mainRoute ?? null;
+  // Two trips can run on one route: a driver's own trip is the bright one, unless another bus is tapped.
+  const own = bus ?? buses.find((b) => b.busId === myBusId);
+  const ownKey = own && lineOf(own)?.key;
+  const mainKey = preview?.key ?? (lines.some((l) => l.key === ownKey) ? ownKey : null);
+  const shown = [...lines.filter((l) => (!only || l.id === only) && !(preview && l.id === preview.id)), ...(preview ? [preview] : [])]
+    .map((l) => ({ ...l, faded: main != null && (mainKey ? l.key !== mainKey : l.id !== main), phase: l === preview ? 'live' : l.running ? (notYet.split(',').includes(String(l.tripId)) ? 'planned' : 'live') : soon.has(l.id) ? 'planned' : 'idle' }))
+    .sort((a, b) => b.faded - a.faded); // the emphasised line is drawn last, on top
+  const bright = shown.filter((l) => !l.faded);
+  const points = (bright.length ? bright : shown).flatMap((l) => (l.path ?? waypoints(l.stops).map((p) => [p.lat, p.lng])));
+  const fitKey = `${fitRequest}|${main ?? ''}|${preview ? points.length : ''}|${only ?? ''}`;
+  const following = buses.find((b) => b.busId === followId && b.lat != null);
+  const stops = shown.flatMap((l) => l.stops.filter((s) => s.id > 0));
+  const nearest = me && stops.length ? stops.reduce((a, b) => (metres(me, b) < metres(me, a) ? b : a)) : null;
+  const progressOf = (line) => {
+    if (line.key === 'preview') return null; // not driven yet
+    const on = buses.filter((b) => (line.tripId ? b.trip?.id === line.tripId : b.routeId === line.id) && (b.passed?.length || b.done));
+    return [selected, followId, myBusId].map((id) => on.find((b) => b.busId === id)).find(Boolean) ?? (on.length === 1 ? on[0] : null);
+  };
+  const toggle = (k) => () => setShow((s) => ({ ...s, [k]: !s[k] }));
+  const editing = !!children;
+
+  return (
+    <div className={`mapwrap${onHere ? ' picking' : ''}`}>
+      <MapContainer center={[campus.lat, campus.lng]} zoom={SCALES[savedScale()].web} className="map" ref={setMap}>
+        <TileLayer {...tileProps} />
+        <ScaleControl imperial={false} position="bottomleft" />
+        <Resize />
+        {draw && <DrawPath draw={draw} />}
+        {editing ? children : <>
+        <Fit points={points} request={fitKey} skip={!!following} />
+        <Follow target={following} zoom={zoom} onStop={() => setFollowId(null)} />
+        <PanTo point={panTo} zoom={zoom} />
+        {onHere && <Tap onTap={onHere} />}
+        {here && <ShowMe here={here} to={walkTo} />}
+        {here && walkTo && <Polyline positions={[[here.lat, here.lng], [walkTo.lat, walkTo.lng]]} interactive={false} pathOptions={{ color: '#2563eb', weight: 3, dashArray: '2 8', lineCap: 'round' }} />}
+        {here && <Marker position={[here.lat, here.lng]} zIndexOffset={1500} icon={cached('<div class="here-pin"></div>', 18)}><Tooltip>You are here</Tooltip></Marker>}
+
+        {shown.map((l) => {
+          const progress = progressOf(l);
+          const named = !l.faded && show.names && main != null;
+          return (
+          <div key={`${l.key}-${l.faded}`}>
+            <Line line={l} done={progress?.done} faded={l.faded} moving={l.running} phase={l.phase} />
+            {l.stops.map((s, i) => {
+              const passed = !!progress?.passed?.includes(s.id);
+              const start = i === 0, end = i === l.stops.length - 1 && i > 0;
+              const mine = s.id === myStop ? ' mystop' : '';
+              const coming = buses
+                .filter((b) => l.key !== 'preview' && b.online && (l.tripId ? b.trip?.id === l.tripId : b.routeId === l.id))
+                .map((b) => ({ b, eta: b.etas?.find((e) => e.stopId === s.id) }))
+                .filter((x) => x.eta);
+              const when = coming[0] && !coming[0].b.offRoute ? fmtEta(coming[0].eta.seconds) : s.at && !passed ? fmtTime(s.at) : null;
+              return (
+                <Marker key={`${s.id}-${named}`} position={[s.lat, s.lng]} zIndexOffset={l.faded ? 0 : 500}
+                  icon={l.faded ? dotIcon(l.color, mine) : pinIcon(passed ? '✓' : start || end ? '' : i + 1, `${start ? 'start' : end ? 'end' : 'stop'}${mine}${passed ? ' passed' : ''}${progress?.etas?.[0]?.stopId === s.id ? ' next' : ''}`, l.color)}>
+                  <Tooltip permanent={named} direction={i % 2 ? 'left' : 'right'} offset={[i % 2 ? -14 : 14, 0]} className={`stop-label${passed ? ' passed' : ''}`}>
+                    <strong>{s.name}</strong>{when && <span> {when}</span>}{waiting[s.id] && <em> 🙋{waiting[s.id]}</em>}
+                  </Tooltip>
+                  <Popup>
+                    <strong>{s.name}</strong><br />{l.name} · {start ? 'Start' : end ? 'End' : `Stop ${i + 1}`}
+                    {s.at && <div>Planned: {fmtTime(s.at)}</div>}
+                    {passed && <div>✓ {progress.name} has passed</div>}
+                    {coming.map(({ b, eta }) => <div key={b.busId}>🚌 {b.name}: {fmtEta(eta.seconds)}</div>)}
+                    {!coming.length && <div>No bus on the way</div>}
+                    {onPickStop && s.id > 0 && <button className="small" onClick={() => onPickStop(s.id)}>Set as my stop</button>}
+                  </Popup>
+                </Marker>
+              );
+            })}
+          </div>
+          );
+        })}
+
+        {/* The small white dots: where an admin dragged the path onto another road. */}
+        {shown.filter((l) => !l.faded && main != null).flatMap((l) => l.stops.flatMap((s) => (s.via ?? []).map(([lat, lng]) => (
+          <CircleMarker key={`${l.key}-${lat}-${lng}`} center={[lat, lng]} radius={3.5} interactive={false} pathOptions={{ color: darker(l.color), weight: 1.5, fillColor: '#fff', fillOpacity: 1 }} />
+        ))))}
+        {bright.length === 1 && bright[0].path && <RouteBubble path={bright[0].path} stops={bright[0].stops.length} seconds={bright[0].estimate?.seconds} />}
+
+        {me && (
+          <>
+            <Circle center={[me.lat, me.lng]} radius={me.accuracy} interactive={false} pathOptions={{ color: '#2563eb', weight: 1, fillOpacity: 0.08 }} />
+            <CircleMarker center={[me.lat, me.lng]} radius={7} pathOptions={{ color: '#fff', weight: 3, fillColor: '#2563eb', fillOpacity: 1 }}>
+              <Tooltip>You are here</Tooltip>
+            </CircleMarker>
+          </>
+        )}
+
+        {buses.filter((b) => b.lat != null).map((b) => {
+          const color = b.online || b.waiting ? lineOf(b)?.color || '#2563eb' : '#94a3b8';
+          const mine = b.busId === myBusId;
+          return (
+            <div key={b.busId}>
+              {show.trail && b.trail?.length > 1 && <Polyline positions={b.trail} interactive={false} pathOptions={{ color, weight: 3, dashArray: '4 8' }} />}
+              {b.online && b.accuracy > 20 && (
+                <Circle center={[b.lat, b.lng]} radius={b.accuracy} interactive={false} pathOptions={{ color, weight: 1, fillOpacity: 0.12 }} />
+              )}
+              <BusMarker bus={b} color={color} path={lineOf(b)?.path} mine={mine} selected={b.busId === selected} label={labels} onSelect={setSelected} />
+            </div>
+          );
+        })}
+        </>}
+      </MapContainer>
+
+      {!editing && (
+      <div className="map-tools">
+        <button onClick={() => { setFollowId(null); setFitRequest((n) => n + 1); }} title="Show the whole route">⤢<span> Whole route</span></button>
+        {myBusId
+          ? <button onClick={() => { setFollowId(myBusId); setSelected(null); }} title="My bus">🚌<span> My bus</span></button>
+          : !walkTo && !onHere && <button onClick={locate} title="My location">◎<span> My location</span></button>}
+        {nearest && onPickStop && <button title="Nearest stop" onClick={() => { onPickStop(nearest.id); setFollowId(null); setPanTo({ ...nearest }); }}>📍<span> Nearest stop</span></button>}
+        <div className="scale-presets" role="group" aria-label="Map scale">
+          {Object.entries(SCALES).map(([key, s]) => (
+            <button key={key} className={key === scale ? 'on' : ''} aria-pressed={key === scale} onClick={() => pickScale(key)}>{s.label}</button>
+          ))}
+        </div>
+        <details>
+          <summary title="Layers">☰<span> Layers</span></summary>
+          {onlyRoute && <label><input type="checkbox" checked={show.others} onChange={toggle('others')} /> Other routes</label>}
+          <label><input type="checkbox" checked={show.names} onChange={toggle('names')} /> Stop names</label>
+          <label><input type="checkbox" checked={show.trail} onChange={toggle('trail')} /> Bus trail</label>
+        </details>
+        {note && <div className="error">{note}</div>}
+      </div>
+      )}
+
+      {bus && !editing && (
+        <BusCard bus={bus} route={lineOf(bus)} me={me} following={followId === bus.busId}
+          onFollow={() => setFollowId(followId === bus.busId ? null : bus.busId)} onClose={() => setSelected(null)} />
+      )}
+    </div>
+  );
+}

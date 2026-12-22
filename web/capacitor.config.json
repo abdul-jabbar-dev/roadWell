@@ -1,0 +1,6 @@
+{
+  "appId": "app.routewell.web",
+  "appName": "Routewell",
+  "webDir": "dist",
+  "server": { "androidScheme": "https" }
+}
