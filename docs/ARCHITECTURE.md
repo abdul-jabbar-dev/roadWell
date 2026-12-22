@@ -13,7 +13,7 @@ Status, 23 December 2026: the server and web app described here are built. The p
 | Rider (employee, learner, member) | join with a code; see live buses, arrival times and the timetable; say "I am waiting here" |
 | Driver | start and end a trip, send positions (also later, after driving without internet), report jams and breakdowns |
 | Customer's admin | let people in; manage routes, buses, drivers, trips and notices; see history |
-| Routewell (superadmin) | create customers, set the bus limit, pause a customer, read the system log |
+| Routewell (superadmin) | create customers, set price, trial and bus limit, record payments, pause a customer, read the system log |
 
 **How well it must do it**
 
@@ -88,11 +88,34 @@ organizations 1--* users          (org_id empty until the person joins)
       |       1--* trip_log, stop_log, notices
 ```
 
-`organizations`: name, join code, base position, status (`active`, `suspended`), bus limit. Number plates and member ids are unique within an organization, not across all.
+`payments`: amount in BDT, method, transaction id, and the period it buys.
+
+`organizations`: name, join code, base position, status (`active`, `suspended`), bus limit, price per bus, end of the trial. Number plates and member ids are unique within an organization, not across all.
 
 All customers share one database and its tables. The other choice, a database per customer, isolates better, but every schema change and backup would have to run once per customer.
 
-## 6. API
+## 6. Business model
+
+A customer pays per bus per month: `price_per_bus x max_buses`. New customers get 30 days free. The default price, 400 BDT, is a starting guess that no customer has confirmed.
+
+```
+ trial --(30 days)--+
+                    +--> grace (7 days, all works, admin is told) --> expired
+ paid --(period)----+                                                    |
+   ^                                                                     |
+   +------------------- a payment is recorded ---------------------------+
+```
+
+- **"Paid until" is not stored.** It is the end of the latest payment, or of the trial when there is none. Payments and access cannot disagree.
+- Paying early loses no day. Days of grace count as used. After a stop, the new period starts today.
+- Service ends at midnight, not in the middle of the day's trips.
+- When it has expired, riders and drivers are locked out. The admin still sees the bill. No data is deleted.
+- Only the latest payment can be removed, to correct a mistake. A transaction ID counts once.
+- *Pause* is separate: a switch for us that works at once, paid or not.
+
+The rules are in `server/src/billing.js`, and in one place only.
+
+## 7. API
 
 REST under `/api`, JSON, `Authorization: Bearer <token>`.
 
@@ -102,11 +125,12 @@ REST under `/api`, JSON, `Authorization: Bearer <token>`.
 | Reading | `GET /buses`, `/routes`, `/board`, `/history` | members (history: drivers and admins) |
 | Driving | `POST /driver/live`, `/driver/sync`, `/driver/status` | drivers |
 | Managing | `/admin/users`, `/admin/routes`, `/admin/buses`, `/admin/trips` | the customer's admins |
-| Customers | `/super/orgs`, `/super/logs` | Routewell only |
+| Plan | `GET /admin/billing`, also when the service has stopped | the customer's admins |
+| Customers | `/super/orgs`, `/super/orgs/:id/payments`, `/super/logs` | Routewell only |
 
-A person who may not enter gets 403 with a `code`: `join_required`, `pending`, `suspended` or `no_org`. The app shows the right screen from it. More buses than the plan allows gives 402.
+A person who may not enter gets 403 with a `code`: `join_required`, `pending`, `suspended`, `expired` or `no_org`. The app shows the right screen from it. More buses than the plan allows gives 402.
 
-## 7. Load
+## 8. Load
 
 An estimate from assumptions, not a measurement.
 
@@ -116,9 +140,9 @@ Assumed: 50 customers with 10 buses each, half of them driving at the same time,
 - Messages out: each goes to 100 people = **5,000 per second**
 - Rows: 250 buses x 6 hours x 720 per hour = about **1.1 million positions a day**
 
-Positions in are easy for one server. Two things need attention before this size: messages out, which should be load-tested, and the position table, which needs an age limit (section 9).
+Positions in are easy for one server. Two things need attention before this size: messages out, which should be load-tested, and the position table, which needs an age limit (section 10).
 
-## 8. When something fails
+## 9. When something fails
 
 | What fails | What happens |
 |---|---|
@@ -131,20 +155,20 @@ Positions in are easy for one server. Two things need attention before this size
 
 `GET /readyz` answers 200 only when the database works. Point the uptime monitor and the host's health check at it.
 
-## 9. Decisions, and when to change them
+## 10. Decisions, and when to change them
 
 | Now | Because | The price | Change it when |
 |---|---|---|---|
 | One server, live state in memory | simple and fast | a restart is a short outage; cannot add a second server | messages out reach the limit in a load test, or a customer needs an uptime guarantee: move live state and rooms to Redis |
 | Shared tables with `org_id` | one schema, one backup | one forgotten filter is a leak; the tests guard it | a customer's contract demands its own database |
 | Join code and approval | no email setup, works for any organization | the admin has to approve everyone | an admin complains: import a rider list, or trust an email domain |
-| Invoices by hand, a limit on buses | few customers at first | manual work | about 10 customers: add bKash/SSLCommerz |
+| Payments recorded by hand | few customers at first | manual work | about 10 customers: add bKash/SSLCommerz |
 | Each admin change reloads all organizations | simplest correct code | slower as customers are added | admin saves feel slow: reload only that organization |
 | Public Valhalla server | free | fair use only, no guarantee | **before the first paying customer**: own server or a paid one |
 | Public OpenStreetMap map tiles and place search | free | the same | **before the first paying customer** |
 | All positions kept forever | nothing is lost | the table grows quickly | **before 10 customers**: delete raw positions after an agreed time, keep the stop history |
 
-## 10. External GPS devices (next)
+## 11. External GPS devices (next)
 
 The customer's admin chooses "Add device" on a bus and enters its IMEI. The page shows the SMS that points the device to our address.
 
@@ -155,12 +179,12 @@ The customer's admin chooses "Add device" on a bus and enters its IMEI. The page
 
 A cheap device sends its IMEI and no password, so anyone who knows an IMEI can send false positions for it. Customers should be told.
 
-## 11. Before the first customer goes live
+## 12. Before the first customer goes live
 
-- [ ] Connect the server to Routewell's own Supabase project (added in `.mcp.json`; not yet signed in, no tables created)
+- [ ] Connect the server to Routewell's own Supabase project and set `PAY_TO` (the tables exist; sign-up with Supabase is not tried yet)
 - [ ] Daily database backup, and one restore that was really tried
 - [ ] Uptime monitor on `/readyz` that calls or messages someone
 - [ ] Own or paid road routing and map tiles
 - [ ] Phone apps with the join screen, released under their own signing key
 - [ ] Privacy policy: riders' positions are personal data
-- [ ] Load test with the numbers of section 7
+- [ ] Load test with the numbers of section 8

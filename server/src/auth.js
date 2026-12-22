@@ -3,6 +3,7 @@
 import jwt from 'jsonwebtoken';
 import crypto from 'node:crypto';
 import { get, run } from './db.js';
+import { billingOf } from './billing.js';
 import { orgOf } from './orgs.js';
 
 export const SUPABASE_URL = process.env.SUPABASE_URL || '';
@@ -97,6 +98,7 @@ export function noEntry(user) {
   if (!org) return { code: 'join_required', error: 'Join your organization first' };
   if (user.status !== 'active') return { code: 'pending', error: `Waiting for ${org.name} to let you in` };
   if (org.status !== 'active') return { code: 'suspended', error: `The service is paused for ${org.name}. Ask its admin.` };
+  if (billingOf(org).state === 'expired') return { code: 'expired', error: `The service is paused for ${org.name}. Ask its admin.` };
   return null;
 }
 

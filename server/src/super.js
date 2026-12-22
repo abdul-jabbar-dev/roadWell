@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { all, get, run, isDuplicate } from './db.js';
 import { requireAuth, forgetSessions, createAccount, useSupabase } from './auth.js';
 import { loadOrgs, orgOf, newJoinCode } from './orgs.js';
+import { billingOf, nextPeriod, trialEnd, paymentView, METHODS, TRIAL_DAYS, PRICE_PER_BUS } from './billing.js';
 import { reload } from './tracking.js';
 import { toOrg, dropOrg } from './realtime.js';
 import { getLogs, clearLogs } from './logs.js';
@@ -21,6 +22,8 @@ const parse = (schema, body, res) => {
 };
 const base = z.object({ name: z.string().trim().min(1).max(80), lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) });
 const name = z.string().trim().min(2).max(120);
+const price = z.number().int().min(0).max(100_000);
+const trialDays = z.number().int().min(0).max(365);
 const buses = z.number().int().min(1).max(1000);
 
 superApi.get('/orgs', async (_req, res) => {
@@ -32,14 +35,14 @@ superApi.get('/orgs', async (_req, res) => {
     FROM organizations o ORDER BY o.name`, Date.now() - 30 * 86_400_000);
   res.json(rows.map((o) => ({
     id: o.id, name: o.name, joinCode: o.join_code, status: o.status, maxBuses: o.max_buses, createdAt: o.created_at,
-    base: { name: o.base_name, lat: o.base_lat, lng: o.base_lng }, buses: o.buses, users: o.users, trips30: o.trips, lastTrip: o.last_trip,
+    base: { name: o.base_name, lat: o.base_lat, lng: o.base_lng }, buses: o.buses, users: o.users, trips30: o.trips, lastTrip: o.last_trip, billing: billingOf(orgOf(o.id)),
   })));
 });
 
 // A new customer, with the first admin, who does the rest in the app.
 superApi.post('/orgs', async (req, res) => {
   const d = parse(z.object({
-    name, base, max_buses: buses.default(5),
+    name, base, max_buses: buses.default(5), price_per_bus: price.default(PRICE_PER_BUS), trial_days: trialDays.default(TRIAL_DAYS),
     admin: z.object({ name: name.max(80), email: z.string().trim().toLowerCase().email().max(120), password: z.string().min(8).max(100) }),
   }), req.body, res);
   if (!d) return;
@@ -47,8 +50,8 @@ superApi.post('/orgs', async (req, res) => {
   if (await get('SELECT 1 AS x FROM users WHERE email = ?', d.admin.email)) return taken();
   const authId = useSupabase ? await createAccount(d.admin.name, d.admin.email, d.admin.password) : null;
   if (useSupabase && !authId) return taken();
-  const org = await get('INSERT INTO organizations (name,join_code,base_name,base_lat,base_lng,max_buses,created_at) VALUES (?,?,?,?,?,?,?) RETURNING id, join_code',
-    d.name, newJoinCode(), d.base.name, d.base.lat, d.base.lng, d.max_buses, Date.now());
+  const org = await get('INSERT INTO organizations (name,join_code,base_name,base_lat,base_lng,max_buses,price_per_bus,trial_until,created_at) VALUES (?,?,?,?,?,?,?,?,?) RETURNING id, join_code',
+    d.name, newJoinCode(), d.base.name, d.base.lat, d.base.lng, d.max_buses, d.price_per_bus, trialEnd(d.trial_days), Date.now());
   try {
     await run("INSERT INTO users (org_id,name,email,password_hash,role,auth_id) VALUES (?,?,?,?,'admin',?)",
       org.id, d.admin.name, d.admin.email, useSupabase ? '' : await bcrypt.hash(d.admin.password, 10), authId);
@@ -62,20 +65,57 @@ superApi.post('/orgs', async (req, res) => {
 });
 
 superApi.patch('/orgs/:id', async (req, res) => {
-  const d = parse(z.object({ name: name.optional(), base: base.optional(), max_buses: buses.optional(), status: z.enum(['active', 'suspended']).optional(), new_code: z.literal(true).optional() }), req.body, res);
+  const d = parse(z.object({ name: name.optional(), base: base.optional(), max_buses: buses.optional(), price_per_bus: price.optional(), trial_days: trialDays.optional(), status: z.enum(['active', 'suspended']).optional(), new_code: z.literal(true).optional() }), req.body, res);
   if (!d) return;
   const o = orgOf(Number(req.params.id));
   if (!o) return res.status(404).json({ error: 'No such organization' });
   const moved = d.base && (d.base.lat !== o.base_lat || d.base.lng !== o.base_lng);
   // Every saved route ends at the old base.
   if (moved && (await get('SELECT 1 AS x FROM routes WHERE org_id = ?', o.id))) return res.status(409).json({ error: 'The main location cannot move once there are routes' });
-  await run('UPDATE organizations SET name = ?, base_name = ?, base_lat = ?, base_lng = ?, max_buses = ?, status = ?, join_code = ? WHERE id = ?',
-    d.name ?? o.name, d.base?.name ?? o.base_name, d.base?.lat ?? o.base_lat, d.base?.lng ?? o.base_lng, d.max_buses ?? o.max_buses, d.status ?? o.status, d.new_code ? newJoinCode() : o.join_code, o.id);
+  if (d.trial_days !== undefined && o.paid_until != null) return res.status(409).json({ error: 'This customer has paid already, so there is no trial to change. Add free months instead.' });
+  await run('UPDATE organizations SET price_per_bus = ?, trial_until = ?, name = ?, base_name = ?, base_lat = ?, base_lng = ?, max_buses = ?, status = ?, join_code = ? WHERE id = ?',
+    d.price_per_bus ?? o.price_per_bus, d.trial_days === undefined ? o.trial_until : trialEnd(d.trial_days), d.name ?? o.name, d.base?.name ?? o.base_name, d.base?.lat ?? o.base_lat, d.base?.lng ?? o.base_lng, d.max_buses ?? o.max_buses, d.status ?? o.status, d.new_code ? newJoinCode() : o.join_code, o.id);
   await loadOrgs();
   await reload();
   forgetSessions();
   if (d.status === 'suspended') dropOrg(o.id); else toOrg(o.id, 'config:changed');
   res.json({ ok: true, joinCode: orgOf(o.id).join_code });
+});
+
+superApi.get('/orgs/:id/payments', async (req, res) => {
+  if (!orgOf(Number(req.params.id))) return res.status(404).json({ error: 'No such organization' });
+  res.json((await all('SELECT * FROM payments WHERE org_id = ? ORDER BY from_at DESC', Number(req.params.id))).map(paymentView));
+});
+
+// Money that arrived. It opens the service at once if it had stopped.
+superApi.post('/orgs/:id/payments', async (req, res) => {
+  const d = parse(z.object({ after: z.number().int(), amount: z.number().int().min(0).max(100_000_000), months: z.number().int().min(1).max(36), method: z.enum(METHODS), reference: z.string().trim().toUpperCase().max(80).optional() })
+    .refine((x) => (x.method === 'free') === (x.amount === 0), { path: ['amount'], message: 'Only free months cost nothing' }), req.body, res);
+  if (!d) return;
+  const o = orgOf(Number(req.params.id));
+  if (!o) return res.status(404).json({ error: 'No such organization' });
+  // `after`: the end date on the screen where this was typed. Pressed twice, or by two of us, it no longer fits.
+  if (d.after !== billingOf(o).until) return res.status(409).json({ error: 'The end date changed meanwhile. Look at the payments again.' });
+  const { from, until } = nextPeriod(o, d.months);
+  try {
+    await run('INSERT INTO payments (org_id,amount,method,reference,months,buses,price_per_bus,from_at,until_at,recorded_by,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+      o.id, d.amount, d.method, d.reference || null, d.months, o.max_buses, o.price_per_bus, from, until, req.user.id, Date.now());
+  } catch (e) {
+    if (isDuplicate(e)) return res.status(409).json({ error: 'This payment is already written down' });
+    throw e;
+  }
+  await loadOrgs();
+  toOrg(o.id, 'config:changed');
+  res.status(201).json(billingOf(orgOf(o.id)));
+});
+
+// A mistake. Only the latest one: an earlier period has others built on it.
+superApi.delete('/orgs/:id/payments/:payment', async (req, res) => {
+  const last = await get('SELECT id FROM payments WHERE org_id = ? ORDER BY from_at DESC LIMIT 1', Number(req.params.id));
+  if (!last || last.id !== Number(req.params.payment)) return res.status(409).json({ error: 'Only the latest payment can be removed' });
+  await run('DELETE FROM payments WHERE id = ?', last.id);
+  await loadOrgs();
+  res.json(billingOf(orgOf(Number(req.params.id))));
 });
 
 superApi.get('/logs', (req, res) => res.json({ logs: getLogs({ source: typeof req.query.source === 'string' ? req.query.source : 'all' }) }));

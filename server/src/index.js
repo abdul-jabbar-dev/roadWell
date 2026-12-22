@@ -12,7 +12,9 @@ import { rateLimit } from 'express-rate-limit';
 import { api } from './api.js';
 import { requireAuth, authenticate, noEntry } from './auth.js';
 import { superApi } from './super.js';
-import { attach, toOrg, busUpdate, roomOf } from './realtime.js';
+import { attach, toOrg, busUpdate, roomOf, dropOrg } from './realtime.js';
+import { allOrgs } from './orgs.js';
+import { billingOf } from './billing.js';
 import { get } from './db.js';
 import { ingest, closeTrip, activeTrip, snapshot, everyBus, busForDriver, busFor, validFix } from './tracking.js';
 import { ensureDebugDriver } from './debug-driver.js';
@@ -111,6 +113,8 @@ io.use(async (socket, next) => {
 
 onWaiting((org) => toOrg(org, 'waiting', counts(org)));
 riders.onRiders((org) => toOrg(org, 'riders', riders.summary(org)));
+// Requests of a customer whose time is over are refused at once; this closes the connections that are still open.
+setInterval(() => { for (const o of allOrgs()) if (billingOf(o).state === 'expired') dropOrg(o.id); }, 60_000).unref();
 setInterval(() => riders.prune(everyBus()), 10_000).unref();
 io.on('connection', (socket) => {
   const { id, orgId } = socket.data.user;

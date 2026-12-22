@@ -340,3 +340,10 @@ img, svg, video { max-width: 100%; }
 
 .code { font-family: ui-monospace, monospace; letter-spacing: .08em; }
 .limit { display: flex; gap: 6px; align-items: center; } .limit input { width: 76px; padding: 4px 6px; }
+
+.figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.figures > div { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; display: grid; gap: 2px; align-content: start; }
+.figures > div > span, .figures small { color: var(--muted); font-size: 13px; } .figures strong { font-size: 20px; color: var(--dark); }
+.due { border-radius: 0; background: #fff3cd; color: #7a5200; padding: 8px 14px; font-size: 14px; text-align: left; }
+.pay-to { white-space: pre-line; }
+.account { display: grid; gap: 10px; padding: 8px 4px; } .account .row { margin: 0; align-items: end; } .account .row > label { display: grid; gap: 3px; font-size: 13px; color: var(--muted); }

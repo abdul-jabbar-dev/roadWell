@@ -8,16 +8,18 @@ import Timetable from './Timetable.jsx';
 import History from './History.jsx';
 import Dashboard from './Dashboard.jsx';
 import Gate from './Gate.jsx';
+import { reminder } from './money.js';
 import { LiveProvider } from './useLiveBuses.jsx';
 
 // Riders and drivers never need the admin code, so it is downloaded only when used.
 const Admin = lazy(() => import('./Admin.jsx'));
+const Billing = lazy(() => import('./Billing.jsx'));
 const Customers = lazy(() => import('./Customers.jsx'));
 
 const MENU = {
   rider: [['map', '🗺️', 'Live Map'], ['home', '📅', 'Bus Schedule'], ['timetable', '🛣️', 'Routes']],
   driver: [['map', '🚌', 'My Trip'], ['home', '📅', 'Bus Schedule'], ['history', '📋', 'My History'], ['timetable', '🛣️', 'Routes']],
-  admin: [['home', '📅', 'Dashboard'], ['trips', '🚦', 'Active Trips'], ['routes', '🛣️', 'Routes & Stops'], ['buses', '🚌', 'Buses'], ['users', '👥', 'Users'], ['history', '📋', 'Trip History']],
+  admin: [['home', '📅', 'Dashboard'], ['trips', '🚦', 'Active Trips'], ['routes', '🛣️', 'Routes & Stops'], ['buses', '🚌', 'Buses'], ['users', '👥', 'Users'], ['history', '📋', 'Trip History'], ['billing', '💳', 'Plan & Billing']],
 };
 
 export default function App() {
@@ -52,6 +54,7 @@ export default function App() {
   if (user.role === 'superadmin') return <Suspense fallback={<p className="muted page">Loading…</p>}><Customers user={user} onLogout={logout} /></Suspense>;
   if (user.blocked) return <Gate user={user} refresh={refresh} onLogout={logout} />;
   if (!user.org) return <p className="muted page">Loading…</p>;
+  const due = user.billing && reminder(user.billing); // only an admin gets `billing`
   const menu = MENU[user.role] ?? [];
   const current = page ?? menu[0]?.[0];
   const go = (p) => {
@@ -74,6 +77,7 @@ export default function App() {
           <div><strong>{user.name}</strong><span>{user.role}</span></div>
         </div>
       </header>
+      {due && current !== 'billing' && <button className="due" onClick={() => go('billing')}>{due} <u>Plan &amp; Billing</u></button>}
       <div className="body">
         {open && (
           <nav className="sidebar">
@@ -92,6 +96,7 @@ export default function App() {
           {user.role === 'admin' && <Suspense fallback={<p className="muted page">Loading…</p>}><Admin tab={current} go={setPage} focus={focus} newTrip={newTrip} /></Suspense>}
           {current === 'home' && <div className="overlay"><Dashboard isAdmin={user.role === 'admin'} onMap={showOnMap} onNewTrip={user.role === 'admin' ? () => { setNewTrip((n) => n + 1); go('trips'); } : null} /></div>}
           {current === 'history' && <div className="overlay"><History isAdmin={user.role === 'admin'} /></div>}
+          {current === 'billing' && <div className="overlay"><div className="page wide-page"><h2 className="page-title">Plan &amp; Billing</h2><Suspense fallback={<p className="muted">Loading…</p>}><Billing key={user.billing?.until} /></Suspense></div></div>}
           {current === 'timetable' && <div className="overlay"><Timetable /></div>}
         </main>
         {open && <div className="scrim" onClick={() => setOpen(false)} />}

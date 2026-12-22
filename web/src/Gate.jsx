@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { api } from './api.js';
 import { PRODUCT } from './brand.js';
 
-/** For someone who has an account but may not see any bus: no organization yet, waiting for its admin, or paused. */
+const Billing = lazy(() => import('./Billing.jsx'));
+
+/** For someone who has an account but may not see any bus: no organization yet, waiting for its admin, or the service stopped. */
 export default function Gate({ user, refresh, onLogout }) {
   const { code, error } = user.blocked;
   const [text, setText] = useState('');
@@ -26,6 +28,17 @@ export default function Gate({ user, refresh, onLogout }) {
       setOther(false);
     } catch (e2) { setErr(e2.message); }
     setBusy(false);
+  }
+
+  // The admin of a customer whose time is over sees what to pay.
+  if (code === 'expired' && user.role === 'admin') {
+    return (
+      <div className="page wide-page">
+        <h2 className="page-title">{user.org.name}: Plan &amp; Billing</h2>
+        <Suspense fallback={<p className="muted">Loading…</p>}><Billing /></Suspense>
+        <div className="row"><button className="ghost" onClick={onLogout}>Logout</button></div>
+      </div>
+    );
   }
 
   const form = code === 'join_required' || other;

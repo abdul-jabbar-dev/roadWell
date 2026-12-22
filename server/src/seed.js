@@ -1,6 +1,7 @@
 // Creates sample data for local development. Refuses to run in production.
 import bcrypt from 'bcryptjs';
 import { get, run, isPg } from './db.js';
+import { trialEnd, TRIAL_DAYS } from './billing.js';
 
 if (process.env.NODE_ENV === 'production' || isPg) {
   console.error('Refusing to seed in production or on a Postgres database.');
@@ -15,7 +16,7 @@ if (has > 0) {
 
 const pw = bcrypt.hashSync('password123', 10); // DEV ONLY
 const insert = async (sql, ...params) => (await get(`${sql} RETURNING id`, ...params)).id;
-const orgId = await insert("INSERT INTO organizations (name,join_code,base_name,base_lat,base_lng,max_buses,created_at) VALUES ('Demo Company','DEMO2345','Demo Base',23.87788,90.31235,20,?)", Date.now());
+const orgId = await insert("INSERT INTO organizations (name,join_code,base_name,base_lat,base_lng,max_buses,trial_until,created_at) VALUES ('Demo Company','DEMO2345','Demo Base',23.87788,90.31235,20,?,?)", trialEnd(TRIAL_DAYS), Date.now());
 const addUser = (...p) => insert('INSERT INTO users (name,email,password_hash,role,org_id) VALUES (?,?,?,?,?)', ...p);
 await addUser('Admin', 'admin@demo.test', pw, 'admin', orgId);
 const driverId = await addUser('Karim (Driver)', 'driver@demo.test', pw, 'driver', orgId);

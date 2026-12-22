@@ -8,6 +8,8 @@ CREATE TABLE IF NOT EXISTS organizations (
   base_lng REAL NOT NULL,
   status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','suspended')),
   max_buses INTEGER NOT NULL DEFAULT 5,       -- what they pay for
+  price_per_bus INTEGER NOT NULL DEFAULT 400,  -- BDT a month
+  trial_until INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL                 -- epoch ms, like every time below
 );
 
@@ -30,6 +32,24 @@ CREATE TABLE IF NOT EXISTS users (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_users_member_id ON users(org_id, member_id) WHERE member_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_users_org ON users(org_id);
+
+-- Money received, written down by us. A customer is paid until the latest until_at. See billing.js.
+CREATE TABLE IF NOT EXISTS payments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  org_id INTEGER NOT NULL REFERENCES organizations(id),
+  amount INTEGER NOT NULL CHECK (amount >= 0), -- BDT
+  method TEXT NOT NULL CHECK (method IN ('bkash','nagad','bank','cash','free')),
+  reference TEXT,                            -- transaction id
+  months INTEGER NOT NULL,
+  buses INTEGER NOT NULL,                      -- the plan at that time
+  price_per_bus INTEGER NOT NULL,
+  from_at INTEGER NOT NULL,
+  until_at INTEGER NOT NULL,
+  recorded_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at INTEGER NOT NULL,
+  UNIQUE (org_id, from_at)                   -- the same month is never sold twice
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_payments_reference ON payments(method, reference) WHERE reference IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS routes (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

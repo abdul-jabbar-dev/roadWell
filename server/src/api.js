@@ -2,6 +2,7 @@ import express from 'express';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { rateLimit } from 'express-rate-limit';
+import { billingOf, paymentView, GRACE_DAYS } from './billing.js';
 import { all, get, run, isDuplicate, isPg } from './db.js';
 import { signToken, requireAuth, noEntry, forgetSessions, createAccount, useSupabase, SUPABASE_URL, SUPABASE_KEY } from './auth.js';
 import { snapshot, busForDriver, busFor, reload, estimate, activeTrip, resetBus, closeTrip, makePlan, numberStops, isCustom, parsePlan, setStatus, setPaused, reopen, stopsFor, hasStop, setReport, orgOfBus } from './tracking.js';
@@ -128,6 +129,7 @@ api.get('/me', requireAuth(undefined, { outside: true }), async (req, res) => {
   const out = { ...req.user, developer: !!req.user.developer, org: org && { id: org.id, name: org.name, base: baseOf(org.id) }, blocked: noEntry(req.user) };
   // The type (rider or priority) is set by an admin, so it is read fresh and never trusted from the phone.
   const row = await get('SELECT * FROM users WHERE id = ?', req.user.id);
+  if (org && req.user.role === 'admin') out.billing = billingOf(org);
   out.priority = !!row?.priority;
   out.email = row?.email ?? null;
   out.phone = row?.phone ?? null;
@@ -302,6 +304,16 @@ api.get('/admin/users', admin, async (req, res) => res.json((await all("SELECT *
   .map((u) => ({ id: u.id, name: u.name, email: u.email, role: u.role, status: u.status, phone: u.phone, priority: !!u.priority, memberId: u.member_id ?? null }))));
 
 // What the admin gives to riders, and what the customer pays for.
+// Also when the time is over: this is where the admin sees what to pay.
+api.get('/admin/billing', requireAuth(['admin'], { outside: true }), async (req, res) => {
+  const o = orgOf(req.user.orgId);
+  if (!o || req.user.role !== 'admin' || req.user.status !== 'active') return res.status(403).json({ error: 'Not allowed' });
+  res.json({
+    ...billingOf(o), graceDays: GRACE_DAYS, payTo: process.env.PAY_TO || null,
+    payments: (await all('SELECT * FROM payments WHERE org_id = ? ORDER BY from_at DESC', o.id)).map(paymentView),
+  });
+});
+
 api.get('/admin/org', admin, (req, res) => {
   const o = orgOf(req.user.orgId);
   res.json({ name: o.name, joinCode: o.join_code, maxBuses: o.max_buses, buses: snapshot(o.id).length, base: base(req) });

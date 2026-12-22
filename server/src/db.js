@@ -16,7 +16,7 @@ async function postgres() {
   const pg = await loadPg();
   const pool = new pg.Pool({ ...pgOptions(process.env.DATABASE_URL), max: 5, idleTimeoutMillis: 30_000 });
   pool.on('error', (e) => console.error('[db]', e.message));
-  await pool.query('SELECT organizations.max_buses, users.org_id, trip_events.org_id FROM organizations, users, trip_events LIMIT 0').catch((e) => {
+  await pool.query('SELECT organizations.trial_until, users.org_id, payments.until_at FROM organizations, users, payments LIMIT 0').catch((e) => {
     throw new Error(`Cannot use the Postgres database (${e.message}). Run "npm run db:setup", or start with "npm run dev", which does it for you.`);
   });
   const query = (sql, params) => pool.query(toPg(sql), params);
@@ -32,6 +32,7 @@ async function sqlite() {
   lite.pragma('journal_mode = WAL');
   lite.pragma('foreign_keys = ON');
   lite.exec(fs.readFileSync(path.join(dir, 'schema.sqlite.sql'), 'utf8'));
+  if (!lite.pragma('table_info(organizations)').some((c) => c.name === 'trial_until')) throw new Error('This SQLite test file is from an older version. Delete it and run "npm run seed".');
   const statements = new Map();
   const prepare = (sql) => statements.get(sql) || statements.set(sql, lite.prepare(sql)).get(sql);
   return {

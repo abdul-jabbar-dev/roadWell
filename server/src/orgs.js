@@ -5,8 +5,9 @@ import { haversine } from './geo.js';
 
 let orgs = new Map();
 export async function loadOrgs() {
-  orgs = new Map((await all('SELECT * FROM organizations')).map((o) => [o.id, o]));
+  orgs = new Map((await all('SELECT o.*, (SELECT MAX(p.until_at) FROM payments p WHERE p.org_id = o.id) AS paid_until FROM organizations o')).map((o) => [o.id, o]));
 }
+export const allOrgs = () => [...orgs.values()];
 export const orgOf = (id) => orgs.get(id) ?? null;
 export const orgByCode = (code) => [...orgs.values()].find((o) => o.join_code === code) ?? null;
 export const baseOf = (id) => { const o = orgs.get(id); return o && { name: o.base_name, lat: o.base_lat, lng: o.base_lng }; };

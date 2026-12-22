@@ -23,7 +23,7 @@ function useLoad() {
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
     const s = connectSocket();
-    s.on('config:changed', load);
+    s.on('config:changed', () => { load(); window.dispatchEvent(new Event('membership')); }); // the plan may have changed too
     return () => s.close();
   }, [load]);
   return { ...data, err, setErr, load };

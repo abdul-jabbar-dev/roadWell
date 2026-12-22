@@ -13,7 +13,7 @@ before(async () => {
   Object.assign(process.env, { DB_FILE: path.join(tmp, 't.sqlite'), ROAD_URL: '', JWT_SECRET: 'x' });
   delete process.env.DATABASE_URL; delete process.env.SUPABASE_URL;
   db = await import('../src/db.js');
-  await db.run("INSERT INTO organizations (id,name,join_code,base_name,base_lat,base_lng,created_at) VALUES (1,'O','CODE','Base',23.87788,?,0)", LNG);
+  await db.run("INSERT INTO organizations (id,name,join_code,base_name,base_lat,base_lng,trial_until,created_at) VALUES (1,'O','CODE','Base',23.87788,?,?,0)", LNG, now + 864e5);
   await db.run("INSERT INTO routes (id,org_id,name,direction) VALUES (1,1,'R','incoming')");
   for (const [i, [name, lat]] of [['A', 23.80], ['B', 23.82], ['C', 23.84], ['Base', 23.87788]].entries()) await db.run('INSERT INTO stops (route_id,name,lat,lng,seq) VALUES (1,?,?,?,?)', name, lat, LNG, i + 1);
   for (const id of [1, 2, 3]) {
