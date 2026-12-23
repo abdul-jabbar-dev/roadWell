@@ -9,7 +9,7 @@ const DAY = 86_400_000, HOUR = 3_600_000, MIN = 60_000;
 const day = (ms) => new Date(ms - 1).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 
 /** What the rules need to know, read once for however many vehicles and drivers are judged. */
-export async function factsOf(orgId, startAt = Date.now()) {
+async function factsOf(orgId, startAt = Date.now()) {
   const [vehiclePapers, driverPapers, work] = await Promise.all([
     papers('bus_paper', 'bus_id', orgId), papers('person_paper', 'user_id', orgId),
     all('SELECT driver_id, start_at, ended_at FROM dispatches WHERE org_id = ? AND start_at > ? AND (ended_at IS NULL OR ended_at > ?)', orgId, startAt - 2 * DAY, startAt - DAY),
@@ -22,7 +22,7 @@ const rule = (facts, key, text) => (facts.rules[key].level === 'off' ? [] : [{ r
 const ended = (list, id, at) => list.filter((p) => p.owner === id && p.until_at <= at);
 
 /** `at`: { route, branch, type, seats } of the trip. */
-export function judgeBus(bus, facts, at) {
+function judgeBus(bus, facts, at) {
   const kind = kindOf(bus, at), t = typeOfBus(bus), own = routeRules(at.route), out = [];
   if (kind.error) out.push(stop(400, kind.error));
   if (bus.blocked) out.push(stop(409, 'Trips of this bus are blocked. The admin can change that under Reports, Compliance.'));
@@ -35,7 +35,7 @@ export function judgeBus(bus, facts, at) {
   if (bus.service_due != null && bus.service_due <= facts.startAt) out.push(...rule(facts, 'service', `The service of ${bus.name} was due on ${day(bus.service_due)}`));
   return out;
 }
-export function judgeDriver(driver, facts, at) {
+function judgeDriver(driver, facts, at) {
   const own = routeRules(at.route), out = [], mine = facts.work.filter((w) => w.driver_id === driver.id);
   if (driver.status !== 'active' || (driver.access_until != null && driver.access_until <= Date.now())) out.push(stop(409, 'This driver has no access now'));
   if (tripOfDriver(driver.id)) out.push(stop(409, 'This driver is already on a trip'));

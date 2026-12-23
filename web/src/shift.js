@@ -15,7 +15,7 @@ export function arrival(trip, bus, now) {
 }
 
 /** The shift that a trip is for: the one that starts nearest to its planned arrival, from 90 minutes after to 60 before. */
-export function shiftOf(trip, shifts, now) {
+function shiftOf(trip, shifts, now) {
   const planned = trip.stops.at(-1)?.at ?? trip.expectedEnd;
   const near = shifts.map((s) => ({ s, gap: startOfShift(s, now) - planned })).filter((x) => x.gap >= -60 * MIN && x.gap <= 90 * MIN).sort((a, b) => Math.abs(a.gap) - Math.abs(b.gap));
   return near[0]?.s ?? null;

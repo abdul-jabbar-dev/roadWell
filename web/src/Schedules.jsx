@@ -16,7 +16,7 @@ const WEEK = [[6, 'Sat'], [0, 'Sun'], [1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'T
 const clock = (hhmm) => fmtTime(new Date(`2000-01-01T${hhmm}:00`));
 
 /** '012346' -> 'Sat to Thu', '135' -> 'Mon, Wed, Fri'. Three or more days in a row are joined. */
-export function daysText(days) {
+function daysText(days) {
   if (days.length === 7) return 'Every day';
   const on = WEEK.map(([d]) => days.includes(String(d))), out = [];
   for (let i = 0; i < 7; i++) {

@@ -9,11 +9,11 @@
 import { haversine } from './geo.js';
 import { setWaiting } from './waiting.js';
 
-export const BOARD_RADIUS_M = 30.48;   // 100 ft
-export const BOARD_AFTER_MS = 10_000;  // stay this close for this long -> on the bus
-export const LEAVE_RADIUS_M = 100;     // clearly away from the bus it was on ...
-export const LEAVE_AFTER_MS = 30_000;  // ... for this long -> got off
-export const QUIET_MS = 3 * 60_000;
+const BOARD_RADIUS_M = 30.48;   // 100 ft
+const BOARD_AFTER_MS = 10_000;  // stay this close for this long -> on the bus
+const LEAVE_RADIUS_M = 100;     // clearly away from the bus it was on ...
+const LEAVE_AFTER_MS = 30_000;  // ... for this long -> got off
+const QUIET_MS = 3 * 60_000;
 export const MISSED_MS = 5 * 60_000;  // after "I missed this bus", that bus does not count this person for this long    // no position for this long: the phone is off or the app closed
 
 const riders = new Map(); // user id -> record
@@ -24,7 +24,7 @@ export const onRiders = (fn) => { listener = fn; };
 
 const ID = /^[A-Za-z0-9-]{4,20}$/;
 /** What a rider chooses to show: a name and an ID such as 2630CSE50466. Shown to everyone. */
-export function cleanProfile(raw = {}, fallbackName = '') {
+function cleanProfile(raw = {}, fallbackName = '') {
   const memberId = typeof raw.memberId === 'string' && ID.test(raw.memberId.trim()) ? raw.memberId.trim().toUpperCase() : null;
   const name = String(raw.name ?? fallbackName).trim().slice(0, 60) || fallbackName;
   const avatarUrl = typeof raw.avatarUrl === 'string' && /^https:\/\/\S{3,300}$/.test(raw.avatarUrl) ? raw.avatarUrl : null;

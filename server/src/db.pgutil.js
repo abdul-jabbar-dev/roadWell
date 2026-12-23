@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 
 /** TLS settings for Supabase. Set DATABASE_CA to its certificate file to also verify the server. */
-export const pgSsl = () => (process.env.DATABASE_CA
+const pgSsl = () => (process.env.DATABASE_CA
   ? { ca: fs.readFileSync(process.env.DATABASE_CA, 'utf8') }
   : { rejectUnauthorized: false });
 

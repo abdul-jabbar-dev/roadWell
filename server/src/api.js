@@ -177,8 +177,9 @@ api.get('/me', requireAuth(undefined, { outside: true }), async (req, res) => {
   const org = orgOf(req.user.orgId);
   const out = { ...req.user, developer: !!req.user.developer, org: org && { id: org.id, name: org.name, base: baseOf(org.id), costs: !!org.costs, secureParcels: !!org.secure_parcels }, blocked: noEntry(req.user) };
   // The type (rider or priority) is set by an admin, so it is read fresh and never trusted from the phone.
-  const row = await get('SELECT * FROM users WHERE id = ?', req.user.id);
-  Object.assign(out, await facesOf(req.user));
+  const drives = req.user.role === 'driver' && !out.blocked;
+  const [row, faces, last] = await Promise.all([get('SELECT * FROM users WHERE id = ?', req.user.id), facesOf(req.user), drives ? lastEnded(req.user.id) : null]);
+  Object.assign(out, faces);
   if (req.user.role === 'admin') out.can = permissions(req.user);
   if (org && may(req.user, 'company') && req.user.role === 'admin') out.billing = billingOf(org);
   out.priority = !!row?.priority;
@@ -186,11 +187,10 @@ api.get('/me', requireAuth(undefined, { outside: true }), async (req, res) => {
   out.phone = row?.phone ?? null;
   out.memberId = row?.member_id ?? null;
   out.avatarUrl = row?.avatar_url ?? null;
-  if (req.user.role === 'driver' && !out.blocked) {
+  if (drives) {
     out.bus = busForDriver(req.user.id) || null;
     const usual = snapshot(req.user.orgId).find((b) => b.defaultDriverId === req.user.id);
     out.usual = usual ? { busId: usual.busId, routeId: usual.defaultRouteId } : null;
-    const last = await lastEnded(req.user.id);
     out.resume = last ? { id: last.id, routeName: last.route_name ?? parsePlan(last.plan)?.title, busName: last.bus_name, endedAt: last.ended_at } : null;
   }
   res.json(out);

@@ -14,7 +14,7 @@ import { startTrip } from './api.js';
 import { note, diff } from './activity.js';
 
 const HOUR = 3_600_000;
-export const AHEAD_MS = 12 * HOUR;
+const AHEAD_MS = 12 * HOUR;
 const OPEN_MS = 30 * 60_000;  // the trip starts this long before it leaves, so the driver finds it in time
 const LATE_MS = HOUR;         // after that a run that never started is missed
 
@@ -41,7 +41,7 @@ export function fits(plan, date, holidays) {
   return !(plan.skip_holidays && holidays.some((h) => h.org_id === plan.org_id && h.date === date && (h.branch_id == null || h.branch_id === plan.branch_id)));
 }
 /** When it leaves next after `now`, within two weeks; else null. */
-export function nextRun(plan, holidays, now = Date.now()) {
+function nextRun(plan, holidays, now = Date.now()) {
   const day = new Date(now);
   for (let i = 0; i < 15; i++, day.setDate(day.getDate() + 1)) {
     const date = dateOf(day), at = startOf(date, plan.departure);

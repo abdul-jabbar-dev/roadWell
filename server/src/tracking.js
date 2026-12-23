@@ -95,6 +95,13 @@ export async function refreshLoad(tripId) {
   bus.seats_out = row.seats_out;
   return view(bus, lastFix.get(bus.id) || null);
 }
+/** The same for seats only, when the caller has just counted them itself: nothing is read. `trip`: with its new walk_on. */
+export function seatsChanged(trip, seats) {
+  const d = active.get(trip.bus_id);
+  if (d?.id !== trip.id) return null;
+  Object.assign(d, { load: { ...d.load, ...seats }, walk_on: trip.walk_on, rev: ++revision });
+  return view(buses.find((b) => b.id === d.bus_id), lastFix.get(d.bus_id) || null);
+}
 export const typeOfBus = (bus) => typeOf.get(bus.type_id) ?? null;
 
 /** A route's stops in travel order. Stored depot -> base; an outgoing trip runs them backwards. */

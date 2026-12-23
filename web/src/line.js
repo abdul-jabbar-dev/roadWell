@@ -52,19 +52,6 @@ export function piece(line, cum, a, b) {
   return [point(a), ...line.filter((_, i) => cum[i] > a && cum[i] < b), point(b)];
 }
 
-/** The parts of a driven trail that left the route by more than `min` metres. `seen` remembers earlier answers. */
-export function detours(line, cum, trail, min, seen = new WeakMap()) {
-  const out = [];
-  let open = null;
-  for (const p of trail) {
-    if (!seen.has(p)) seen.set(p, (line.length > 1 ? locate(line, cum, p).off : Infinity) > min);
-    if (!seen.get(p)) { open = null; continue; }
-    if (!open) out.push(open = []);
-    open.push(p);
-  }
-  return out.filter((part) => part.length > 1);
-}
-
 /** The road of a route, or its stops joined by the admin's dragged points while the road is not known. */
 export const pathOf = (r) => r?.path ?? r?.stops.flatMap((s, i) => [
   [s.lat, s.lng],

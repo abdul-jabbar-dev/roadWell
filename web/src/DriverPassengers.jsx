@@ -7,7 +7,7 @@ import { numberIn } from './guestWords.js';
 import { troubleOf, say } from './driverWords.js';
 
 /** The booked riders of each stop, in the order of the trip. Names of stops that the trip does not have (any more) come last. */
-export function byStop(bookings, stops) {
+function byStop(bookings, stops) {
   const names = [...new Set([...stops.map((s) => s.name), ...bookings.map((b) => b.stop ?? '')])];
   return names.map((name) => ({ name, people: bookings.filter((b) => (b.stop ?? '') === name) })).filter((g) => g.people.length);
 }

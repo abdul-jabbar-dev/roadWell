@@ -7,7 +7,7 @@ import { orgOf } from './orgs.js';
 import { requireAuth } from './auth.js';
 import { may, inScope, scopeSql, isRider, forRiders } from './scope.js';
 import { pickBranch } from './branches.js';
-import { reload, activeTrip, parsePlan, refreshLoad, loadOfTrip, typeOfBus } from './tracking.js';
+import { reload, activeTrip, parsePlan, refreshLoad, seatsChanged, loadOfTrip, typeOfBus } from './tracking.js';
 import { seatLabels, seatsOut, offeredSeats, freeSeats } from './seats.js';
 import { toOrg, busUpdate } from './realtime.js';
 import { rulesOf, routeRules } from './rules.js';
@@ -129,36 +129,54 @@ export function kindOf(bus, d) {
 
 // ---------- seats ----------
 export const runs = (d) => activeTrip(d.bus_id)?.id === d.id;
-/** The trip, if this person may look at its seats. `manage`: or change them, which its driver and the office may. */
-async function tripFor(req, manage) {
-  const u = req.user, d = await get('SELECT * FROM dispatches WHERE id = ? AND org_id = ?', idOf(req.params.id), u.orgId);
-  if (!d) return null;
-  if (isRider(u)) return !manage && forRiders(d.trip_type) ? d : null;
-  if (u.role === 'driver' && !u.developer) return d.driver_id === u.id ? d : null;
-  return may(u, manage ? 'trips' : 'view') && inScope(u, d.branch_id) ? d : null;
+/** May this person look at the seats of the trip? `manage`: or change them, which its driver and the office may. */
+function mayTouch(u, d, manage) {
+  if (d?.org_id !== u.orgId) return false;
+  if (isRider(u)) return !manage && forRiders(d.trip_type);
+  if (u.role === 'driver' && !u.developer) return d.driver_id === u.id;
+  return may(u, manage ? 'trips' : 'view') && inScope(u, d.branch_id);
 }
-const noTrip = no(404, 'No such trip');
-export async function layout(d) {
+const noTrip = no(404, 'No such trip'), overNow = no(409, 'This trip is over');
+/** The seats that the vehicle of a trip has, or null when they are not counted. */
+function layoutOf(d, seatsOutText) {
   const { capacity, needs = [] } = parsePlan(d.plan) ?? {};
   if (!capacity) return null;
-  const bus = await get('SELECT seats_out FROM buses WHERE id = ?', d.bus_id), offered = offeredSeats(d, { capacity }, bus.seats_out);
-  return { labels: seatLabels(capacity), out: seatsOut(bus.seats_out, capacity), booking: needs.includes('seats'), offered, free: (load, walkOn = d.walk_on) => freeSeats(offered, load, walkOn) };
+  const offered = offeredSeats(d, { capacity }, seatsOutText);
+  return { labels: seatLabels(capacity), out: seatsOut(seatsOutText, capacity), booking: needs.includes('seats'), offered, free: (load, walkOn = d.walk_on) => freeSeats(offered, load, walkOn) };
 }
+export const layout = async (d) => layoutOf(d, (await get('SELECT seats_out FROM buses WHERE id = ?', d.bus_id)).seats_out);
 export const taken = (tripId) => all("SELECT * FROM trip_seats WHERE trip_id = ? AND state <> 'absent'", tripId);
 
-transportApi.get('/trips/:id/seats', anyUser, async (req, res) => {
-  const d = await tripFor(req);
-  answer(res, d ? await seatMap(d.id, req.user) : noTrip);
-});
+// The database can be far away: every question that waits for the one before costs its full way there and back.
+// So a trip is read in one go, written once, and the answer comes from what we have. That is safe because all changes
+// of the seats of a trip are made here (and in relations.js) in the turn of that trip, by this one process.
+/** A trip and all its bookings: {d, plan, rows}, or null. */
+async function aboard(tripId) {
+  const [d, rows] = await Promise.all([get('SELECT d.*, b.seats_out FROM dispatches d JOIN buses b ON b.id = d.bus_id WHERE d.id = ?', tripId), all('SELECT * FROM trip_seats WHERE trip_id = ? ORDER BY id', tripId)]);
+  return d ? { d, rows, plan: layoutOf(d, d.seats_out) } : null;
+}
+const present = (t) => t.rows.filter((r) => r.state !== 'absent');
+const loadOfRows = (t) => ({ boarded: t.rows.filter((r) => r.state === 'boarded').length, reserved: t.rows.filter((r) => r.state === 'reserved').length });
+const freeNow = (t, walkOn) => t.plan.free(loadOfRows(t), walkOn);
+/** Tell the open screens what `t` has now. */
+const publish = (t) => busUpdate(seatsChanged(t.d, loadOfRows(t)));
+/** `work(t)` changes the seats of the trip in the address, in the database and in `t`. It returns an error, or what to answer; nothing: the new seat map. */
+const inTrip = (req, res, work, manage = true) => {
+  const id = idOf(req.params.id);
+  return inTurn(`trip${id}`, async () => {
+    const t = await aboard(id);
+    return mayTouch(req.user, t?.d, manage) ? (await work(t)) ?? seatMap(t, req.user) : noTrip;
+  }).then((r) => answer(res, r));
+};
+
 /** The seats as they are now. Whoever changes one gets this as the answer; `rev` is the one of the live trip, so a page knows if it has the newest. */
-async function seatMap(tripId, user) {
-  const d = await get('SELECT * FROM dispatches WHERE id = ?', tripId), plan = await layout(d), rev = activeTrip(d.bus_id)?.rev;
+function seatMap(t, user) {
+  const { d, plan, rows } = t, load = loadOfRows(t), rider = isRider(user);
   if (!plan) return no(409, 'This trip has no seat map. Its vehicle needs a transport type with seats.');
-  const [rows, load] = await Promise.all([all('SELECT * FROM trip_seats WHERE trip_id = ? ORDER BY id', d.id), loadOfTrip(d.id)]);
   const show = (r) => ({ id: r.id, seat: r.seat, name: r.name, memberId: r.member_id, stop: r.stop_name, state: r.state, at: r.created_at, boardedAt: r.boarded_at });
-  const rider = isRider(user), mine = rows.findLast((r) => r.user_id === user.id && r.state !== 'absent');
+  const mine = rows.findLast((r) => r.user_id === user.id && r.state !== 'absent');
   return { status: 200, data: {
-    tripId: d.id, rev, active: runs(d), booking: plan.booking, offered: plan.offered, boarded: load.boarded, reserved: load.reserved, walkOn: d.walk_on, free: plan.free(load),
+    tripId: d.id, rev: activeTrip(d.bus_id)?.rev, active: runs(d), booking: plan.booking, offered: plan.offered, ...load, walkOn: d.walk_on, free: plan.free(load),
     seats: plan.labels.map((seat) => {
       const r = rows.find((x) => x.seat === seat && x.state !== 'absent');
       return { seat, state: plan.out.includes(seat) ? 'out' : r?.state ?? 'free', ...(r && !rider && { booking: show(r) }) }; // riders are not told who sits where
@@ -167,115 +185,113 @@ async function seatMap(tripId, user) {
     ...(!rider && { absent: rows.filter((r) => r.state === 'absent').map(show) }),
   } };
 }
+transportApi.get('/trips/:id/seats', anyUser, async (req, res) => {
+  const t = await aboard(idOf(req.params.id));
+  answer(res, mayTouch(req.user, t?.d, false) ? seatMap(t, req.user) : noTrip);
+});
 
-/** Give someone a seat: this one, or the first that is free. */
-export async function giveSeat(tripId, who, wanted) {
-  return inTurn(`trip${tripId}`, async () => {
-    const d = await get('SELECT * FROM dispatches WHERE id = ?', tripId), plan = await layout(d);
-    if (!runs(d)) return no(409, 'This trip is over');
-    if (!plan) return no(409, 'This trip has no seat map');
-    if (wanted && !plan.labels.includes(wanted)) return no(400, 'No such seat');
-    if (who.user_id && !plan.booking) return no(409, 'Seats are not booked on this trip. Just get on.');
-    const rows = await taken(d.id);
-    if (who.user_id && rows.some((r) => r.user_id === who.user_id)) return no(409, 'You already have a seat on this trip');
-    const load = await loadOfTrip(d.id), stands = !plan.free(load) && who.here && d.walk_on > 0 && plan.free(load, d.walk_on - 1); // one who stood sits down now
-    if (!plan.free(load) && !stands) return no(409, 'No seat is free any more', 'full');
-    const used = new Set([...plan.out, ...rows.map((r) => r.seat)]);
-    const seat = wanted ?? plan.labels.find((s) => !used.has(s));
-    if (!seat || used.has(seat)) return no(409, 'This seat is taken. Choose another one.');
-    if (stands) await run('UPDATE dispatches SET walk_on = walk_on - 1 WHERE id = ?', d.id);
-    const { id } = await get('INSERT INTO trip_seats (org_id,trip_id,seat,user_id,name,member_id,stop_name,state,created_at,boarded_at) VALUES (?,?,?,?,?,?,?,?,?,?) RETURNING id', d.org_id, d.id, seat, who.user_id ?? null, who.name, who.member_id ?? null, who.stop ?? null, who.here ? 'boarded' : 'reserved', Date.now(), who.here ? Date.now() : null);
-    busUpdate(await refreshLoad(d.id));
-    return { status: 201, data: { id, seat } };
-  });
+/** Give someone a seat: this one, or the first that is free. The caller holds the turn of the trip. */
+async function seat(t, who, wanted) {
+  const { d, plan } = t;
+  if (!runs(d)) return overNow;
+  if (!plan) return no(409, 'This trip has no seat map');
+  if (wanted && !plan.labels.includes(wanted)) return no(400, 'No such seat');
+  if (who.user_id && !plan.booking) return no(409, 'Seats are not booked on this trip. Just get on.');
+  const rows = present(t);
+  if (who.user_id && rows.some((r) => r.user_id === who.user_id)) return no(409, 'You already have a seat on this trip');
+  const stands = !freeNow(t) && who.here && d.walk_on > 0 && freeNow(t, d.walk_on - 1); // one who stood sits down now
+  if (!freeNow(t) && !stands) return no(409, 'No seat is free any more', 'full');
+  const used = new Set([...plan.out, ...rows.map((r) => r.seat)]), label = wanted ?? plan.labels.find((s) => !used.has(s));
+  if (!label || used.has(label)) return no(409, 'This seat is taken. Choose another one.');
+  if (stands) { await run('UPDATE dispatches SET walk_on = walk_on - 1 WHERE id = ?', d.id); d.walk_on--; }
+  const row = await get('INSERT INTO trip_seats (org_id,trip_id,seat,user_id,name,member_id,stop_name,state,created_at,boarded_at) VALUES (?,?,?,?,?,?,?,?,?,?) RETURNING *', d.org_id, d.id, label, who.user_id ?? null, who.name, who.member_id ?? null, who.stop ?? null, who.here ? 'boarded' : 'reserved', Date.now(), who.here ? Date.now() : null);
+  t.rows.push(row);
+  publish(t);
+  return { status: 201, data: { id: row.id, seat: row.seat } };
 }
+const giveSeat = (tripId, who, wanted) => inTurn(`trip${tripId}`, async () => seat(await aboard(tripId), who, wanted));
 const stopName = (d, id) => parsePlan(d.plan)?.stops?.find((s) => s.id === id)?.name ?? null;
 const seatSchema = z.string().trim().toUpperCase().max(4);
 
 transportApi.post('/trips/:id/seat', requireAuth(['rider']), async (req, res) => {
   const b = parse(z.object({ seat: seatSchema.optional(), stop_id: z.number().int().optional() }), req.body, res);
-  if (!b) return;
-  const d = await tripFor(req);
-  if (!d) return answer(res, noTrip);
-  const me = await get('SELECT id, name, member_id, priority FROM users WHERE id = ?', req.user.id);
-  if (d.route_id && routeRules(await get('SELECT rules FROM routes WHERE id = ?', d.route_id)).members_only && !(await get('SELECT 1 AS x FROM route_riders WHERE route_id = ? AND user_id = ?', d.route_id, me.id))) return answer(res, no(403, 'Seats on this route are for its regular riders. Ask the office to add you.'));
-  if (parsePlan(d.plan)?.audience === 'priority' && !me.priority) return answer(res, no(403, 'This trip is for priority riders'));
-  answer(res, await giveSeat(d.id, { user_id: me.id, name: me.name, member_id: me.member_id, stop: stopName(d, b.stop_id) }, b.seat));
+  if (b) await inTrip(req, res, async (t) => {
+    const { d } = t;
+    const [me, route, regular] = await Promise.all([get('SELECT id, name, member_id, priority FROM users WHERE id = ?', req.user.id), d.route_id && get('SELECT rules FROM routes WHERE id = ?', d.route_id), d.route_id && get('SELECT 1 AS x FROM route_riders WHERE route_id = ? AND user_id = ?', d.route_id, req.user.id)]);
+    if (route && routeRules(route).members_only && !regular) return no(403, 'Seats on this route are for its regular riders. Ask the office to add you.');
+    if (parsePlan(d.plan)?.audience === 'priority' && !me.priority) return no(403, 'This trip is for priority riders');
+    return seat(t, { user_id: me.id, name: me.name, member_id: me.member_id, stop: stopName(d, b.stop_id) }, b.seat);
+  }, false);
 });
-transportApi.delete('/trips/:id/seat', requireAuth(['rider']), async (req, res) => {
-  const d = await tripFor(req);
-  if (!d) return answer(res, noTrip);
-  const gone = await get("DELETE FROM trip_seats WHERE trip_id = ? AND user_id = ? AND state = 'reserved' RETURNING id", d.id, req.user.id);
-  if (gone) busUpdate(await refreshLoad(d.id));
-  answer(res, gone ? null : no(409, 'You have no booking that can be cancelled'));
-});
+/** Takes one booking away. */
+async function free(t, row) {
+  await run('DELETE FROM trip_seats WHERE id = ?', row.id);
+  t.rows = t.rows.filter((r) => r !== row);
+  publish(t);
+}
+const done = { status: 200, data: { ok: true } };
+transportApi.delete('/trips/:id/seat', requireAuth(['rider']), (req, res) => inTrip(req, res, async (t) => {
+  const mine = t.rows.find((r) => r.user_id === req.user.id && r.state === 'reserved');
+  if (!mine) return no(409, 'You have no booking that can be cancelled');
+  await free(t, mine);
+  return done;
+}, false));
 
 // The office or the driver writes down a person who has no account.
 transportApi.post('/trips/:id/seats', anyUser, async (req, res) => {
   const b = parse(z.object({ seat: seatSchema.optional(), name: z.string().trim().min(1).max(80) }), req.body, res);
-  if (!b) return;
-  const d = await tripFor(req, true);
-  answer(res, d ? await giveSeat(d.id, { name: b.name }, b.seat) : noTrip);
+  if (b) await inTrip(req, res, (t) => seat(t, { name: b.name }, b.seat));
 });
 // One tap on the seat plan: somebody without a booking sits there, or not any more. Says how it is, not what to change, so a message that comes twice does no harm.
 transportApi.put('/trips/:id/seats/:seat', anyUser, async (req, res) => {
-  const b = parse(z.object({ taken: z.boolean() }), req.body, res);
-  if (!b) return;
-  const d = await tripFor(req, true), seat = String(req.params.seat).toUpperCase();
-  if (!d) return answer(res, noTrip);
-  const now = (await taken(d.id)).find((r) => r.seat === seat), nobody = now && !now.user_id && !now.name;
-  if (now && !nobody) return answer(res, no(409, 'Someone has booked this seat'));
-  if (b.taken && !now) {
-    const r = await giveSeat(d.id, { name: '', here: true }, seat);
-    if (r.error) return answer(res, r);
-  } else if (!b.taken && now) {
-    await run("DELETE FROM trip_seats WHERE id = ? AND name = '' AND user_id IS NULL", now.id);
-    busUpdate(await refreshLoad(d.id));
-  }
-  answer(res, await seatMap(d.id, req.user));
+  const b = parse(z.object({ taken: z.boolean() }), req.body, res), label = String(req.params.seat).toUpperCase();
+  if (b) await inTrip(req, res, async (t) => {
+    const now = present(t).find((r) => r.seat === label);
+    if (now && (now.user_id || now.name)) return no(409, 'Someone has booked this seat');
+    if (b.taken && !now) {
+      const r = await seat(t, { name: '', here: true }, label);
+      if (r.error) return r;
+    } else if (!b.taken && now) await free(t, now);
+  });
 });
 transportApi.patch('/trips/:id/seats/:booking', anyUser, async (req, res) => {
   const b = parse(z.object({ seat: seatSchema.optional(), state: z.enum(['reserved', 'boarded', 'absent']).optional() }), req.body, res);
-  if (!b) return;
-  const d = await tripFor(req, true);
-  if (!d) return answer(res, noTrip);
-  answer(res, await inTurn(`trip${d.id}`, async () => {
-    const cur = await get('SELECT * FROM trip_seats WHERE id = ? AND trip_id = ?', idOf(req.params.booking), d.id), plan = await layout(d);
+  if (b) await inTrip(req, res, async (t) => {
+    const { d, plan } = t, cur = t.rows.find((r) => r.id === idOf(req.params.booking));
     if (!cur || !plan) return no(404, 'No such booking');
-    if (!runs(d)) return no(409, 'This trip is over');
-    let seat = b.seat ?? cur.seat;
+    if (!runs(d)) return overNow;
+    let label = b.seat ?? cur.seat;
     const state = b.state ?? cur.state;
-    if (!plan.labels.includes(seat)) return no(400, 'No such seat');
+    if (!plan.labels.includes(label)) return no(400, 'No such seat');
     if (state !== 'absent') {
-      const others = (await taken(d.id)).filter((r) => r.id !== cur.id), used = new Set([...plan.out, ...others.map((r) => r.seat)]);
-      if (cur.state === 'absent' && !b.seat && used.has(seat)) seat = plan.labels.find((s) => !used.has(s)) ?? seat; // came after all, but somebody else sits there now
-      if (plan.out.includes(seat)) return no(409, 'This seat is out of service');
-      if (others.some((r) => r.seat === seat || (cur.user_id && r.user_id === cur.user_id))) return no(409, 'This seat is taken. Choose another one.');
-      const { walk_on: walkOn } = await get('SELECT walk_on FROM dispatches WHERE id = ?', d.id);
-      if (cur.state === 'absent' && !plan.free(await loadOfTrip(d.id), walkOn)) return no(409, 'No seat is free any more', 'full');
+      const others = present(t).filter((r) => r !== cur), used = new Set([...plan.out, ...others.map((r) => r.seat)]);
+      if (cur.state === 'absent' && !b.seat && used.has(label)) label = plan.labels.find((s) => !used.has(s)) ?? label; // came after all, but somebody else sits there now
+      if (plan.out.includes(label)) return no(409, 'This seat is out of service');
+      if (others.some((r) => r.seat === label || (cur.user_id && r.user_id === cur.user_id))) return no(409, 'This seat is taken. Choose another one.');
+      if (cur.state === 'absent' && !freeNow(t)) return no(409, 'No seat is free any more', 'full');
     }
-    await run('UPDATE trip_seats SET seat = ?, state = ?, boarded_at = ? WHERE id = ?', seat, state, state === 'boarded' ? cur.boarded_at ?? Date.now() : null, cur.id);
-    busUpdate(await refreshLoad(d.id));
-    return seatMap(d.id, req.user);
-  }));
+    const next = { seat: label, state, boarded_at: state === 'boarded' ? cur.boarded_at ?? Date.now() : null };
+    await run('UPDATE trip_seats SET seat = ?, state = ?, boarded_at = ? WHERE id = ?', next.seat, next.state, next.boarded_at, cur.id);
+    Object.assign(cur, next);
+    publish(t);
+  });
 });
-transportApi.delete('/trips/:id/seats/:booking', anyUser, async (req, res) => {
-  const d = await tripFor(req, true);
-  const gone = d && (await get('DELETE FROM trip_seats WHERE id = ? AND trip_id = ? RETURNING id', idOf(req.params.booking), d.id));
-  if (gone) busUpdate(await refreshLoad(d.id));
-  answer(res, gone ? null : no(404, 'No such booking'));
-});
-/** People on board who have no booking. Sent as the whole number, so a message that comes twice does no harm. */
+transportApi.delete('/trips/:id/seats/:booking', anyUser, (req, res) => inTrip(req, res, async (t) => {
+  const row = t.rows.find((r) => r.id === idOf(req.params.booking));
+  if (!row) return no(404, 'No such booking');
+  await free(t, row);
+  return done;
+}));
+/** People on board who have no seat of their own. Sent as the whole number, so a message that comes twice does no harm. */
 transportApi.post('/trips/:id/walk-on', anyUser, async (req, res) => {
   const b = parse(z.object({ count: z.number().int().min(0).max(300) }), req.body, res);
-  if (!b) return;
-  const d = await tripFor(req, true);
-  if (!d) return answer(res, noTrip);
-  if (!runs(d)) return answer(res, no(409, 'This trip is over'));
-  await run('UPDATE dispatches SET walk_on = ? WHERE id = ?', b.count, d.id);
-  busUpdate(await refreshLoad(d.id));
-  const m = await seatMap(d.id, req.user);
-  answer(res, m.error ? null : m); // people are counted on a trip without a seat plan too
+  if (b) await inTrip(req, res, async (t) => {
+    if (!runs(t.d)) return overNow;
+    await run('UPDATE dispatches SET walk_on = ? WHERE id = ?', b.count, t.d.id);
+    t.d.walk_on = b.count;
+    publish(t);
+    return t.plan ? undefined : done; // people are counted on a trip without a seat plan too
+  });
 });
 
 transportApi.put('/admin/buses/:id/seats-out', need('buses'), async (req, res) => {
@@ -331,7 +347,7 @@ async function badRoute(id, req, res) {
 const noParcel = no(404, 'No such parcel');
 /** Tell the open screens, and the trip it was or is on. */
 export async function moved(orgId, ...trips) {
-  for (const t of new Set(trips.filter(Boolean))) busUpdate(await refreshLoad(t));
+  for (const view of await Promise.all([...new Set(trips.filter(Boolean))].map(refreshLoad))) busUpdate(view);
   toOrg(orgId, 'parcels', { trips: trips.filter(Boolean) }); // a driver asks again only for their own
 }
 /** `work(parcel)` for a parcel of this office, one at a time. */
@@ -408,7 +424,7 @@ export function whyNot(p, d, kg) {
 }
 /** The parcel gets on this trip, from the store or from another trip. The caller holds the turn of the parcel. */
 export const putOn = (p, tripId) => inTurn(`trip${tripId}`, async () => {
-  const d = await get('SELECT * FROM dispatches WHERE id = ?', tripId), why = whyNot(p, d, (await loadOfTrip(tripId)).kg);
+  const [d, load] = await Promise.all([get('SELECT * FROM dispatches WHERE id = ?', tripId), loadOfTrip(tripId)]), why = whyNot(p, d, load.kg);
   if (why) return no(409, why);
   await run("UPDATE parcels SET trip_id = ?, status = 'on_trip', code_tries = 0, note = '', done_at = NULL WHERE id = ?", d.id, p.id);
   return moved(p.org_id, d.id, p.trip_id);
@@ -451,8 +467,9 @@ async function deliver(user, p, b, exact) {
   const cash = (exact ? null : b.cash) ?? (b.cash_taken && p.cod_amount ? p.cod_amount : null);
   if (p.cod_amount > 0 && cash == null) return no(409, `Take ৳${p.cod_amount} first`);
   await run("UPDATE parcels SET status = 'delivered', received_by = ?, cash_taken = ?, done_at = ?, note = '' WHERE id = ?", b.received_by || p.receiver_name, cash, Date.now(), p.id);
-  await note(user, p.branch_id, `Delivered parcel ${label(p)}${cash != null ? `, ৳${cash} taken${cash < p.cod_amount ? ` of ৳${p.cod_amount}` : ''}` : ''}`, about(p), ...onTrip({ id: p.trip_id, bus_id: p.bus_id, bus_name: p.bus_name }));
-  return moved(p.org_id, p.trip_id);
+  const written = note(user, p.branch_id, `Delivered parcel ${label(p)}${cash != null ? `, ৳${cash} taken${cash < p.cod_amount ? ` of ৳${p.cod_amount}` : ''}` : ''}`, about(p), ...onTrip({ id: p.trip_id, bus_id: p.bus_id, bus_name: p.bus_name }));
+  await Promise.all([written, moved(p.org_id, p.trip_id)]);
+  return null;
 }
 // The office can finish one by hand, for a driver whose phone is off.
 transportApi.post('/admin/parcels/:id/deliver', need('trips'), async (req, res) => {
@@ -467,9 +484,8 @@ transportApi.post('/admin/parcels/:id/deliver', need('trips'), async (req, res) 
 // What was delivered today stays in the list, so that the driver knows how much cash they hold.
 const SHIFT_MS = 12 * 3_600_000;
 transportApi.get('/driver/parcels', driver, async (req, res) => {
-  const running = [...await all('SELECT id FROM dispatches WHERE driver_id = ? AND ended_at IS NULL', req.user.id)].map((d) => d.id);
   const rows = await all(`${JOINED} WHERE d.driver_id = ? AND p.org_id = ? AND (p.status IN ('on_trip','failed') OR d.ended_at IS NULL OR p.done_at > ?) ORDER BY p.id`, req.user.id, req.user.orgId, Date.now() - SHIFT_MS);
-  res.json(rows.map((p) => ({ ...forDriver(p), now: running.includes(p.trip_id) })));
+  res.json(rows.map((p) => ({ ...forDriver(p), now: p.trip_ended == null })));
 });
 const withMine = (req, res, work) => inTurn(`parcel${idOf(req.params.id)}`, async () => {
   const p = await get(`${JOINED} WHERE p.id = ? AND p.org_id = ? AND d.driver_id = ?`, idOf(req.params.id), req.user.orgId, req.user.id);

@@ -10,11 +10,12 @@ const dir = path.dirname(fileURLToPath(import.meta.url));
 export const isPg = !!process.env.DATABASE_URL;
 
 /** `a = ? AND b = ?` -> `a = $1 AND b = $2` */
-export const toPg = (sql) => { let n = 0; return sql.replace(/\?/g, () => `$${++n}`); };
+const toPg = (sql) => { let n = 0; return sql.replace(/\?/g, () => `$${++n}`); };
 
 async function postgres() {
   const pg = await loadPg();
-  const pool = new pg.Pool({ ...pgOptions(process.env.DATABASE_URL), max: 5, idleTimeoutMillis: 30_000 });
+  // Opening a connection takes over a second when the database is far away, so they stay open between two taps.
+  const pool = new pg.Pool({ ...pgOptions(process.env.DATABASE_URL), max: 8, idleTimeoutMillis: 5 * 60_000, keepAlive: true });
   pool.on('error', (e) => console.error('[db]', e.message));
   await pool.query('SELECT organizations.trial_until, organizations.trial_phone, users.admin_level, payments.until_at, branches.id, user_branches.user_id, buses.type_id, dispatches.walk_on, trip_log.trip_type, trip_seats.seat, parcels.proof_photo, files.kind, vendors.target, users.driver_type, routes.bill, buses.blocked, dispatches.km, trip_plans.days, planned_runs.state, holidays.date, shifts.starts, fuel_logs.litres, trip_costs.amount, routes.rules, parcels.route_id, route_riders.user_id, activity.text, activity_items.kind, organizations.costs, organizations.secure_parcels, parcels.secure, users.guest, buses.guest, places.kind, instant_trips.token_hash FROM places, instant_trips, routes, route_riders, activity, activity_items, vendors, trip_plans, planned_runs, holidays, shifts, fuel_logs, trip_costs, organizations, users, payments, branches, user_branches, buses, dispatches, trip_log, transport_types, trip_seats, parcels, files LIMIT 0').catch((e) => {
     throw new Error(`Cannot use the Postgres database (${e.message}). Run "npm run db:setup", or start with "npm run dev", which does it for you.`);

@@ -161,8 +161,18 @@ io.on('connection', (socket) => {
 // ---- Serve the built web app (production) ----
 const dist = path.join(__dirname, '..', '..', 'web', 'dist');
 if (fs.existsSync(dist)) {
+  // The name of these files changes with what is in them: zipped once, and a browser keeps them for good.
+  const zipped = new Map();
+  app.get(/^\/assets\/([\w.-]+\.(?:js|css))$/, (req, res, next) => {
+    const file = path.join(dist, 'assets', req.params[0]);
+    if (!fs.existsSync(file)) return next();
+    res.set({ 'Cache-Control': 'public, max-age=31536000, immutable', Vary: 'Accept-Encoding' }).type(path.extname(file));
+    if (!/\bgzip\b/.test(req.headers['accept-encoding'] ?? '')) return res.sendFile(file);
+    if (!zipped.has(file)) zipped.set(file, gzipSync(fs.readFileSync(file), { level: 9 }));
+    res.set('Content-Encoding', 'gzip').send(zipped.get(file));
+  });
   app.use(express.static(dist));
-  app.get(/^\/(?!api|socket\.io).*/, (_req, res) => res.sendFile(path.join(dist, 'index.html')));
+  app.get(/^\/(?!api|socket\.io|assets\/).*/, (_req, res) => res.sendFile(path.join(dist, 'index.html')));
 }
 
 await ensureDebugDriver();

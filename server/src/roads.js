@@ -51,7 +51,7 @@ async function ask(stops, uturn) {
 }
 
 // Valhalla sends each leg as an encoded polyline with 6 decimals.
-export function decodePolyline(text) {
+function decodePolyline(text) {
   const out = [];
   let i = 0, lat = 0, lng = 0;
   const next = () => {

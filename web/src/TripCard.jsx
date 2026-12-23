@@ -4,7 +4,7 @@ import { fmtDelay, fmtTime, BUS_STATUS, REPORTS } from './api.js';
 
 export const directionLabel = { incoming: 'Incoming → Base', outgoing: 'Outgoing ← Base' };
 /** `trip.title` is there only when the trip follows no route. */
-export const wayOf = (trip) => (trip.instant ? 'Instant trip' : trip.title ? 'No fixed route' : directionLabel[trip.direction]);
+const wayOf = (trip) => (trip.instant ? 'Instant trip' : trip.title ? 'No fixed route' : directionLabel[trip.direction]);
 
 /** How full the bus is, or that it is broken. Nothing when the driver has not said. */
 export function StatusPill({ bus }) {
@@ -14,7 +14,7 @@ export function StatusPill({ bus }) {
 
 export const tripStatus = (b) => (b.status === 'broken' ? 'Stopped' : b.paused ? 'Paused by the driver' : b.waiting ? 'Waiting for driver' : !b.online ? 'No signal' : b.offRoute ? 'Off route' : fmtDelay(b.delaySec) ?? 'On the way');
 
-export const LATE_SEC = 120;
+const LATE_SEC = 120;
 export const isLate = (b) => b.online && !b.paused && !b.waiting && b.delaySec > LATE_SEC;
 /** The colour that goes with tripStatus. */
 export const tripTone = (b) => (b.status === 'broken' ? 'done' : b.waiting || b.paused ? 'wait' : !b.online ? 'bad' : b.offRoute || isLate(b) ? 'wait' : 'ok');
