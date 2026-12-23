@@ -166,10 +166,13 @@ async function guestBus(i, d) {
 }
 
 guestApi.post('/start', link, perLink(60_000, 10), async (req, res) => {
-  const d = parse(z.object({
-    name: text(80).min(2), phone: phone.refine((v) => v, 'Enter your phone number'), vehicle: text(60).default(''), plate: text(30).min(2), to_name: text(80).default(''), position: z.object(coordinates),
+  // Many drivers do not write easily, so only a phone number is needed, and not even that when the office wrote it down.
+  const body = parse(z.object({
+    name: text(80).default(''), phone: phone.default(''), vehicle: text(60).default(''), plate: text(30).default(''), to_name: text(80).default(''), position: z.object(coordinates),
   }), req.body, res);
-  if (!d) return;
+  if (!body) return;
+  const known = req.instant, d = { ...body, name: body.name || known.driver_name || 'Driver', phone: body.phone || known.driver_phone, plate: body.plate || known.plate || `INSTANT-${known.id}` };
+  if (!d.phone) return answer(res, no(400, 'Enter your phone number'));
   answer(res, await inTurn(`instant${req.instant.id}`, async () => {
     const i = await get(`${TRIP} WHERE i.id = ?`, req.instant.id);
     if (i.trip_id != null) return running(i) ? { data: { trip: i.trip_id } } : no(409, 'This trip is over');

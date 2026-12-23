@@ -21,12 +21,12 @@ const abroad = (phone) => digits(phone).replace(/^\+/, '').replace(/^00/, '').re
 /** The link is shown once. The server keeps only a fingerprint of it. */
 function Link({ made, org, onClose }) {
   const [copied, setCopied] = useState('');
-  const url = linkOf(made.token), text = `${org.name}: open this link on your phone and press Start, so that we see where you are.${made.to ? ` You go to ${made.to}.` : ''} ${url}`;
+  const url = linkOf(made.token), text = `${org.name}: এই লিংক খুলে সবুজ “শুরু” বোতাম চাপুন।${made.to ? ` যেতে হবে: ${made.to}।` : ''} ${url}`; // to the driver, who may read only Bangla
   const local = ['localhost', '127.0.0.1'].includes(new URL(url).hostname), unsafe = !local && !url.startsWith('https:');
   const copy = async () => { try { await navigator.clipboard.writeText(url); setCopied('Copied'); } catch { setCopied('Copying is not allowed here. Mark the link and copy it.'); } };
   return (
     <div className="builder">
-      <p>Send this link to the driver. They need no account and no app.</p>
+      <p>Send this link to the driver. They need no account and no app: they press one green button. The page and the message are in Bangla.</p>
       <input className="link-box" aria-label="Link for the driver" readOnly value={url} onFocus={(e) => e.target.select()} />
       <div className="row wrap">
         <button onClick={copy}>Copy the link</button>
@@ -80,7 +80,8 @@ export function InstantTrip({ types, onClose }) {
           {f.to === ON_MAP && <><PointPicker at={at} center={[base.lat, base.lng]} zoom={12} height={260} onPick={({ lat, lng, name }) => { setAt({ lat, lng }); if (name) setF({ ...f, name: name.slice(0, 80) }); }} />
             <label>Name of this place<input value={f.name} onChange={set('name')} required maxLength={80} /></label></>}
           {!f.to && <p className="muted small">Without a place there is no arrival time. The trip ends when the driver presses End, or when you end it.</p>}
-          <details className="more-fields"><summary>If you know more already (optional)</summary><div className="builder">
+          <details className="more-fields"><summary>Driver, vehicle and note (optional)</summary><div className="builder">
+            <p className="muted small">The driver is asked for a phone number only, and for nothing if you write it here. Write the name and the plate yourself if you need them.</p>
             <div className="pair"><label>Driver’s name<input value={f.driver} onChange={set('driver')} maxLength={80} /></label><label>Driver’s phone<input type="tel" value={f.phone} onChange={set('phone')} placeholder="01700000000" /></label></div>
             <div className="pair"><label>Vehicle<input value={f.vehicle} onChange={set('vehicle')} maxLength={60} placeholder="White microbus" /></label><label>Number plate<input value={f.plate} onChange={set('plate')} maxLength={30} /></label></div>
             <label>Note for the driver<input value={f.note} onChange={set('note')} maxLength={200} placeholder="Call the gate when you arrive" /></label>

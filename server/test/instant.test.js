@@ -119,6 +119,19 @@ test('the office gives only a type, and the outside driver is live after one pre
   await no(404, 'GET', `/admin/trips/${trip}/path`, T.other);
 });
 
+test('a driver who cannot write starts with a phone number, or with nothing when the office knows it', async () => {
+  const { id, token } = await make();
+  await no(400, 'POST', '/guest/start', token, { position: HERE });
+  await ok('POST', '/guest/start', token, { phone: '01712345678', position: HERE });
+  const a = await row(id);
+  assert.deepEqual([a.state, a.driverName, a.driverPhone, a.plate], ['running', 'Driver', '01712345678', `INSTANT-${id}`]);
+  const known = await make({ driver_name: 'Rahim', driver_phone: '01799999999', plate: 'DM 5' });
+  await ok('POST', '/guest/start', known.token, { position: HERE });
+  const b = await row(known.id);
+  assert.deepEqual([b.driverName, b.driverPhone, b.plate], ['Rahim', '01799999999', 'DM 5']);
+  for (const x of [a, b]) await endTrip(x.tripId);
+});
+
 test('without a destination nobody is told an arrival, and only the driver or the office ends it', async () => {
   const { id, token } = await make();
   const { trip } = await start(token, 'OPEN-1', { to_name: 'Somewhere north' });

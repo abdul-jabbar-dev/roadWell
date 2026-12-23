@@ -92,7 +92,7 @@ A new endpoint needs `req.user.orgId` in its query and a line in that test.
 
 **Vendors.** A company that rents out buses can have its own login: role `admin` with the level `vendor`. It has no permission and no branch, so every `/admin` route refuses it or gives it nothing. It uses only `/vendor`, where each query asks for its own `vendor_id`. A driver that a vendor writes down waits until the office lets them in.
 
-**Instant trips: a link instead of an account** (`instant.js`, table `instant_trips`). For a hired vehicle, an unknown driver and an unknown way. The office gives a transport type and gets a link; the driver opens it, writes their name, phone and plate, and presses Start.
+**Instant trips: a link instead of an account** (`instant.js`, table `instant_trips`). For a hired vehicle, an unknown driver and an unknown way. The office gives a transport type and gets a link; the driver opens it, writes a phone number (nothing if the office wrote it), and presses Start. Many drivers read little, so their page is in Bangla (or English), with one thing to press at a time; its words are in `web/src/guestWords.js`. A name or plate the office did not write shows as "Driver" and `INSTANT-<id>`.
 
 - The link holds 24 random bytes. The server keeps only their SHA-256, so a lost link is replaced, not shown again, and the old one stops working at once.
 - It is looked up only under `/api/guest`. It is no login: every other address and the socket refuse it. It is good for one trip, for 24 hours before the start.
