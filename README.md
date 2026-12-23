@@ -23,3 +23,4 @@ cd server && npm test
 ```
 
 For a real server copy `server/.env.example` to `server/.env`, fill it in, create the tables with `npm run db:setup`, register your own account, and run `npm run make-superadmin -- you@example.com`.
+# roadWell
