@@ -24,7 +24,7 @@ const until = async (what, fn, ms = 4000) => { const end = Date.now() + ms; for 
 const listen = (token, ack = true) => new Promise((resolve, reject) => {
   const s = io(BASE, { auth: { token }, transports: ['websocket'], reconnection: false, forceNew: true }), heard = [];
   open.push(s);
-  s.onAny((e, d, reply) => { heard.push([e, d]); if (ack) reply?.(); });
+  s.onAny((e, d, reply) => { heard.push([e, d]); if (ack && typeof reply === 'function') reply(); });
   s.on('connect', () => resolve({ s, heard, of: (e) => heard.filter(([x]) => x === e).map(([, d]) => d) }));
   s.on('connect_error', reject);
 });
@@ -32,7 +32,7 @@ const listen = (token, ack = true) => new Promise((resolve, reject) => {
 const batched = (token) => new Promise((resolve, reject) => {
   const s = io(BASE, { auth: { token, batch: 1 }, transports: ['websocket'], reconnection: false, forceNew: true }), heard = [];
   open.push(s);
-  s.onAny((e, d, reply) => { heard.push([e, d]); reply?.(); });
+  s.onAny((e, d, reply) => { heard.push([e, d]); if (typeof reply === 'function') reply(); });
   s.on('connect', () => resolve({ s, heard, of: (e) => heard.filter(([x]) => x === e).map(([, d]) => d) }));
   s.on('connect_error', reject);
 });
@@ -242,4 +242,19 @@ test('a page that asks for it gets the movements of all vehicles together, each 
   assert.equal(stranger.of('bus:updates').length + stranger.of('bus:update').length, 0, 'another organization hears nothing');
   assert.ok(plain.of('bus:update').length >= 2 && !plain.of('bus:updates').length, 'the phone app is told as before');
   assert.equal(one.of('bus:update').at(-1).busId, S.bus1, 'a driver hears of their own vehicle at once');
+});
+
+test('a new connection is told how long ago something changed, so that a page that just loaded does not load it all again', async () => {
+  const hello = () => new Promise((resolve) => {
+    const s = io(BASE, { auth: { token: T.boss }, transports: ['websocket'], reconnection: false, forceNew: true });
+    open.push(s);
+    s.on('config:now', (version, ago) => resolve({ version, ago }));
+  });
+  await ok('POST', '/admin/types', T.boss, { name: 'Van Y', category: 'parcel', load_kg: 100 });
+  const fresh = await hello();
+  assert.ok(fresh.ago >= 0 && fresh.ago < 3000, `just changed: ${fresh.ago}`);
+  await wait(1500);
+  const later = await hello();
+  assert.equal(later.version, fresh.version);
+  assert.ok(later.ago >= 1500, `${later.ago}`);
 });

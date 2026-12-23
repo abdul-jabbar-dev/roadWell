@@ -3,7 +3,7 @@ import http from 'node:http';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { gzipSync } from 'node:zlib';
+import { gzipSync, brotliCompressSync, constants as zlib } from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { Server } from 'socket.io';
 import cors from 'cors';
@@ -170,14 +170,18 @@ io.on('connection', (socket) => {
 const dist = path.join(__dirname, '..', '..', 'web', 'dist');
 if (fs.existsSync(dist)) {
   // The name of these files changes with what is in them: zipped once, and a browser keeps them for good.
+  // Brotli is about 15% smaller than gzip, which is seconds on 2G. Every browser takes it over https.
   const zipped = new Map();
+  const ZIP = { br: (raw) => brotliCompressSync(raw, { params: { [zlib.BROTLI_PARAM_QUALITY]: 11 } }), gzip: (raw) => gzipSync(raw, { level: 9 }) };
   app.get(/^\/assets\/([\w.-]+\.(?:js|css))$/, (req, res, next) => {
     const file = path.join(dist, 'assets', req.params[0]);
     if (!fs.existsSync(file)) return next();
     res.set({ 'Cache-Control': 'public, max-age=31536000, immutable', Vary: 'Accept-Encoding' }).type(path.extname(file));
-    if (!/\bgzip\b/.test(req.headers['accept-encoding'] ?? '')) return res.sendFile(file);
-    if (!zipped.has(file)) zipped.set(file, gzipSync(fs.readFileSync(file), { level: 9 }));
-    res.set('Content-Encoding', 'gzip').send(zipped.get(file));
+    const takes = req.headers['accept-encoding'] ?? '';
+    const how = ['br', 'gzip'].find((x) => new RegExp(`\\b${x}\\b`).test(takes));
+    if (!how) return res.sendFile(file);
+    if (!zipped.has(how + file)) zipped.set(how + file, ZIP[how](fs.readFileSync(file)));
+    res.set('Content-Encoding', how).send(zipped.get(how + file));
   });
   app.use(express.static(dist));
   app.get(/^\/(?!api|socket\.io|assets\/).*/, (_req, res) => res.sendFile(path.join(dist, 'index.html')));

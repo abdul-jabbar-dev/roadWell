@@ -72,3 +72,16 @@ test('big answers come zipped, and an unchanged one is a 304 with no body', asyn
   const again = await fetch(`${BASE}/api/routes`, { headers: { authorization: `Bearer ${st}`, 'accept-encoding': 'gzip', 'if-none-match': etag } });
   assert.equal(again.status, 304, `${etag} then ${again.headers.get('etag')}`);
 });
+
+const assets = new URL('../../web/dist/assets/', import.meta.url);
+test('the files of the web app come with Brotli, smaller than gzip, to a browser that takes it', { skip: !fs.existsSync(assets) && 'the web app is not built' }, async () => {
+  const name = fs.readdirSync(assets).filter((f) => f.endsWith('.js')).sort((a, b) => fs.statSync(new URL(b, assets)).size - fs.statSync(new URL(a, assets)).size)[0];
+  const get = async (encoding) => {
+    const res = await fetch(`${BASE}/assets/${name}`, { headers: { 'accept-encoding': encoding } });
+    return { encoding: res.headers.get('content-encoding'), sent: Number(res.headers.get('content-length')), text: await res.text() };
+  };
+  const gz = await get('gzip'), br = await get('gzip, deflate, br'), plain = await get('identity');
+  assert.deepEqual([gz.encoding, br.encoding, plain.encoding], ['gzip', 'br', null]);
+  assert.ok(br.sent < gz.sent * 0.92, `br ${br.sent}, gzip ${gz.sent}`);
+  assert.equal(br.text, plain.text);
+});

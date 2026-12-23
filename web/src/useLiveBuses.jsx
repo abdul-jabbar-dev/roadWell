@@ -55,19 +55,29 @@ export function LiveProvider({ children }) {
     if (office) api('/places').then(setPlaces).catch(() => {});
   }, [version, office]);
   // A trip that ends by itself (arrival) sends no config change, so look at the buses too.
-  const tripIds = Object.values(buses).map((b) => b.trip?.id ?? 0).join();
+  const tripIds = Object.values(buses).map((b) => b.trip?.id).filter(Boolean).join();
+  const seenTrips = useRef('');
   useEffect(() => {
-    if (tripIds) api('/board').then(setBoard).catch(() => {});
+    if (tripIds === seenTrips.current) return;
+    seenTrips.current = tripIds;
+    api('/board').then(setBoard).catch(() => {});
   }, [tripIds]);
 
   useEffect(() => {
     const s = connectSocket();
     socket.current = s;
-    let known; // what this page has loaded. After a reconnect it loads again only if something changed while we were away.
+    let known = null; // what this page has loaded. After a reconnect it loads again only if something changed while we were away.
+    const since = performance.now(); // when the first load began
     let again;
     const missed = () => { known = undefined; again ??= setTimeout(() => { again = undefined; if (s.connected && known === undefined) setVersion((v) => v + 1); }, RETRY_MS); };
     window.addEventListener('missed', missed);
-    const loaded = (now) => { if (now === known) return; known = now; setVersion((v) => v + 1); };
+    const loaded = (now, ago) => {
+      if (now === known) return;
+      // The first word of the server: what changed before this page began to load is in what it loaded.
+      const has = known === null && ago > performance.now() - since + 1000;
+      known = now;
+      if (!has) setVersion((v) => v + 1);
+    };
     s.on('connect', () => setConnected(true));
     s.on('config:now', loaded);
     s.on('config:changed', loaded);

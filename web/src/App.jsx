@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useState } from 'react';
 import { api, auth, session } from './api.js';
+import { FIRST } from './firstPage.js';
 import { PRODUCT, OrgContext, wear } from './brand.js';
 import Timetable from './Timetable.jsx';
 import History from './History.jsx';
@@ -12,9 +13,6 @@ import { LiveProvider } from './useLiveBuses.jsx';
 import { useLang } from './guestWords.js';
 import { DRIVER_WORDS } from './driverWords.js';
 
-// Everybody downloads only the pages of their own role.
-const FIRST = { admin: () => import('./AdminApp.jsx'), driver: () => import('./Driver.jsx'), rider: () => import('./RiderMap.jsx') };
-FIRST[session.get()?.user?.role]?.().catch(() => {}); // known already: do not wait until it is drawn
 const AdminApp = lazy(FIRST.admin), Driver = lazy(FIRST.driver), RiderMap = lazy(FIRST.rider);
 const Login = lazy(() => import('./Login.jsx'));
 const VendorApp = lazy(() => import('./VendorApp.jsx'));

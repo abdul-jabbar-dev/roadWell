@@ -60,7 +60,8 @@ export function welcome(socket) {
   const room = isScoped(user) ? scopedRoom(user.orgId) : isRider(user) ? ridersRoom(user.orgId) : user.role === 'driver' ? driversRoom(user.orgId) : roomOf(user.orgId);
   socket.data.batch = !!socket.handshake.auth?.batch;
   socket.join([socket.data.batch ? together(room) : room, `user:${user.id}`]);
-  socket.emit('config:now', versionOf(user.orgId));
+  // With how long ago that was: a page that began loading after it has nothing to load again.
+  socket.emit('config:now', versionOf(user.orgId), Date.now() - (changedAt.get(user.orgId) ?? BOOT));
   socket.emit('buses:snapshot', busesFor(user));
   socket.emit('waiting', waitingFor(user));
   socket.emit('riders', ridersFor(user));
@@ -81,12 +82,15 @@ function isNews(room, view, every) {
 // What a page loads over HTTP has changed: it says so with a number, so that a page whose connection broke for a moment
 // knows if it missed anything, and does not load it all again on a road with bad internet.
 const LOADED = new Set(['config:changed', 'parcels', 'messages']);
-const BOOT = Date.now(), changes = new Map(); // organization -> how many
+const BOOT = Date.now(), changes = new Map(), changedAt = new Map(); // organization -> how many, and when the last
 const versionOf = (orgId) => `${BOOT}-${changes.get(orgId) ?? 0}`;
 
 export function toOrg(orgId, event, data) {
   if (!io || orgId == null) return;
-  if (LOADED.has(event)) changes.set(orgId, (changes.get(orgId) ?? 0) + 1);
+  if (LOADED.has(event)) {
+    changes.set(orgId, (changes.get(orgId) ?? 0) + 1);
+    changedAt.set(orgId, Date.now());
+  }
   if (event === 'config:changed') data = versionOf(orgId);
   send(roomOf(orgId), event, data);
   const moved = event === 'bus:update', drivers = driversRoom(orgId), own = `user:${data?.driverId}`;

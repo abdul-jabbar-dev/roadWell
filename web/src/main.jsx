@@ -5,10 +5,14 @@ import '@fontsource-variable/overpass/wght.css';
 import './styles.css';
 import { SERVER } from './api.js';
 import { linkToken } from './guestLink.js';
+import { session } from './api.js';
+import { FIRST } from './firstPage.js';
 
 const App = React.lazy(() => import('./App.jsx'));
 const GuestDriver = React.lazy(() => import('./GuestDriver.jsx'));
 const token = linkToken(); // a driver from outside, who has no account
+// The page of one's own role is fetched next to the app itself, not after it: on 2G that is seconds.
+if (!token) FIRST[session.get()?.user?.role]?.().catch(() => {});
 window.addEventListener('hashchange', () => { if (linkToken() !== token) window.location.reload(); });
 
 const sendWebLog = (message, detail) => {
