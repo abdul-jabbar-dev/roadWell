@@ -174,13 +174,13 @@ relationsApi.post('/admin/trips/:id/move', need('trips'), async (req, res) => {
     const rows = (await taken(a.id)).filter((r) => !b.seats || b.seats.includes(r.id));
     if (!rows.length) return;
     const plan = await layout(z2);
-    if (!plan || !runs(z2)) { out.left.push(...rows.map((r) => `${r.name}: the other trip has no seat map`)); return; }
+    if (!plan || !runs(z2)) { out.left.push(...rows.map((r) => `${r.name || 'A passenger'}: the other trip has no seat map`)); return; }
     for (const r of rows) {
       const there = await taken(z2.id), used = new Set([...plan.out, ...there.map((x) => x.seat)]);
       const seat = [r.seat, ...plan.labels].find((s) => plan.labels.includes(s) && !used.has(s));
       if (r.user_id && there.some((x) => x.user_id === r.user_id)) out.left.push(`${r.name}: has a seat there already`);
-      else if (!seat || !plan.free(await loadOfTrip(z2.id))) out.left.push(`${r.name}: no seat is free`);
-      else { await run("UPDATE trip_seats SET trip_id = ?, seat = ?, state = 'reserved', boarded_at = NULL WHERE id = ?", z2.id, seat, r.id); out.seats++; }
+      else if (!seat || !plan.free(await loadOfTrip(z2.id))) out.left.push(`${r.name || 'A passenger'}: no seat is free`);
+      else { await run("UPDATE trip_seats SET trip_id = ?, seat = ?, state = ?, boarded_at = ? WHERE id = ?", z2.id, seat, ...(r.name ? ['reserved', null] : ['boarded', r.boarded_at]), r.id); out.seats++; }
     }
   }));
   for (const p0 of await all("SELECT id FROM parcels WHERE trip_id = ? AND status IN ('on_trip','failed') ORDER BY id", from.id)) {
@@ -322,7 +322,7 @@ const LINKS = {
       facts: [['Left', time(d.start_at)], (d.ended_at || !plan?.open) && [d.ended_at ? 'Ended' : 'Should arrive', d.ended_at ? `${time(d.ended_at)}, ${ENDS[d.end_reason] ?? d.end_reason ?? 'ended'}` : time(d.expected_end)], ['Kind', plan?.instant ? 'instant trip from outside' : d.trip_type], ...(who ? [['Vehicle', `${who.bus}, ${who.plate}`], ['Driver', [who.driver, who.phone].filter(Boolean).join(', ')]] : []), plan?.note && ['Note', plan.note], d.walk_on && ['Without a booking', String(d.walk_on)],
         ...(plan?.legs ?? []).map((l) => ['Before that', `${l.bus} with ${l.driver}, until ${time(l.until)}${l.reason ? `: ${l.reason}` : ''}`])],
       groups: [group('Driven by', [await one('route', ROUTE, d.route_id, d.direction === 'outgoing' ? 'from the base' : 'to the base'), !who && (await one('bus', BUS, d.bus_id, 'vehicle')), !who && (await one('person', PERSON, d.driver_id, 'driver')), planned && thing('plan', planned, 'its schedule')]),
-        { title: 'Riders', total: seats.length, items: seats.map((s) => ({ kind: s.user_id ? 'person' : null, id: s.user_id, booking: s.id, name: s.name, more: [`seat ${s.seat}`, s.state, s.stop_name].filter(Boolean).join(', '), tone: s.state === 'boarded' ? 'ok' : null })) }, group('Parcels', parcels.map(parcelOf))],
+        { title: 'Riders', total: seats.length, items: seats.map((s) => ({ kind: s.user_id ? 'person' : null, id: s.user_id, booking: s.id, name: s.name || 'Passenger', more: [`seat ${s.seat}`, s.state, s.stop_name].filter(Boolean).join(', '), tone: s.state === 'boarded' ? 'ok' : null })) }, group('Parcels', parcels.map(parcelOf))],
       onDelete: [], onKeep: [],
     };
   },

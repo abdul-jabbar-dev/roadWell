@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS organizations (
   trial_phone TEXT,                          -- 01XXXXXXXXX, of the person who started the trial
   rules TEXT,                                -- JSON {"rest": {"level": "warn", "value": 30}}; NULL: as in rules.js
   costs INTEGER NOT NULL DEFAULT 0,          -- show costs, prices and cash on delivery
+  secure_parcels INTEGER NOT NULL DEFAULT 0, -- a new parcel needs the code of its receiver
   created_at INTEGER NOT NULL                 -- epoch ms, like every time below
 );
 
@@ -276,6 +277,7 @@ CREATE TABLE IF NOT EXISTS parcels (
   cod_amount INTEGER NOT NULL DEFAULT 0 CHECK (cod_amount >= 0), -- BDT to take from the receiver
   cash_taken INTEGER,                        -- BDT the driver took
   code TEXT NOT NULL,                      -- the receiver tells it to the driver, who never sees it here
+  secure INTEGER NOT NULL DEFAULT 0,       -- 1: the driver must type the code
   code_tries INTEGER NOT NULL DEFAULT 0,
   status TEXT NOT NULL DEFAULT 'waiting' CHECK (status IN ('waiting','on_trip','delivered','failed')),
   note TEXT NOT NULL DEFAULT '',           -- why it could not be delivered

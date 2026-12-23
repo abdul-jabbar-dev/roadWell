@@ -11,12 +11,17 @@ import ConfirmModal from './ConfirmModal.jsx';
 import { kilo, taka } from './load.jsx';
 import { ProofModal } from './proof.jsx';
 import { To } from './links.jsx';
+import { digits, whatsapp, sms } from './phone.js';
 
 const STATUS = { waiting: ['plan', 'Waiting'], on_trip: ['wait', 'On a trip'], failed: ['bad', 'Not delivered'], delivered: ['ok', 'Delivered'] };
 const statusOf = (p) => (p.status === 'on_trip' && p.tripOver ? ['bad', 'Trip over, not handed over'] : STATUS[p.status]);
 const day = (ms) => new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 
+/** To the receiver, who may read only Bangla. */
+const codeText = (org, p) => `${org.name}: আপনার পার্সেল “${p.item}” (#${p.id}) নেওয়ার কোড ${p.code}।${p.cod > 0 ? ` টাকা দেবেন ${taka(p.cod)}।` : ''} পার্সেল হাতে পেয়ে তবেই ড্রাইভারকে কোড বলবেন।`;
+
 export default function Parcels() {
+  const org = useOrg();
   const { routes, cargo } = useLiveBuses();
   const place = usePlace();
   const [all, setAll] = useState(null);
@@ -44,10 +49,10 @@ export default function Parcels() {
           { key: 'id', label: 'No.', cell: (p) => <><To kind="parcel" id={p.id}><strong>#{p.id}</strong></To> <span className="block muted small">{day(p.createdAt)}</span></> },
           { key: 'item', label: 'Item', value: (p) => p.item, cell: (p) => <>{p.item}<span className="block muted small">{kilo(p.weightKg)}{p.cod > 0 && ` · take ${taka(p.cod)}`}</span></> },
           { key: 'way', label: 'From and to', value: (p) => `${p.pickup} ${p.dropoff} ${p.routeName ?? ''}`, cell: (p) => <>{p.pickup} → {p.dropoff}<span className="block muted small">from {p.senderName}</span>{p.routeId && <span className="block small">Route <To kind="route" id={p.routeId}>{p.routeName}</To></span>}</> },
-          { key: 'receiver', label: 'Receiver', value: (p) => `${p.receiverName} ${p.receiverPhone}`, cell: (p) => <>{p.receiverName}<a className="block small" href={`tel:${p.receiverPhone.replace(/[^\d+]/g, '')}`}>{p.receiverPhone}</a></> },
-          { key: 'code', label: 'Code', cell: (p) => (p.status === 'delivered' ? '—' : <strong title="Tell this to the receiver. The driver asks for it.">{p.code}</strong>) },
+          { key: 'receiver', label: 'Receiver', value: (p) => `${p.receiverName} ${p.receiverPhone}`, cell: (p) => <>{p.receiverName}<a className="block small" href={`tel:${digits(p.receiverPhone)}`}>{p.receiverPhone}</a></> },
+          { key: 'code', label: 'Code (OTP)', cell: (p) => (p.status === 'delivered' || !p.secure ? '—' : <><strong title="The driver asks the receiver for it.">{p.code}</strong><span className="block small">Send: <a target="_blank" rel="noreferrer" href={whatsapp(p.receiverPhone, codeText(org, p))}>WhatsApp</a> · <a href={sms(p.receiverPhone, codeText(org, p))}>SMS</a></span></>) },
           { key: 'trip', label: 'Trip', value: (p) => p.busName, cell: (p) => (p.busName ? <><To kind="trip" id={p.tripId}>{p.busName}</To><span className="block muted small">{p.driverName}</span></> : '—') },
-          { key: 'status', label: 'Status', value: (p) => statusOf(p)[1], cell: (p) => <><span className={`pill ${statusOf(p)[0]}`}>{statusOf(p)[1]}</span>{p.locked && p.status !== 'delivered' && <span className="block small changed">Too many wrong codes</span>}{p.note && <span className="block small">{p.note}</span>}{p.status === 'delivered' && <span className="block muted small">{p.receivedBy}, {day(p.doneAt)} {fmtTime(p.doneAt)}{p.cashTaken ? ` · ${taka(p.cashTaken)} taken` : ''}</span>}{(p.photo || p.sign) && <button className="link small" onClick={() => open('proof', p)}>{p.photo && p.sign ? 'Photo and signature' : p.photo ? 'Photo' : 'Signature'}</button>}</> },
+          { key: 'status', label: 'Status', value: (p) => statusOf(p)[1], cell: (p) => <><span className={`pill ${statusOf(p)[0]}`}>{statusOf(p)[1]}</span>{p.locked && p.status !== 'delivered' && <span className="block small changed">Too many wrong codes</span>}{p.note && <span className="block small">{p.note}</span>}{p.status === 'delivered' && <span className="block muted small">{p.receivedBy}, {day(p.doneAt)} {fmtTime(p.doneAt)}{p.cashTaken != null && ` · ${taka(p.cashTaken)} taken`}</span>}{p.status === 'delivered' && p.cashTaken < p.cod && <span className="block small changed">{taka(p.cod - p.cashTaken)} less than asked</span>}{(p.photo || p.sign) && <button className="link small" onClick={() => open('proof', p)}>{p.photo && p.sign ? 'Photo and signature' : p.photo ? 'Photo' : 'Signature'}</button>}</> },
           { key: 'x', label: '', cell: (p) => (p.status === 'waiting'
             ? <span className="row wrap"><button className="small" onClick={() => open('load', p)}>Put on a trip</button><button className="ghost small" onClick={() => open('form', p)}>Edit</button><button className="ghost small" aria-label={`Delete parcel ${p.id}`} onClick={() => open('delete', p)}>✕</button></span>
             : p.status !== 'delivered' && <span className="row wrap"><button className="ghost small" onClick={() => open('deliver', p)}>Mark delivered</button><button className="ghost small" onClick={() => act(() => api(`/admin/parcels/${p.id}/unload`, { method: 'POST' }))}>Take off the trip</button></span>) },
@@ -62,8 +67,8 @@ export default function Parcels() {
 }
 
 function ParcelForm({ parcel: p, place, routes, onClose, onDone }) {
-  const { costs } = useOrg();
-  const [f, setF] = useState({ item: p?.item ?? '', weight_kg: p?.weightKg ?? '', sender_name: p?.senderName ?? '', sender_phone: p?.senderPhone ?? '', receiver_name: p?.receiverName ?? '', receiver_phone: p?.receiverPhone ?? '', pickup: p?.pickup ?? '', dropoff: p?.dropoff ?? '', cod_amount: p?.cod ?? 0, route_id: p?.routeId ?? '', direction: p?.direction ?? '' });
+  const { costs, secureParcels } = useOrg();
+  const [f, setF] = useState({ secure: p?.secure ?? !!secureParcels, item: p?.item ?? '', weight_kg: p?.weightKg ?? '', sender_name: p?.senderName ?? '', sender_phone: p?.senderPhone ?? '', receiver_name: p?.receiverName ?? '', receiver_phone: p?.receiverPhone ?? '', pickup: p?.pickup ?? '', dropoff: p?.dropoff ?? '', cod_amount: p?.cod ?? 0, route_id: p?.routeId ?? '', direction: p?.direction ?? '' });
   const [branch, setBranch] = useState(() => homeBranch(place));
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -82,6 +87,7 @@ function ParcelForm({ parcel: p, place, routes, onClose, onDone }) {
         <div className="pair"><label>Sender<input {...field('sender_name')} required maxLength={80} /></label><label>Sender’s phone (optional)<input type="tel" {...field('sender_phone')} /></label></div>
         <div className="pair"><label>Receiver<input {...field('receiver_name')} required maxLength={80} /></label><label>Receiver’s phone<input type="tel" {...field('receiver_phone')} required /></label></div>
         {(costs || p?.cod > 0) && <label>Cash to take from the receiver (৳)<input type="number" min="0" step="1" {...field('cod_amount')} /></label>}
+        <label className={`option${f.secure ? ' on' : ''}`}><input type="checkbox" checked={f.secure} onChange={(e) => setF({ ...f, secure: e.target.checked })} /><span><strong>Secure hand-over (OTP)</strong><small>The driver must type the code that you send to the receiver{costs || p?.cod > 0 ? ', and take the full amount' : ''}. Off: the driver just writes the amount.</small></span></label>
         <div className="pair"><label>Goes with the route (optional)<select {...field('route_id')}><option value="">Any trip</option>{routes.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></label><label>Direction<select {...field('direction')} disabled={!f.route_id}><option value="">Either way</option><option value="incoming">To the base</option><option value="outgoing">From the base</option></select></label></div>
         {f.route_id && <p className="muted small">{routes.find((r) => r.id === Number(f.route_id))?.rules?.auto_parcels ? 'It gets on the next trip of this route by itself.' : 'It is offered first for trips of this route. The rules of the route can make it get on by itself.'}</p>}
         {!p && <BranchSelect value={branch} onChange={setBranch} />}
@@ -120,24 +126,23 @@ function LoadForm({ parcel: p, onClose, onDone }) {
   );
 }
 
-/** The parcel changes hands: by its driver, or written down by the office. */
-/** The office finishes one by hand. The driver does it step by step, in DriverParcels.jsx. */
+/** The office finishes one by hand, without the code. The driver does it in DriverParcels.jsx. */
 function HandOver({ parcel: p, onClose, onDone }) {
   const [name, setName] = useState(p.receiverName);
-  const [cash, setCash] = useState(false);
+  const [cash, setCash] = useState(String(p.cod));
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   async function submit(e) {
     e.preventDefault();
     setBusy(true); setError('');
-    try { await api(`/admin/parcels/${p.id}/deliver`, { method: 'POST', body: { received_by: name, cash_taken: cash } }); await onDone(); } catch (e2) { setError(e2.message); setBusy(false); }
+    try { await api(`/admin/parcels/${p.id}/deliver`, { method: 'POST', body: { received_by: name, ...(p.cod > 0 && { cash: Number(cash) }) } }); await onDone(); } catch (e2) { setError(e2.message); setBusy(false); }
   }
   return (
     <Modal title={`Deliver #${p.id}`} onClose={onClose}>
       <form className="builder" onSubmit={submit}>
         <p className="muted">{p.item}, {kilo(p.weightKg)}, for {p.receiverName}</p>
         <label>Who received it?<input value={name} onChange={(e) => setName(e.target.value)} required maxLength={80} /></label>
-        {p.cod > 0 && <label className="check"><input type="checkbox" checked={cash} onChange={(e) => setCash(e.target.checked)} required />{taka(p.cod)} was taken in cash</label>}
+        {p.cod > 0 && <label>Cash taken (৳), asked {taka(p.cod)}<input type="number" min="0" step="1" value={cash} onChange={(e) => setCash(e.target.value)} required /></label>}
         {error && <div className="error" role="alert">{error}</div>}
         <div className="row end"><button type="button" className="ghost" onClick={onClose}>Cancel</button><button disabled={busy}>{busy ? 'Saving…' : 'Delivered'}</button></div>
       </form>

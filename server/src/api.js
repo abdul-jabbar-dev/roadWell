@@ -175,7 +175,7 @@ async function lastEnded(driverId) {
 
 api.get('/me', requireAuth(undefined, { outside: true }), async (req, res) => {
   const org = orgOf(req.user.orgId);
-  const out = { ...req.user, developer: !!req.user.developer, org: org && { id: org.id, name: org.name, base: baseOf(org.id), costs: !!org.costs }, blocked: noEntry(req.user) };
+  const out = { ...req.user, developer: !!req.user.developer, org: org && { id: org.id, name: org.name, base: baseOf(org.id), costs: !!org.costs, secureParcels: !!org.secure_parcels }, blocked: noEntry(req.user) };
   // The type (rider or priority) is set by an admin, so it is read fresh and never trusted from the phone.
   const row = await get('SELECT * FROM users WHERE id = ?', req.user.id);
   Object.assign(out, await facesOf(req.user));
@@ -380,17 +380,17 @@ api.get('/admin/billing', requireAuth(['admin'], { outside: true }), async (req,
 
 api.get('/admin/org', can('view'), (req, res) => {
   const o = orgOf(req.user.orgId);
-  res.json({ name: o.name, joinCode: may(req.user, 'company') ? o.join_code : null, maxBuses: o.max_buses, buses: busesFor(req.user).filter((b) => !b.guest).length, base: base(req), costs: !!o.costs });
+  res.json({ name: o.name, joinCode: may(req.user, 'company') ? o.join_code : null, maxBuses: o.max_buses, buses: busesFor(req.user).filter((b) => !b.guest).length, base: base(req), costs: !!o.costs, secureParcels: !!o.secure_parcels });
 });
 
 api.patch('/admin/org', admin, async (req, res) => {
-  const d = parse(z.object({ name: name80.min(2).optional(), new_code: z.literal(true).optional(), costs: z.boolean().optional() }), req.body, res);
+  const d = parse(z.object({ name: name80.min(2).optional(), new_code: z.literal(true).optional(), costs: z.boolean().optional(), secure_parcels: z.boolean().optional() }), req.body, res);
   if (!d) return;
   const o = orgOf(req.user.orgId);
-  await run('UPDATE organizations SET name = ?, join_code = ?, costs = ? WHERE id = ?', d.name ?? o.name, d.new_code ? newJoinCode() : o.join_code, bool(d.costs ?? o.costs), o.id);
+  await run('UPDATE organizations SET name = ?, join_code = ?, costs = ?, secure_parcels = ? WHERE id = ?', d.name ?? o.name, d.new_code ? newJoinCode() : o.join_code, bool(d.costs ?? o.costs), bool(d.secure_parcels ?? o.secure_parcels), o.id);
   await loadOrgs();
   await changed(req);
-  const what = [await diff(o, { name: d.name ?? o.name, costs: d.costs }, { name: 'Name', costs: ['Costs and cash on delivery', 'yes'] }), d.new_code && 'A new join code'].filter(Boolean).join('. ');
+  const what = [await diff(o, { name: d.name ?? o.name, costs: d.costs, secure_parcels: d.secure_parcels }, { name: 'Name', costs: ['Costs and cash on delivery', 'yes'], secure_parcels: ['Code for new parcels', 'yes'] }), d.new_code && 'A new join code'].filter(Boolean).join('. ');
   if (what) await note(req.user, null, `Changed the organization. ${what}`);
   res.json({ ok: true });
 });

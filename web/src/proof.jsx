@@ -1,66 +1,8 @@
-// Proof of a delivery: a photo made small in the browser, and a signature drawn with a finger.
-import { useEffect, useRef, useState } from 'react';
-import { api, picture } from './api.js';
-import { shrink } from './media.jsx';
+// Photos and signatures of earlier deliveries, for the office. Drivers do not take them any more.
+import { useEffect, useState } from 'react';
+import { picture } from './api.js';
 import Modal from './Modal.jsx';
 
-function SignPad({ onDraw, t }) {
-  const ref = useRef(null);
-  const last = useRef(null);
-  const [drawn, setDrawn] = useState(false);
-  const at = (e) => { const c = ref.current, r = c.getBoundingClientRect(); return [(e.clientX - r.left) * (c.width / r.width), (e.clientY - r.top) * (c.height / r.height)]; };
-  const begin = (e) => { e.preventDefault(); ref.current.setPointerCapture(e.pointerId); last.current = at(e); };
-  const move = (e) => {
-    if (!last.current) return;
-    const g = ref.current.getContext('2d'), to = at(e);
-    Object.assign(g, { lineWidth: 4, lineCap: 'round', strokeStyle: '#111' });
-    g.beginPath(); g.moveTo(...last.current); g.lineTo(...to); g.stroke();
-    last.current = to;
-    if (!drawn) { setDrawn(true); onDraw(ref.current); }
-  };
-  const end = () => { last.current = null; };
-  const clear = () => { const c = ref.current; c.getContext('2d').clearRect(0, 0, c.width, c.height); setDrawn(false); onDraw(null); };
-  return (
-    <div className="sign">
-      <canvas ref={ref} width={600} height={200} aria-label={t.signHere} onPointerDown={begin} onPointerMove={move} onPointerUp={end} onPointerCancel={end} />
-      {drawn ? <button type="button" className="ghost small" onClick={clear}>{t.clear}</button> : <span className="muted">{t.signHere}</span>}
-    </div>
-  );
-}
-
-/** For the driver: the photo and signature of one hand-over. `t`: the words. `send()` uploads what is new; what arrived is not sent again after a wrong code. */
-export function useProof(p, t) {
-  const [photo, setPhoto] = useState(null); // { blob, url }
-  const [error, setError] = useState('');
-  const [signed, setSigned] = useState(p.sign);
-  const pad = useRef(null);
-  const sent = useRef({});
-  useEffect(() => () => { if (photo) URL.revokeObjectURL(photo.url); }, [photo]);
-  const take = async (e) => {
-    const file = e.target.files[0];
-    e.target.value = ''; // the same picture can be chosen again
-    if (!file) return;
-    setError('');
-    try { const blob = await shrink(file); setPhoto({ blob, url: URL.createObjectURL(blob) }); sent.current.photo = false; } catch { setError('failed'); }
-  };
-  const put = async (kind, body) => { await api(`/driver/parcels/${p.id}/proof/${kind}`, { method: 'PUT', body }); sent.current[kind] = true; };
-  const send = async () => {
-    if (photo && !sent.current.photo) await put('photo', photo.blob);
-    if (pad.current && !sent.current.sign) await put('sign', await new Promise((done) => pad.current.toBlob(done, 'image/png')));
-  };
-  const photoBox = (
-    <div className="proof">
-      <label className="shoot">{photo ? <img src={photo.url} alt="" /> : <span><b aria-hidden="true">📷</b>{p.photo ? t.photoSaved : t.photo}{!p.needsPhoto && !p.photo && ` (${t.optional})`}</span>}
-        <input type="file" accept="image/*" capture="environment" onChange={take} aria-label={t.photo} /></label>
-      {photo && <span className="muted">{t.photoAgain}</span>}
-      {error && <p className="go-error" role="alert">{t[error]}</p>}
-    </div>
-  );
-  const signBox = <div className="proof"><SignPad t={t} onDraw={(c) => { pad.current = c; sent.current.sign = false; setSigned(!!c || p.sign); }} />{p.sign && !pad.current && <span className="muted">{t.signSaved}</span>}</div>;
-  return { photoBox, signBox, hasPhoto: !!photo || p.photo, signed, send };
-}
-
-/** For the office. */
 export function ProofModal({ parcel: p, onClose }) {
   const [pics, setPics] = useState({});
   const [error, setError] = useState('');

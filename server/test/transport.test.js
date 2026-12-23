@@ -71,7 +71,7 @@ test('transport types: the usual ones, own ones, and who may change them', async
   const list = await ok('GET', '/admin/types', T.boss);
   assert.ok(['passenger', 'parcel', 'mixed'].every((c) => list.some((t) => t.category === c)));
   type.small = (await ok('POST', '/admin/types', T.boss, { name: 'Tiny bus', category: 'passenger', seats: 5, needs: ['seats'] })).id;
-  type.van = (await ok('POST', '/admin/types', T.boss, { name: 'Van', category: 'parcel', load_kg: 100, needs: ['cod', 'code'] })).id;
+  type.van = (await ok('POST', '/admin/types', T.boss, { name: 'Van', category: 'parcel', load_kg: 100, needs: ['cod'] })).id;
   type.mix = (await ok('POST', '/admin/types', T.boss, { name: 'Mix', category: 'mixed', seats: 4, load_kg: 50, needs: [] })).id;
   type.draft = (await ok('POST', '/admin/types', T.boss, { name: 'Later', category: 'passenger', seats: 9, status: 'draft' })).id;
   await no(409, 'POST', '/admin/types', T.boss, { name: 'Van', category: 'parcel', load_kg: 1 });
@@ -212,9 +212,38 @@ test('a priority trip is booked by priority riders only, and only where booking 
   await end(id);
 });
 
+test('the driver fills seats from the grid, and the same tap twice does no harm', async () => {
+  const { id } = (await trip({ route_id: S.route, driver_id: U.driver1, bus_id: bus.small, seats: 4 })).data;
+  const tap = (seat, taken, who = T.driver1) => call('PUT', `/trips/${id}/seats/${seat}`, who, { taken });
+  await tap('1B', true);
+  const m = (await tap('1B', true)).data;
+  assert.deepEqual([m.boarded, m.free, m.seats.find((s) => s.seat === '1B').state], [1, 3, 'boarded'], 'the answer is the whole map');
+  assert.equal(m.rev, (await live(bus.small)).trip.rev, 'so the page knows that it need not ask again');
+  const { id: booking } = await ok('POST', `/trips/${id}/seats`, T.boss, { seat: '1A', name: 'Karim' });
+  assert.equal((await tap('1A', true)).status, 409, 'someone booked it');
+  assert.equal((await tap('1A', false)).status, 409, 'and a tap does not throw them out');
+  assert.equal((await tap('9Z', true)).status, 400);
+  assert.equal((await tap('1C', true, T.driver2)).status, 404, 'not their trip');
+  await ok('PATCH', `/trips/${id}/seats/${booking}`, T.driver1, { state: 'absent' });
+  await tap('1A', true);
+  const late = await ok('PATCH', `/trips/${id}/seats/${booking}`, T.driver1, { state: 'boarded' });
+  assert.equal(late.seats.find((s) => s.booking?.name === 'Karim').seat, '1C', 'came late: the first seat that is still free');
+  await ok('PATCH', `/trips/${id}/seats/${booking}`, T.driver1, { state: 'absent' }); await tap('1A', false);
+  assert.equal((await ok('PATCH', `/trips/${id}/seats/${booking}`, T.driver1, { seat: '1A', state: 'boarded' })).boarded, 2);
+  await tap('1C', true); await tap('1D', true);
+  const full = await tap('1E', true);
+  assert.deepEqual([full.status, full.data.code], [409, 'full']);
+  assert.equal((await ok('POST', `/trips/${id}/walk-on`, T.driver1, { count: 1 })).walkOn, 1, 'one more stands');
+  await tap('1B', false);
+  assert.equal((await tap('1B', false)).data.boarded, 3);
+  const sits = (await tap('1B', true)).data;
+  assert.deepEqual([sits.boarded, sits.walkOn, sits.free], [4, 0, 0], 'the one who stood sits down');
+  await end(id);
+});
+
 test('parcels: weight limit, cash, receiver code, delivered after arrival', async () => {
   const add = async (more) => (await ok('POST', '/admin/parcels', T.boss, box(more))).id;
-  const [a, b, c] = [await add({ weight_kg: 60, cod_amount: 500 }), await add({ weight_kg: 50 }), await add({ weight_kg: 30 })];
+  const [a, b, c] = [await add({ weight_kg: 60, cod_amount: 500, secure: true }), await add({ weight_kg: 50 }), await add({ weight_kg: 30 })];
   const { id } = (await trip({ route_id: null, driver_id: U.driver1, bus_id: bus.van, type: 'parcel', stops: adhoc() })).data;
   const row = async (x) => (await ok('GET', '/admin/parcels', T.boss)).find((p) => p.id === x);
   await ok('POST', `/admin/parcels/${a}/load`, T.boss, { trip_id: id });
@@ -254,7 +283,7 @@ test('parcels: weight limit, cash, receiver code, delivered after arrival', asyn
 });
 
 test('the receiver code cannot be guessed', async () => {
-  const p = (await ok('POST', '/admin/parcels', T.boss, box())).id;
+  const p = (await ok('POST', '/admin/parcels', T.boss, box({ secure: true }))).id;
   const { id } = (await trip({ route_id: null, driver_id: U.driver1, bus_id: bus.van, type: 'parcel', stops: adhoc() })).data;
   await ok('POST', `/admin/parcels/${p}/load`, T.boss, { trip_id: id });
   const { code } = (await ok('GET', '/admin/parcels', T.boss)).find((x) => x.id === p);
@@ -263,6 +292,31 @@ test('the receiver code cannot be guessed', async () => {
   assert.match((await no(409, 'POST', `/driver/parcels/${p}/deliver`, T.driver1, { received_by: 'x', code })).error, /office/);
   await ok('POST', `/admin/parcels/${p}/deliver`, T.boss, { received_by: 'Rahim' });
   await end(id);
+});
+
+test('without the secure way the driver writes the amount, and a code is not asked', async () => {
+  const add = async (more) => (await ok('POST', '/admin/parcels', T.boss, box({ weight_kg: 5, ...more }))).id;
+  const row = async (x) => (await ok('GET', '/admin/parcels', T.boss)).find((p) => p.id === x);
+  const plain = await add({ cod_amount: 500 }), free = await add({});
+  await ok('PATCH', '/admin/org', T.boss, { secure_parcels: true });
+  const usual = await add({}), not = await add({ secure: false });
+  await ok('PATCH', '/admin/org', T.boss, { secure_parcels: false });
+  assert.deepEqual([(await row(plain)).secure, (await row(usual)).secure, (await row(not)).secure], [false, true, false], 'the company says what is usual, each parcel can differ');
+  assert.equal((await row(plain)).code, null, 'no code to tell anybody');
+  assert.match((await row(usual)).code, /^\d{4}$/);
+  const { id } = (await trip({ route_id: null, driver_id: U.driver1, bus_id: bus.van, type: 'parcel', stops: adhoc() })).data;
+  for (const p of [plain, free, usual]) await ok('POST', `/admin/parcels/${p}/load`, T.boss, { trip_id: id });
+  assert.deepEqual((await ok('GET', '/driver/parcels', T.driver1)).filter((p) => p.status === 'on_trip').map((p) => p.needsCode), [false, false, true]);
+  await no(409, 'POST', `/driver/parcels/${plain}/deliver`, T.driver1, {});
+  await ok('POST', `/driver/parcels/${plain}/deliver`, T.driver1, { cash: 450 });
+  const done = await row(plain);
+  assert.deepEqual([done.status, done.receivedBy, done.cod, done.cashTaken], ['delivered', done.receiverName, 500, 450]);
+  await ok('POST', `/driver/parcels/${free}/deliver`, T.driver1, {});
+  assert.equal((await row(free)).cashTaken, null);
+  await no(409, 'POST', `/driver/parcels/${usual}/deliver`, T.driver1, {});
+  await ok('POST', `/driver/parcels/${usual}/deliver`, T.driver1, { code: (await row(usual)).code });
+  await end(id);
+  await ok('DELETE', `/admin/parcels/${not}`, T.boss);
 });
 
 test('parcels stay inside their customer and branch', async () => {

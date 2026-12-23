@@ -279,6 +279,9 @@ CREATE TABLE IF NOT EXISTS parcels (
 );
 ALTER TABLE parcels ADD COLUMN IF NOT EXISTS proof_photo TEXT;
 ALTER TABLE parcels ADD COLUMN IF NOT EXISTS proof_sign TEXT;
+-- Secure: the receiver must tell the driver the code. The organization says what is usual for a new parcel.
+ALTER TABLE parcels ADD COLUMN IF NOT EXISTS secure BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE organizations ADD COLUMN IF NOT EXISTS secure_parcels BOOLEAN NOT NULL DEFAULT FALSE;
 CREATE INDEX IF NOT EXISTS idx_parcels_org ON parcels(org_id, status);
 CREATE INDEX IF NOT EXISTS idx_parcels_trip ON parcels(trip_id);
 CREATE INDEX IF NOT EXISTS idx_parcels_branch ON parcels(branch_id);

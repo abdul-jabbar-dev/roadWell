@@ -12,7 +12,7 @@ import { To } from './links.jsx';
 
 const ABOUT = [
   ['passenger', 'transport', 'Bus, minibus, microbus', ['Seat map, and booking by riders', 'Free seats and people on board', 'Where each rider gets on']],
-  ['parcel', 'parcels', 'Pickup, covered van, truck', ['List of parcels with weight', 'Sender and receiver', 'Receiver code, photo or signature as proof', 'Cash on delivery', 'Weight limit']],
+  ['parcel', 'parcels', 'Pickup, covered van, truck', ['List of parcels with weight', 'Sender and receiver', 'Code (OTP) of the receiver, when you want it', 'Cash on delivery', 'Weight limit']],
   ['mixed', 'transport', 'A bus that also takes parcels', ['Both of the above', 'Seats and weight counted apart']],
 ];
 
@@ -51,7 +51,7 @@ export default function Types({ types, buses, reload, go }) {
 
 function TypeForm({ type, onClose, onDone }) {
   const { costs } = useOrg();
-  const [f, setF] = useState({ name: type.name ?? '', category: type.category ?? 'passenger', seats: type.seats ?? '', load: type.loadKg ?? '', needs: type.needs ?? ['seats', 'code'], status: type.status ?? 'active' });
+  const [f, setF] = useState({ name: type.name ?? '', category: type.category ?? 'passenger', seats: type.seats ?? '', load: type.loadKg ?? '', needs: type.needs ?? ['seats'], status: type.status ?? 'active' });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const people = f.category !== 'parcel', parcels = f.category !== 'passenger';

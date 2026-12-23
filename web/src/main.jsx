@@ -6,8 +6,8 @@ import '@fontsource-variable/overpass/wght.css';
 import './styles.css';
 import { SERVER } from './api.js';
 import { linkToken } from './guestLink.js';
-import App from './App.jsx';
 
+const App = React.lazy(() => import('./App.jsx'));
 const GuestDriver = React.lazy(() => import('./GuestDriver.jsx'));
 const token = linkToken(); // a driver from outside, who has no account
 window.addEventListener('hashchange', () => { if (linkToken() !== token) window.location.reload(); });
@@ -34,4 +34,4 @@ class Safe extends React.Component {
       : this.props.children;
   }
 }
-createRoot(document.getElementById('root')).render(<Safe>{token ? <React.Suspense fallback={null}><GuestDriver token={token} /></React.Suspense> : <App />}</Safe>);
+createRoot(document.getElementById('root')).render(<Safe><React.Suspense fallback={null}>{token ? <GuestDriver token={token} /> : <App />}</React.Suspense></Safe>);

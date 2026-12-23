@@ -1,5 +1,5 @@
 // What a vehicle carries: the words for it, the seat plan, and choosing a seat.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
 import Modal from './Modal.jsx';
 
@@ -12,9 +12,6 @@ export const DRIVER_TYPE = { permanent: 'Permanent', contract: 'Contract', tempo
 export const NEEDS = {
   seats: ['Riders book a seat', 'Without this, free seats are only counted'],
   cod: ['Cash on delivery', 'The driver may take money from the receiver'],
-  code: ['Receiver code', 'The driver must type the code that the receiver tells'],
-  photo: ['Photo of the delivery', 'The driver must take a picture of the parcel'],
-  sign: ['Signature', 'The receiver signs on the driver’s phone'],
 };
 export const taka = (n) => `৳${Number(n).toLocaleString('en-IN')}`;
 export const kilo = (n) => `${Math.round(n * 10) / 10} kg`;
@@ -35,34 +32,56 @@ export function LoadLine({ trip }) {
   );
 }
 
-const WORDS = { free: 'free', reserved: 'reserved', boarded: 'boarded', out: 'out of service', taken: 'taken' };
-/** The seats as they are in the vehicle. `can(seat)`: may it be pressed? */
-export function SeatPlan({ seats, chosen, onPick, can = () => true, legend = ['boarded', 'reserved', 'free', 'out'] }) {
+const WORDS = { front: 'Front', count: (n) => `${n} seats`, seat: 'Seat', free: 'Free', reserved: 'Reserved', boarded: 'Boarded', out: 'Out of service', taken: 'Taken', nobody: 'Passenger' };
+/** The seats as they are in the vehicle. `can(seat)`: may it be pressed? `words`: in the language of who looks at it. */
+export function SeatPlan({ seats, chosen, onPick, can = () => true, legend = ['boarded', 'reserved', 'free', 'out'], words = WORDS }) {
   const backRow = seats.find((s) => s.seat.endsWith('E'))?.seat.slice(0, -1);
   return (
     <div className="seat-plan">
-      <div className="front"><span>Front</span><span>{seats.length} seats</span></div>
+      <div className="front"><span>{words.front}</span><span>{words.count(seats.length)}</span></div>
       <div className="seats">
         {seats.map((s) => {
-          const row = s.seat.slice(0, -1), n = 'ABCDE'.indexOf(s.seat.at(-1)) + 1;
+          const row = s.seat.slice(0, -1), n = 'ABCDE'.indexOf(s.seat.at(-1)) + 1, name = s.booking && (s.booking.name || words.nobody);
           return (
             <button key={s.seat} type="button" className={`seat ${s.state}${chosen === s.seat ? ' on' : ''}`} style={{ gridRow: Number(row), gridColumn: row !== backRow && n > 2 ? n + 1 : n }}
-              aria-pressed={chosen === s.seat} aria-label={`Seat ${s.seat}, ${WORDS[s.state]}${s.booking ? `, ${s.booking.name}` : ''}`} title={s.booking?.name} disabled={!can(s)} onClick={() => onPick(s)}>{s.seat}</button>
+              aria-pressed={chosen === s.seat} aria-label={`${words.seat} ${s.seat}, ${words[s.state]}${name ? `, ${name}` : ''}`} title={name} disabled={!can(s)} onClick={() => onPick(s)}>{s.seat}</button>
           );
         })}
       </div>
-      <div className="legend">{legend.map((k) => <span key={k}><i className={`seat ${k}`} />{WORDS[k][0].toUpperCase() + WORDS[k].slice(1)}</span>)}</div>
+      <div className="legend">{legend.map((k) => <span key={k}><i className={`seat ${k}`} />{words[k]}</span>)}</div>
     </div>
   );
 }
 
-/** The seat map of a trip from the server; loaded again whenever `rev` says that something on board changed. */
-export function useSeats(tripId, rev) {
+/**
+ * The seat map of a trip from the server; loaded again when `rev` says that something on board changed, unless we have that one already.
+ * `change(guess, path, method, body)`: shows `guess(map)` at once, then sends it. Changes go one after the other, and each answer is the whole map.
+ */
+export function useSeats(tripId, rev, tell = (e) => e.message) {
   const [map, setMap] = useState(null);
   const [error, setError] = useState('');
-  const load = useCallback(() => (tripId ? api(`/trips/${tripId}/seats`).then((m) => { setMap(m); setError(''); }) : Promise.resolve()).catch((e) => setError(e.message)), [tripId]);
-  useEffect(() => { load(); }, [load, rev]);
-  return { map, error, load, setError };
+  const sure = useRef(null), newest = useRef(rev), open = useRef(0), queue = useRef(Promise.resolve()), words = useRef(tell);
+  const take = useCallback((m) => { sure.current = m; if (!open.current) setMap(m); }, []);
+  const load = useCallback(() => (tripId ? api(`/trips/${tripId}/seats`).then((m) => { take(m); setError(''); }) : Promise.resolve()).catch((e) => setError(words.current(e))), [tripId, take]);
+  useEffect(() => {
+    newest.current = rev;
+    if (!open.current && (rev == null || sure.current?.rev !== rev)) load();
+  }, [load, rev]);
+  const change = useCallback((guess, path, method, body) => {
+    open.current++;
+    setError('');
+    setMap((m) => (m && guess ? guess(m) : m));
+    queue.current = queue.current.then(async () => {
+      let failed = null;
+      try { sure.current = await api(`/trips/${tripId}/${path}`, { method, body }); } catch (e) { failed = e; }
+      open.current--;
+      if (!open.current) setMap(sure.current);
+      if (failed || (!open.current && newest.current > sure.current.rev)) await load(); // somebody else changed something meanwhile
+      if (failed) setError(words.current(failed));
+    });
+    return queue.current;
+  }, [tripId, load]);
+  return { map, error, load, setError, change };
 }
 
 /** For a rider: their seat on this trip, or a button to book one. Not asked again for every booking of others: `trip` already has the count. */

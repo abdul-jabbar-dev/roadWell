@@ -1,9 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useState } from 'react';
 import { api, auth, session } from './api.js';
 import { PRODUCT, OrgContext, wear } from './brand.js';
-import Login from './Login.jsx';
-import RiderMap from './RiderMap.jsx';
-import Driver from './Driver.jsx';
 import Timetable from './Timetable.jsx';
 import History from './History.jsx';
 import Dashboard from './Dashboard.jsx';
@@ -15,8 +12,11 @@ import { LiveProvider } from './useLiveBuses.jsx';
 import { useLang } from './guestWords.js';
 import { DRIVER_WORDS } from './driverWords.js';
 
-// Riders and drivers never need the admin code, so it is downloaded only when used.
-const AdminApp = lazy(() => import('./AdminApp.jsx'));
+// Everybody downloads only the pages of their own role.
+const FIRST = { admin: () => import('./AdminApp.jsx'), driver: () => import('./Driver.jsx'), rider: () => import('./RiderMap.jsx') };
+FIRST[session.get()?.user?.role]?.().catch(() => {}); // known already: do not wait until it is drawn
+const AdminApp = lazy(FIRST.admin), Driver = lazy(FIRST.driver), RiderMap = lazy(FIRST.rider);
+const Login = lazy(() => import('./Login.jsx'));
 const VendorApp = lazy(() => import('./VendorApp.jsx'));
 const Landing = lazy(() => import('./Landing.jsx'));
 const Customers = lazy(() => import('./Customers.jsx'));
@@ -62,7 +62,7 @@ export default function App() {
   }
   if (!user) {
     if (!door) return <Suspense fallback={null}><Landing onLogin={() => { setTrial(false); setDoor('login'); }} onStart={() => { setTrial(true); setDoor('register'); }} /></Suspense>;
-    return <Login first={door} trial={trial} onBack={isApp ? null : () => setDoor(null)} onLogin={enter} />;
+    return <Suspense fallback={null}><Login first={door} trial={trial} onBack={isApp ? null : () => setDoor(null)} onLogin={enter} /></Suspense>;
   }
   const logout = () => { auth.logout(); setUser(null); setDoor('login'); setTrial(false); if (window.location.hash) window.history.replaceState(null, '', window.location.pathname); };
   if (user.role === 'superadmin') return <Suspense fallback={<p className="muted page">Loading…</p>}><Customers user={user} onLogout={logout} /></Suspense>;
@@ -107,8 +107,10 @@ export default function App() {
         )}
         <main>
           {/* The map stays mounted under the timetable, so a driver's trip keeps running. */}
-          {user.role === 'driver' && <Driver focus={focus} />}
-          {user.role === 'rider' && <RiderMap focus={focus} onSchedule={() => go('home')} />}
+          <Suspense fallback={<p className="muted page">Loading…</p>}>
+            {user.role === 'driver' && <Driver focus={focus} />}
+            {user.role === 'rider' && <RiderMap focus={focus} onSchedule={() => go('home')} />}
+          </Suspense>
           {current === 'home' && <div className="overlay"><Dashboard onMap={showOnMap} /></div>}
           {current === 'history' && <div className="overlay"><History /></div>}
           {current === 'timetable' && <div className="overlay"><Timetable /></div>}

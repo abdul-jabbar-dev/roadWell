@@ -74,7 +74,7 @@ export async function reload() {
   typicalCache.clear();
 }
 
-let revision = 0;
+let revision = Date.now(); // goes on after a restart, so a page never takes an old map for the newest
 /** What is on board: who has a seat and which parcels. `trips`: SQL for their ids. Returns a function of the trip id. */
 async function loadOf(trips, ...args) {
   const [seats, cargo] = await Promise.all([

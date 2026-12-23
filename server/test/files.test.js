@@ -10,7 +10,6 @@ import path from 'node:path';
 const PORT = 3187, FAKE = 3188, BASE = `http://localhost:${PORT}`;
 let tmp, proc, fake, env;
 const T = {}, U = {}, seen = [];
-const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(500, 7)]);
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(300, 9)]);
 
 async function call(method, p, token, body) {
@@ -60,27 +59,22 @@ async function parcelOnTrip() {
   return { p, trip: id };
 }
 
-test('a type can ask for a photo and a signature, and the driver cannot deliver without them', async () => {
-  const type = (await ok('POST', '/admin/types', T.boss, { name: 'Van', category: 'parcel', load_kg: 100, needs: ['photo', 'sign'] })).id;
+/** Drivers do not take pictures any more. Those of earlier deliveries stay for the office until they are 90 days old. */
+async function earlier(p, kind, bytes) {
+  const { default: Database } = await import('better-sqlite3');
+  const db = new Database(env.DB_FILE), name = `1/parcels/${p}/${kind}-${'x'.repeat(16)}.png`;
+  fs.mkdirSync(path.dirname(path.join(tmp, 'files', name)), { recursive: true });
+  fs.writeFileSync(path.join(tmp, 'files', name), bytes);
+  db.prepare(`UPDATE parcels SET proof_${kind} = ? WHERE id = ?`).run(name, p);
+  db.close();
+}
+
+test('pictures of earlier deliveries can be seen by the office only', async () => {
+  const type = (await ok('POST', '/admin/types', T.boss, { name: 'Van', category: 'parcel', load_kg: 100, needs: [] })).id;
   bus = (await ok('POST', '/admin/buses', T.boss, { name: 'Van 1', plate: 'V-1', type_id: type })).id;
   const { p, trip } = await parcelOnTrip();
-  const mine = (await ok('GET', '/driver/parcels', T.d1))[0];
-  assert.deepEqual([mine.proof, mine.needsPhoto, mine.needsSign, mine.photo, mine.sign], [true, true, true, false, false]);
-  const url = `/driver/parcels/${p}`;
-  assert.match((await no(409, 'POST', `${url}/deliver`, T.d1, { received_by: 'Rahim' })).error, /photo/);
-
-  await no(404, 'PUT', `${url}/proof/photo`, T.d2, JPEG);
-  await no(403, 'PUT', `${url}/proof/photo`, T.rider, JPEG);
-  await no(404, 'PUT', `${url}/proof/other`, T.d1, JPEG);
-  await no(400, 'PUT', `${url}/proof/photo`, T.d1, Buffer.from('<svg onload="alert(1)"/>'));
-  await no(413, 'PUT', `${url}/proof/photo`, T.d1, Buffer.concat([JPEG, Buffer.alloc(600_000)]));
-  await ok('PUT', `${url}/proof/photo`, T.d1, JPEG);
-  await ok('PUT', `${url}/proof/photo`, T.d1, PNG); // taken again
-  assert.equal(files().length, 1, 'the first picture is not left behind');
-  assert.match((await no(409, 'POST', `${url}/deliver`, T.d1, { received_by: 'Rahim' })).error, /sign/);
-  await ok('PUT', `${url}/proof/sign`, T.d1, PNG);
-  await ok('POST', `${url}/deliver`, T.d1, { received_by: 'Rahim' });
-  await no(409, 'PUT', `${url}/proof/photo`, T.d1, JPEG); // proof does not change after the delivery
+  await earlier(p, 'photo', PNG); await earlier(p, 'sign', PNG);
+  await ok('POST', `/driver/parcels/${p}/deliver`, T.d1, {});
 
   const row = (await ok('GET', '/admin/parcels', T.boss)).find((x) => x.id === p);
   assert.deepEqual([row.photo, row.sign], [true, true]);
@@ -102,7 +96,7 @@ test('the office can finish one without proof, and a deleted parcel takes its fi
   await no(404, 'GET', `/admin/parcels/${a.p}/proof/photo`, T.boss);
   await ok('POST', `/admin/trips/${a.trip}/end`, T.boss);
   const b = await parcelOnTrip();
-  await ok('PUT', `/driver/parcels/${b.p}/proof/photo`, T.d1, JPEG);
+  await earlier(b.p, 'photo', PNG);
   assert.equal(files().length, before + 1);
   await ok('POST', `/admin/parcels/${b.p}/unload`, T.boss);
   await ok('DELETE', `/admin/parcels/${b.p}`, T.boss);

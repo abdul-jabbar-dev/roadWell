@@ -107,10 +107,10 @@ A new endpoint needs `req.user.orgId` in its query and a line in that test.
 
 **Riders and parcels.** Parcel and charter trips are not shown to riders, in lists or in live messages (`forRiders` in `scope.js`). A rider sees which seats are taken, not by whom. A driver sees only the parcels of their own trips, and never the receiver's code. `test/transport.test.js` tries these.
 
-**Pictures and papers.** Logo, faces, vehicle photos, vehicle and driver papers, payment receipts and proof of delivery all lie in one private bucket, `media`.
+**Pictures and papers.** Logo, faces, vehicle photos, vehicle and driver papers, payment receipts and proof of earlier deliveries all lie in one private bucket, `media`.
 
 - `server/src/files.js` stores the bytes: over **S3** when `S3_*` is set (Supabase, Cloudflare R2, AWS and others), else with Supabase's secret key into the same bucket, else on disk with SQLite. Moving to another provider is a change of settings and a copy of the files.
-- `server/src/media.js` says whose a file is (table `files`) and who may see and change it, in one function, `rights`. Proof of delivery hangs on its parcel (`transport.js`).
+- `server/src/media.js` says whose a file is (table `files`) and who may see and change it, in one function, `rights`. Drivers do not take proof of delivery any more; what they took before hangs on its parcel (`transport.js`) until it is 90 days old.
 - Nobody gets an address of the storage. Every file comes through our server, which checks organization, branch and role each time. Papers are never kept by the browser; pictures are, because a file never changes (a new one has a new id), and that saves traffic.
 - The browser makes pictures small and so drops the place a camera wrote into them. The server looks at the bytes: JPEG, PNG, and PDF for papers. Limits: 500 KB, 3 MB for a paper, 100 MB for an organization (`ORG_FILES_MB`).
 - Proof is deleted 90 days after the delivery. Files of a deleted bus or person go with the daily clean-up.
@@ -162,9 +162,13 @@ routes 1--* parcels                 a parcel may wait for a trip of one route
 
 **What a trip carries.** A trip is `passenger`, `parcel`, `mixed` or `charter`, and the type of the vehicle must suit it (`kindOf` in `transport.js`). The trip copies its seats and weight limit when it starts, so editing a type does not change a running trip. Free seats are not stored: they are the seats offered, minus those booked or boarded, minus the people the driver counted without a booking. Booking a seat and loading a parcel wait in a queue per trip (`inTurn`), so two people cannot take the last seat or go over the limit together. For seats a unique index guards this too; the weight limit relies on there being one server.
 
-**The driver's page follows the trip** (`web/src/Driver.jsx`). Riders (`DriverPassengers.jsx`), parcels (`DriverParcels.jsx`), both as tabs, or neither for a charter: this comes from the trip type, and the steps of a hand-over from the needs of the transport type. Like the page for drivers from outside, it is light and in Bangla first (`driverWords.js`). Server errors that the driver can solve carry a `code`, so the page can say them in its own words. `/driver/parcels` also gives what was delivered in the last 12 hours, for the cash the driver holds.
+**The driver's page follows the trip** (`web/src/Driver.jsx`). Riders (`DriverPassengers.jsx`), parcels (`DriverParcels.jsx`), both as tabs, or neither for a charter: this comes from the trip type, and whether the receiver's code is asked from the parcel. Like the page for drivers from outside, it is light and in Bangla first (`driverWords.js`). Server errors that the driver can solve carry a `code`, so the page can say them in its own words. `/driver/parcels` also gives what was delivered in the last 12 hours, for the cash the driver holds.
 
 A parcel can be delivered after its trip has ended, because a trip ends by itself on arrival. After five wrong receiver codes only the office can finish it.
+
+**Handing over a parcel.** `parcels.secure` decides. Off: the driver writes the amount that was taken, and the office sees when it is less than asked. On: the full amount and the code of the receiver. `organizations.secure_parcels` is only what a new parcel starts with. The office sends the code by WhatsApp or SMS from the list of parcels; the server sends no messages itself.
+
+**Seats on the driver's page.** `PUT /trips/:id/seats/:seat {taken}` seats somebody without a booking or frees the seat. It says how the seat is, not what to change, so the same message twice does no harm. Such a person has no name in `trip_seats`; a seat that is booked is not changed this way. Only when no seat is free, people are counted in `walk_on` (they stand). Every change answers with the whole map and its `rev`. The page (`useSeats` in `web/src/load.jsx`) shows a tap at once, sends one request, and does not ask for the map again when the live message carries the same `rev`.
 
 **Trips that repeat** (`planner.js`). Every minute the server looks at the plans:
 

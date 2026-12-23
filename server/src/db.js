@@ -16,7 +16,7 @@ async function postgres() {
   const pg = await loadPg();
   const pool = new pg.Pool({ ...pgOptions(process.env.DATABASE_URL), max: 5, idleTimeoutMillis: 30_000 });
   pool.on('error', (e) => console.error('[db]', e.message));
-  await pool.query('SELECT organizations.trial_until, organizations.trial_phone, users.admin_level, payments.until_at, branches.id, user_branches.user_id, buses.type_id, dispatches.walk_on, trip_log.trip_type, trip_seats.seat, parcels.proof_photo, files.kind, vendors.target, users.driver_type, routes.bill, buses.blocked, dispatches.km, trip_plans.days, planned_runs.state, holidays.date, shifts.starts, fuel_logs.litres, trip_costs.amount, routes.rules, parcels.route_id, route_riders.user_id, activity.text, activity_items.kind, organizations.costs, users.guest, buses.guest, places.kind, instant_trips.token_hash FROM places, instant_trips, routes, route_riders, activity, activity_items, vendors, trip_plans, planned_runs, holidays, shifts, fuel_logs, trip_costs, organizations, users, payments, branches, user_branches, buses, dispatches, trip_log, transport_types, trip_seats, parcels, files LIMIT 0').catch((e) => {
+  await pool.query('SELECT organizations.trial_until, organizations.trial_phone, users.admin_level, payments.until_at, branches.id, user_branches.user_id, buses.type_id, dispatches.walk_on, trip_log.trip_type, trip_seats.seat, parcels.proof_photo, files.kind, vendors.target, users.driver_type, routes.bill, buses.blocked, dispatches.km, trip_plans.days, planned_runs.state, holidays.date, shifts.starts, fuel_logs.litres, trip_costs.amount, routes.rules, parcels.route_id, route_riders.user_id, activity.text, activity_items.kind, organizations.costs, organizations.secure_parcels, parcels.secure, users.guest, buses.guest, places.kind, instant_trips.token_hash FROM places, instant_trips, routes, route_riders, activity, activity_items, vendors, trip_plans, planned_runs, holidays, shifts, fuel_logs, trip_costs, organizations, users, payments, branches, user_branches, buses, dispatches, trip_log, transport_types, trip_seats, parcels, files LIMIT 0').catch((e) => {
     throw new Error(`Cannot use the Postgres database (${e.message}). Run "npm run db:setup", or start with "npm run dev", which does it for you.`);
   });
   const query = (sql, params) => pool.query(toPg(sql), params);
@@ -57,6 +57,8 @@ async function sqlite() {
   add('parcels', 'route_id', 'INTEGER REFERENCES routes(id) ON DELETE SET NULL');
   add('parcels', 'direction', 'TEXT');
   add('organizations', 'costs', 'INTEGER NOT NULL DEFAULT 0');
+  add('organizations', 'secure_parcels', 'INTEGER NOT NULL DEFAULT 0');
+  add('parcels', 'secure', 'INTEGER NOT NULL DEFAULT 0');
   for (const table of ['users', 'buses']) add(table, 'guest', 'INTEGER NOT NULL DEFAULT 0');
   const schema = fs.readFileSync(path.join(dir, 'schema.sqlite.sql'), 'utf8');
   // SQLite cannot take NOT NULL off a column, so dispatches from before trips without a route is copied into a new table.

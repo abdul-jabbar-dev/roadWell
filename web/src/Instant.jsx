@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { api, fmtTime } from './api.js';
 import { useOrg } from './brand.js';
 import { linkOf } from './guestLink.js';
+import { digits, whatsapp, sms } from './phone.js';
 import { useLiveBuses } from './useLiveBuses.jsx';
 import { usePlace, homeBranch, BranchSelect } from './place.jsx';
 import { capacityOf } from './load.jsx';
@@ -14,9 +15,6 @@ import ConfirmModal from './ConfirmModal.jsx';
 
 const STATE = { waiting: ['plan', 'Not started'], running: ['ok', 'On the way'], ended: ['done', 'Finished'], cancelled: ['done', 'Cancelled'], expired: ['wait', 'Link too old'] };
 const when = (ms) => `${new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}, ${fmtTime(ms)}`;
-const digits = (phone) => phone.replace(/[^\d+]/g, '');
-/** WhatsApp wants the country too: 017… is a number of Bangladesh. */
-const abroad = (phone) => digits(phone).replace(/^\+/, '').replace(/^00/, '').replace(/^0(?=1\d{9}$)/, '880');
 
 /** The link is shown once. The server keeps only a fingerprint of it. */
 function Link({ made, org, onClose }) {
@@ -30,8 +28,8 @@ function Link({ made, org, onClose }) {
       <input className="link-box" aria-label="Link for the driver" readOnly value={url} onFocus={(e) => e.target.select()} />
       <div className="row wrap">
         <button onClick={copy}>Copy the link</button>
-        <a className="button-link" target="_blank" rel="noreferrer" href={`https://wa.me/${made.phone ? abroad(made.phone) : ''}?text=${encodeURIComponent(text)}`}>Send by WhatsApp</a>
-        <a className="button-link" href={`sms:${digits(made.phone ?? '')}?body=${encodeURIComponent(text)}`}>Send by SMS</a>
+        <a className="button-link" target="_blank" rel="noreferrer" href={whatsapp(made.phone, text)}>Send by WhatsApp</a>
+        <a className="button-link" href={sms(made.phone, text)}>Send by SMS</a>
         {copied && <span className="muted" role="status">{copied}</span>}
       </div>
       {local && <p className="note">You opened Routewell on this computer only, so this link works on no other phone. Open it at its public https address to send links.</p>}

@@ -45,17 +45,18 @@ export default function SeatMap({ tripId, go }) {
               <p className="muted small">Booked and not here yet {map.reserved} · Without a booking {map.walkOn} · Free {map.free}{!map.booking && ' · Riders do not book on this type'}</p>
             </section>
             <section className="box">
-              {moving ? <><h2>Move {moving.name}</h2><p className="muted">Press a free seat.</p><button className="ghost" onClick={() => setMoving(null)}>Do not move</button></>
+              {moving ? <><h2>Move {moving.name || 'the passenger'}</h2><p className="muted">Press a free seat.</p><button className="ghost" onClick={() => setMoving(null)}>Do not move</button></>
                 : !seat ? <p className="muted">Press a seat to see who has it.</p>
                   : <>
                     <h2>Seat {seat.seat}</h2>
                     {who && <>
-                      <strong>{who.name}</strong>
+                      <strong>{who.name || 'Passenger without a booking'}</strong>
                       <p className="muted small">{[who.memberId, who.stop && `gets on at ${who.stop}`, who.state === 'boarded' ? `boarded ${fmtTime(who.boardedAt)}` : `booked ${fmtTime(who.at)}`].filter(Boolean).join(' · ')}</p>
                       {map.active && <div className="row wrap">
                         {who.state === 'reserved' && <button disabled={busy} onClick={() => change(who, { state: 'boarded' })}>On board</button>}
                         <button className="ghost" disabled={busy} onClick={() => setMoving(who)}>Move seat</button>
-                        <button className="danger" disabled={busy} onClick={() => change(who, { state: 'absent' })}>Mark absent</button>
+                        {who.name ? <button className="danger" disabled={busy} onClick={() => change(who, { state: 'absent' })}>Mark absent</button>
+                          : <button className="ghost" disabled={busy} onClick={() => act(`/trips/${tripId}/seats/${seat.seat}`, 'PUT', { taken: false })}>Got off</button>}
                       </div>}
                     </>}
                     {seat.state === 'free' && map.active && (

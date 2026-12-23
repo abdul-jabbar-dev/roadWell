@@ -2,7 +2,8 @@
 import { randomInt } from 'node:crypto';
 import express from 'express';
 import { z } from 'zod';
-import { all, get, run, isDuplicate } from './db.js';
+import { all, get, run, isDuplicate, bool } from './db.js';
+import { orgOf } from './orgs.js';
 import { requireAuth } from './auth.js';
 import { may, inScope, scopeSql, isRider, forRiders } from './scope.js';
 import { pickBranch } from './branches.js';
@@ -11,7 +12,7 @@ import { seatLabels, seatsOut, offeredSeats, freeSeats } from './seats.js';
 import { toOrg, busUpdate } from './realtime.js';
 import { rulesOf, routeRules } from './rules.js';
 import { note, diff } from './activity.js';
-import { filesOn, saveFile, readFile, removeFiles, typeOf, MAX_PICTURE } from './files.js';
+import { readFile, removeFiles, typeOf } from './files.js';
 
 export const transportApi = express.Router();
 const anyUser = requireAuth(), adminLogin = requireAuth(['admin']);
@@ -39,24 +40,24 @@ export function inTurn(key, work) {
 }
 
 // ---------- transport types ----------
-const NEEDS = ['seats', 'cod', 'code', 'photo', 'sign'];
+const NEEDS = ['seats', 'cod'];
 const CARRIES = { passenger: ['seats'], parcel: ['load_kg'], mixed: ['seats', 'load_kg'] };
 const USUAL = [
   ['Bus', 'passenger', 52, null, ['seats']], ['Minibus', 'passenger', 32, null, ['seats']], ['Microbus', 'passenger', 12, null, ['seats']],
-  ['Pickup', 'parcel', null, 1000, ['cod', 'code']], ['Covered van', 'parcel', null, 3000, ['cod', 'code']], ['Staff bus with parcel', 'mixed', 52, 500, ['seats', 'code']],
+  ['Pickup', 'parcel', null, 1000, ['cod']], ['Covered van', 'parcel', null, 3000, ['cod']], ['Staff bus with parcel', 'mixed', 52, 500, ['seats']],
 ];
 const typeFields = {
   name: z.string().trim().min(2).max(60), category: z.enum(['passenger', 'parcel', 'mixed']),
   seats: z.number().int().min(1).max(200).nullable(), load_kg: z.number().int().min(1).max(100_000).nullable(),
   needs: z.array(z.enum(NEEDS)).max(NEEDS.length), status: z.enum(['active', 'draft']),
 };
-const typeView = (t) => ({ id: t.id, name: t.name, category: t.category, seats: t.seats, loadKg: t.load_kg, needs: JSON.parse(t.needs), status: t.status });
+const typeView = (t) => ({ id: t.id, name: t.name, category: t.category, seats: t.seats, loadKg: t.load_kg, needs: JSON.parse(t.needs).filter((n) => NEEDS.includes(n)), status: t.status });
 /** The type as it is stored: only what its category carries. */
 function tidyType(t) {
   const missing = CARRIES[t.category].find((k) => t[k] == null);
   if (missing) return no(400, missing === 'seats' ? 'How many seats does it have?' : 'How many kg may it carry?');
   const passengers = t.category !== 'parcel', parcels = t.category !== 'passenger';
-  return { ...t, seats: passengers ? t.seats : null, load_kg: parcels ? t.load_kg : null, needs: JSON.stringify([...new Set(t.needs)].filter((n) => (n === 'seats' ? passengers : parcels))) };
+  return { ...t, seats: passengers ? t.seats : null, load_kg: parcels ? t.load_kg : null, needs: JSON.stringify([...new Set(t.needs)].filter((n) => NEEDS.includes(n) && (n === 'seats' ? passengers : parcels))) };
 }
 const ownType = (req) => get('SELECT * FROM transport_types WHERE id = ? AND org_id = ?', idOf(req.params.id), req.user.orgId);
 const saveType = (orgId, t) => get('INSERT INTO transport_types (org_id,name,category,seats,load_kg,needs,status,created_at) VALUES (?,?,?,?,?,?,?,?) RETURNING id', orgId, t.name, t.category, t.seats, t.load_kg, t.needs, t.status, Date.now());
@@ -147,22 +148,25 @@ export const taken = (tripId) => all("SELECT * FROM trip_seats WHERE trip_id = ?
 
 transportApi.get('/trips/:id/seats', anyUser, async (req, res) => {
   const d = await tripFor(req);
-  const plan = d && (await layout(d));
-  if (!d) return answer(res, noTrip);
-  if (!plan) return answer(res, no(409, 'This trip has no seat map. Its vehicle needs a transport type with seats.'));
+  answer(res, d ? await seatMap(d.id, req.user) : noTrip);
+});
+/** The seats as they are now. Whoever changes one gets this as the answer; `rev` is the one of the live trip, so a page knows if it has the newest. */
+async function seatMap(tripId, user) {
+  const d = await get('SELECT * FROM dispatches WHERE id = ?', tripId), plan = await layout(d), rev = activeTrip(d.bus_id)?.rev;
+  if (!plan) return no(409, 'This trip has no seat map. Its vehicle needs a transport type with seats.');
   const [rows, load] = await Promise.all([all('SELECT * FROM trip_seats WHERE trip_id = ? ORDER BY id', d.id), loadOfTrip(d.id)]);
   const show = (r) => ({ id: r.id, seat: r.seat, name: r.name, memberId: r.member_id, stop: r.stop_name, state: r.state, at: r.created_at, boardedAt: r.boarded_at });
-  const rider = isRider(req.user), mine = rows.findLast((r) => r.user_id === req.user.id && r.state !== 'absent');
-  res.json({
-    tripId: d.id, active: runs(d), booking: plan.booking, offered: plan.offered, boarded: load.boarded, reserved: load.reserved, walkOn: d.walk_on, free: plan.free(load),
+  const rider = isRider(user), mine = rows.findLast((r) => r.user_id === user.id && r.state !== 'absent');
+  return { status: 200, data: {
+    tripId: d.id, rev, active: runs(d), booking: plan.booking, offered: plan.offered, boarded: load.boarded, reserved: load.reserved, walkOn: d.walk_on, free: plan.free(load),
     seats: plan.labels.map((seat) => {
       const r = rows.find((x) => x.seat === seat && x.state !== 'absent');
       return { seat, state: plan.out.includes(seat) ? 'out' : r?.state ?? 'free', ...(r && !rider && { booking: show(r) }) }; // riders are not told who sits where
     }),
     mine: mine ? { seat: mine.seat, state: mine.state, stop: mine.stop_name } : null,
     ...(!rider && { absent: rows.filter((r) => r.state === 'absent').map(show) }),
-  });
-});
+  } };
+}
 
 /** Give someone a seat: this one, or the first that is free. */
 export async function giveSeat(tripId, who, wanted) {
@@ -174,11 +178,13 @@ export async function giveSeat(tripId, who, wanted) {
     if (who.user_id && !plan.booking) return no(409, 'Seats are not booked on this trip. Just get on.');
     const rows = await taken(d.id);
     if (who.user_id && rows.some((r) => r.user_id === who.user_id)) return no(409, 'You already have a seat on this trip');
-    if (!plan.free(await loadOfTrip(d.id))) return no(409, 'No seat is free any more');
+    const load = await loadOfTrip(d.id), stands = !plan.free(load) && who.here && d.walk_on > 0 && plan.free(load, d.walk_on - 1); // one who stood sits down now
+    if (!plan.free(load) && !stands) return no(409, 'No seat is free any more', 'full');
     const used = new Set([...plan.out, ...rows.map((r) => r.seat)]);
     const seat = wanted ?? plan.labels.find((s) => !used.has(s));
     if (!seat || used.has(seat)) return no(409, 'This seat is taken. Choose another one.');
-    const { id } = await get('INSERT INTO trip_seats (org_id,trip_id,seat,user_id,name,member_id,stop_name,created_at) VALUES (?,?,?,?,?,?,?,?) RETURNING id', d.org_id, d.id, seat, who.user_id ?? null, who.name, who.member_id ?? null, who.stop ?? null, Date.now());
+    if (stands) await run('UPDATE dispatches SET walk_on = walk_on - 1 WHERE id = ?', d.id);
+    const { id } = await get('INSERT INTO trip_seats (org_id,trip_id,seat,user_id,name,member_id,stop_name,state,created_at,boarded_at) VALUES (?,?,?,?,?,?,?,?,?,?) RETURNING id', d.org_id, d.id, seat, who.user_id ?? null, who.name, who.member_id ?? null, who.stop ?? null, who.here ? 'boarded' : 'reserved', Date.now(), who.here ? Date.now() : null);
     busUpdate(await refreshLoad(d.id));
     return { status: 201, data: { id, seat } };
   });
@@ -211,6 +217,23 @@ transportApi.post('/trips/:id/seats', anyUser, async (req, res) => {
   const d = await tripFor(req, true);
   answer(res, d ? await giveSeat(d.id, { name: b.name }, b.seat) : noTrip);
 });
+// One tap on the seat plan: somebody without a booking sits there, or not any more. Says how it is, not what to change, so a message that comes twice does no harm.
+transportApi.put('/trips/:id/seats/:seat', anyUser, async (req, res) => {
+  const b = parse(z.object({ taken: z.boolean() }), req.body, res);
+  if (!b) return;
+  const d = await tripFor(req, true), seat = String(req.params.seat).toUpperCase();
+  if (!d) return answer(res, noTrip);
+  const now = (await taken(d.id)).find((r) => r.seat === seat), nobody = now && !now.user_id && !now.name;
+  if (now && !nobody) return answer(res, no(409, 'Someone has booked this seat'));
+  if (b.taken && !now) {
+    const r = await giveSeat(d.id, { name: '', here: true }, seat);
+    if (r.error) return answer(res, r);
+  } else if (!b.taken && now) {
+    await run("DELETE FROM trip_seats WHERE id = ? AND name = '' AND user_id IS NULL", now.id);
+    busUpdate(await refreshLoad(d.id));
+  }
+  answer(res, await seatMap(d.id, req.user));
+});
 transportApi.patch('/trips/:id/seats/:booking', anyUser, async (req, res) => {
   const b = parse(z.object({ seat: seatSchema.optional(), state: z.enum(['reserved', 'boarded', 'absent']).optional() }), req.body, res);
   if (!b) return;
@@ -220,17 +243,20 @@ transportApi.patch('/trips/:id/seats/:booking', anyUser, async (req, res) => {
     const cur = await get('SELECT * FROM trip_seats WHERE id = ? AND trip_id = ?', idOf(req.params.booking), d.id), plan = await layout(d);
     if (!cur || !plan) return no(404, 'No such booking');
     if (!runs(d)) return no(409, 'This trip is over');
-    const seat = b.seat ?? cur.seat, state = b.state ?? cur.state;
+    let seat = b.seat ?? cur.seat;
+    const state = b.state ?? cur.state;
     if (!plan.labels.includes(seat)) return no(400, 'No such seat');
     if (state !== 'absent') {
+      const others = (await taken(d.id)).filter((r) => r.id !== cur.id), used = new Set([...plan.out, ...others.map((r) => r.seat)]);
+      if (cur.state === 'absent' && !b.seat && used.has(seat)) seat = plan.labels.find((s) => !used.has(s)) ?? seat; // came after all, but somebody else sits there now
       if (plan.out.includes(seat)) return no(409, 'This seat is out of service');
-      if ((await taken(d.id)).some((r) => r.id !== cur.id && (r.seat === seat || (cur.user_id && r.user_id === cur.user_id)))) return no(409, 'This seat is taken. Choose another one.');
+      if (others.some((r) => r.seat === seat || (cur.user_id && r.user_id === cur.user_id))) return no(409, 'This seat is taken. Choose another one.');
       const { walk_on: walkOn } = await get('SELECT walk_on FROM dispatches WHERE id = ?', d.id);
-      if (cur.state === 'absent' && !plan.free(await loadOfTrip(d.id), walkOn)) return no(409, 'No seat is free any more');
+      if (cur.state === 'absent' && !plan.free(await loadOfTrip(d.id), walkOn)) return no(409, 'No seat is free any more', 'full');
     }
     await run('UPDATE trip_seats SET seat = ?, state = ?, boarded_at = ? WHERE id = ?', seat, state, state === 'boarded' ? cur.boarded_at ?? Date.now() : null, cur.id);
     busUpdate(await refreshLoad(d.id));
-    return null;
+    return seatMap(d.id, req.user);
   }));
 });
 transportApi.delete('/trips/:id/seats/:booking', anyUser, async (req, res) => {
@@ -248,7 +274,8 @@ transportApi.post('/trips/:id/walk-on', anyUser, async (req, res) => {
   if (!runs(d)) return answer(res, no(409, 'This trip is over'));
   await run('UPDATE dispatches SET walk_on = ? WHERE id = ?', b.count, d.id);
   busUpdate(await refreshLoad(d.id));
-  answer(res);
+  const m = await seatMap(d.id, req.user);
+  answer(res, m.error ? null : m); // people are counted on a trip without a seat plan too
 });
 
 transportApi.put('/admin/buses/:id/seats-out', need('buses'), async (req, res) => {
@@ -274,20 +301,21 @@ const parcelFields = {
   item: text(120), weight_kg: z.number().positive().max(100_000), sender_name: text(80), sender_phone: z.union([z.literal(''), phoneNumber]),
   receiver_name: text(80), receiver_phone: phoneNumber, pickup: text(120), dropoff: text(120), cod_amount: z.number().int().min(0).max(10_000_000),
   route_id: z.number().int().positive().nullable(), direction: z.enum(['incoming', 'outgoing']).nullable(),
+  secure: z.boolean(), // the driver needs the code of the receiver
 };
 const COLUMNS = Object.keys(parcelFields);
+const stored = (v) => (typeof v === 'boolean' ? bool(v) : v);
 const nameOfRoute = async (id) => (id == null ? null : (await get('SELECT name FROM routes WHERE id = ?', id))?.name);
 const MAX_TRIES = 5;
 const JOINED = `SELECT p.*, d.ended_at AS trip_ended, d.driver_id, d.bus_id, d.plan AS trip_plan, b.name AS bus_name, u.name AS driver_name, r.name AS route_name FROM parcels p
   LEFT JOIN routes r ON r.id = p.route_id
   LEFT JOIN dispatches d ON d.id = p.trip_id LEFT JOIN buses b ON b.id = d.bus_id LEFT JOIN users u ON u.id = d.driver_id`;
-const needsOf = (p) => parsePlan(p.trip_plan)?.needs ?? [];
 const forDriver = (p) => ({
   id: p.id, item: p.item, weightKg: p.weight_kg, senderName: p.sender_name, senderPhone: p.sender_phone, receiverName: p.receiver_name, receiverPhone: p.receiver_phone,
   pickup: p.pickup, dropoff: p.dropoff, cod: p.cod_amount, status: p.status, note: p.note, receivedBy: p.received_by, cashTaken: p.cash_taken, doneAt: p.done_at,
-  needsCode: needsOf(p).includes('code'), proof: filesOn, needsPhoto: filesOn && needsOf(p).includes('photo'), needsSign: filesOn && needsOf(p).includes('sign'), photo: !!p.proof_photo, sign: !!p.proof_sign, locked: p.code_tries >= MAX_TRIES, tripId: p.trip_id,
+  needsCode: !!p.secure, locked: p.code_tries >= MAX_TRIES, tripId: p.trip_id,
 });
-const forOffice = (p) => ({ ...forDriver(p), code: p.code, branchId: p.branch_id ?? null, createdAt: p.created_at, routeId: p.route_id ?? null, routeName: p.route_name, direction: p.direction, busName: p.bus_name, driverName: p.driver_name, tripOver: !!p.trip_ended });
+const forOffice = (p) => ({ ...forDriver(p), secure: !!p.secure, code: p.secure ? p.code : null, photo: !!p.proof_photo, sign: !!p.proof_sign, branchId: p.branch_id ?? null, createdAt: p.created_at, routeId: p.route_id ?? null, routeName: p.route_name, direction: p.direction, busName: p.bus_name, driverName: p.driver_name, tripOver: !!p.trip_ended });
 export const ownParcel = async (req) => { const p = await get(`${JOINED} WHERE p.id = ? AND p.org_id = ?`, idOf(req.params.id), req.user.orgId); return p && inScope(req.user, p.branch_id) ? p : null; };
 const label = (p) => `#${p.id} ${p.item}`;
 const about = (p) => ['parcel', p.id, label(p)];
@@ -304,12 +332,12 @@ const noParcel = no(404, 'No such parcel');
 /** Tell the open screens, and the trip it was or is on. */
 export async function moved(orgId, ...trips) {
   for (const t of new Set(trips.filter(Boolean))) busUpdate(await refreshLoad(t));
-  toOrg(orgId, 'parcels', {});
+  toOrg(orgId, 'parcels', { trips: trips.filter(Boolean) }); // a driver asks again only for their own
 }
 /** `work(parcel)` for a parcel of this office, one at a time. */
 const withParcel = (req, res, work) => inTurn(`parcel${idOf(req.params.id)}`, async () => { const p = await ownParcel(req); return p ? work(p) : noParcel; }).then((r) => answer(res, r));
 
-// ---------- proof of delivery ----------
+// ---------- pictures of earlier deliveries: taken until the end of 2026, kept for 90 days ----------
 const PROOF = { photo: 'proof_photo', sign: 'proof_sign' };
 const proofColumn = (req) => (Object.hasOwn(PROOF, req.params.kind) ? PROOF[req.params.kind] : null);
 const filesOf = (p) => [p.proof_photo, p.proof_sign].filter(Boolean);
@@ -329,12 +357,12 @@ transportApi.get('/admin/parcels', need('trips'), async (req, res) => {
   res.json((await all(`${JOINED} WHERE p.org_id = ? AND (p.status <> 'delivered' OR p.done_at > ?)${scope} ORDER BY p.id DESC LIMIT 1000`, req.user.orgId, Date.now() - KEEP_LISTED_MS, ...args)).map(forOffice));
 });
 transportApi.post('/admin/parcels', need('trips'), async (req, res) => {
-  const d = parse(z.object({ ...parcelFields, sender_phone: parcelFields.sender_phone.default(''), cod_amount: parcelFields.cod_amount.default(0), route_id: parcelFields.route_id.default(null), direction: parcelFields.direction.default(null), branch_id: z.number().int().nullable().optional() }), req.body, res);
+  const d = parse(z.object({ ...parcelFields, sender_phone: parcelFields.sender_phone.default(''), cod_amount: parcelFields.cod_amount.default(0), route_id: parcelFields.route_id.default(null), direction: parcelFields.direction.default(null), secure: parcelFields.secure.default(!!orgOf(req.user.orgId).secure_parcels), branch_id: z.number().int().nullable().optional() }), req.body, res);
   if (!d || (await badRoute(d.route_id, req, res))) return;
   const branch = await pickBranch(d.branch_id, req, res);
   if (branch === undefined) return;
   const { id } = await get(`INSERT INTO parcels (org_id,branch_id,code,created_at,${COLUMNS.join(',')}) VALUES (?,?,?,?,${COLUMNS.map(() => '?').join(',')}) RETURNING id`,
-    req.user.orgId, branch, String(randomInt(10_000)).padStart(4, '0'), Date.now(), ...COLUMNS.map((c) => d[c]));
+    req.user.orgId, branch, String(randomInt(10_000)).padStart(4, '0'), Date.now(), ...COLUMNS.map((c) => stored(d[c])));
   await moved(req.user.orgId);
   await note(req.user, branch, `Added parcel #${id} ${d.item}`, about({ id, item: d.item }), ['route', d.route_id, await nameOfRoute(d.route_id)]);
   answer(res, { status: 201, data: { id } });
@@ -343,8 +371,8 @@ transportApi.patch('/admin/parcels/:id', need('trips'), async (req, res) => {
   const d = parse(z.object(parcelFields).partial(), req.body, res);
   if (d && !(await badRoute(d.route_id, req, res))) await withParcel(req, res, async (p) => {
     if (p.status !== 'waiting') return no(409, 'Take it off the trip before you change it');
-    await run(`UPDATE parcels SET ${COLUMNS.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`, ...COLUMNS.map((c) => (d[c] === undefined ? p[c] : d[c])), p.id);
-    const what = await diff(p, d, { item: 'Item', weight_kg: 'Kilos', cod_amount: 'Cash to take', pickup: 'From', dropoff: 'To', route_id: ['Route', 'routes'], direction: 'Direction', sender_name: ['Sender', 'hidden'], sender_phone: ['Sender’s phone', 'hidden'], receiver_name: ['Receiver', 'hidden'], receiver_phone: ['Receiver’s phone', 'hidden'] });
+    await run(`UPDATE parcels SET ${COLUMNS.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`, ...COLUMNS.map((c) => stored(d[c] === undefined ? p[c] : d[c])), p.id);
+    const what = await diff(p, d, { item: 'Item', weight_kg: 'Kilos', cod_amount: 'Cash to take', secure: ['Code of the receiver', 'yes'], pickup: 'From', dropoff: 'To', route_id: ['Route', 'routes'], direction: 'Direction', sender_name: ['Sender', 'hidden'], sender_phone: ['Sender’s phone', 'hidden'], receiver_name: ['Receiver', 'hidden'], receiver_phone: ['Receiver’s phone', 'hidden'] });
     if (what) await note(req.user, p.branch_id, `Changed parcel ${label(p)}. ${what}`, about(p));
     return moved(p.org_id);
   });
@@ -417,10 +445,13 @@ transportApi.post('/admin/parcels/:id/unload', need('trips'), (req, res) => with
   return moved(p.org_id, p.trip_id);
 }));
 
-const handOver = z.object({ received_by: text(80), code: z.string().trim().max(10).optional(), cash_taken: z.boolean().default(false) });
-async function deliver(user, p, b) {
-  await run("UPDATE parcels SET status = 'delivered', received_by = ?, cash_taken = ?, done_at = ?, note = '' WHERE id = ?", b.received_by, p.cod_amount || null, Date.now(), p.id);
-  await note(user, p.branch_id, `Delivered parcel ${label(p)}${p.cod_amount ? `, ৳${p.cod_amount} taken` : ''}`, about(p), ...onTrip({ id: p.trip_id, bus_id: p.bus_id, bus_name: p.bus_name }));
+const handOver = z.object({ received_by: z.string().trim().max(80).default(''), code: z.string().trim().max(10).optional(), cash_taken: z.boolean().default(false), cash: z.number().int().min(0).max(10_000_000).optional() });
+/** `b.cash`: what was really taken. `b.cash_taken`: all that was asked. With a code only all of it will do. */
+async function deliver(user, p, b, exact) {
+  const cash = (exact ? null : b.cash) ?? (b.cash_taken && p.cod_amount ? p.cod_amount : null);
+  if (p.cod_amount > 0 && cash == null) return no(409, `Take ৳${p.cod_amount} first`);
+  await run("UPDATE parcels SET status = 'delivered', received_by = ?, cash_taken = ?, done_at = ?, note = '' WHERE id = ?", b.received_by || p.receiver_name, cash, Date.now(), p.id);
+  await note(user, p.branch_id, `Delivered parcel ${label(p)}${cash != null ? `, ৳${cash} taken${cash < p.cod_amount ? ` of ৳${p.cod_amount}` : ''}` : ''}`, about(p), ...onTrip({ id: p.trip_id, bus_id: p.bus_id, bus_name: p.bus_name }));
   return moved(p.org_id, p.trip_id);
 }
 // The office can finish one by hand, for a driver whose phone is off.
@@ -428,7 +459,6 @@ transportApi.post('/admin/parcels/:id/deliver', need('trips'), async (req, res) 
   const b = parse(handOver, req.body, res);
   if (b) await withParcel(req, res, (p) => {
     if (!['on_trip', 'failed'].includes(p.status)) return no(409, 'It is not on a trip');
-    if (p.cod_amount > 0 && !b.cash_taken) return no(409, `Say that ৳${p.cod_amount} was taken first`);
     return deliver(req.user, p, b);
   });
 });
@@ -449,17 +479,15 @@ const withMine = (req, res, work) => inTurn(`parcel${idOf(req.params.id)}`, asyn
 transportApi.post('/driver/parcels/:id/deliver', driver, async (req, res) => {
   const b = parse(handOver, req.body, res);
   if (b) await withMine(req, res, async (p) => {
-    if (p.cod_amount > 0 && !b.cash_taken) return no(409, `Take ৳${p.cod_amount} first`);
-    if (filesOn && needsOf(p).includes('photo') && !p.proof_photo) return no(409, 'Take a photo of the parcel first');
-    if (filesOn && needsOf(p).includes('sign') && !p.proof_sign) return no(409, 'Let the receiver sign first');
-    if (needsOf(p).includes('code')) {
+    if (p.secure) {
+      if (p.cod_amount > 0 && !b.cash_taken) return no(409, `Take ৳${p.cod_amount} first`); // before the code: this is no wrong try
       if (p.code_tries >= MAX_TRIES) return no(409, 'Too many wrong codes. Call the office.', 'locked');
       if (b.code !== p.code) {
         await run('UPDATE parcels SET code_tries = code_tries + 1 WHERE id = ?', p.id);
         return no(409, 'Wrong code. Ask the receiver again.', 'wrong_code');
       }
     }
-    return deliver(req.user, p, b);
+    return deliver(req.user, p, b, !!p.secure);
   });
 });
 transportApi.post('/driver/parcels/:id/failed', driver, async (req, res) => {
@@ -468,18 +496,6 @@ transportApi.post('/driver/parcels/:id/failed', driver, async (req, res) => {
     await run("UPDATE parcels SET status = 'failed', note = ? WHERE id = ?", b.reason, p.id);
     await note(req.user, p.branch_id, `Could not deliver parcel ${label(p)}: ${b.reason}`, about(p), ...onTrip({ id: p.trip_id, bus_id: p.bus_id, bus_name: p.bus_name }));
     return moved(p.org_id, p.trip_id);
-  });
-});
-// Sent before the parcel is handed over, so a slow connection never leaves a delivery without the proof it needs.
-transportApi.put('/driver/parcels/:id/proof/:kind', driver, express.raw({ type: () => true, limit: MAX_PICTURE }), async (req, res) => {
-  const column = proofColumn(req);
-  if (!column || !filesOn) return answer(res, no(404, 'Not available'));
-  const type = typeOf(req.body);
-  if (!type?.startsWith('image/')) return answer(res, no(400, 'Send a JPEG or PNG picture'));
-  await withMine(req, res, async (p) => {
-    const name = await saveFile(`${p.org_id}/parcels/${p.id}`, req.params.kind, { bytes: req.body, type });
-    await run(`UPDATE parcels SET ${column} = ? WHERE id = ?`, name, p.id);
-    if (p[column]) await forget([p[column]]);
   });
 });
 transportApi.get('/admin/parcels/:id/proof/:kind', need('trips'), async (req, res) => {

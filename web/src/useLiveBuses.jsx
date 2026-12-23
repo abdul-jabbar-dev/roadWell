@@ -38,7 +38,7 @@ export function LiveProvider({ children }) {
   const [allBoard, setBoard] = useState(null);
   const [buses, setBuses] = useState({});
   const [connected, setConnected] = useState(false);
-  const [cargo, setCargo] = useState(0); // bumps when a parcel changes
+  const [cargo, setCargo] = useState({}); // trip id -> how often its parcels changed; a new object for every change, also of parcels without a trip
   const [waiting, setWaiting] = useState({}); // stop id -> how many riders are waiting there
   const [allPlaces, setPlaces] = useState([]); // saved places, for the office only
   const socket = useRef(null);
@@ -64,7 +64,7 @@ export function LiveProvider({ children }) {
     s.on('disconnect', () => setConnected(false));
     s.on('buses:snapshot', (list) => setBuses((prev) => Object.fromEntries(list.map((b) => [b.busId, merge(prev[b.busId], b)]))));
     s.on('waiting', setWaiting);
-    s.on('parcels', () => setCargo((n) => n + 1));
+    s.on('parcels', ({ trips }) => setCargo((c) => ({ ...c, ...Object.fromEntries(trips.map((id) => [id, (c[id] ?? 0) + 1])) })));
     s.on('bus:update', (b) => setBuses((prev) => ({ ...prev, [b.busId]: merge(prev[b.busId], b) })));
     return () => s.close();
   }, []);
