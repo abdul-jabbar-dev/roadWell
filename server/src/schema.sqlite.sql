@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS organizations (
   trial_until INTEGER NOT NULL DEFAULT 0,
   trial_phone TEXT,                          -- 01XXXXXXXXX, of the person who started the trial
   rules TEXT,                                -- JSON {"rest": {"level": "warn", "value": 30}}; NULL: as in rules.js
+  costs INTEGER NOT NULL DEFAULT 0,          -- show costs, prices and cash on delivery
   created_at INTEGER NOT NULL                 -- epoch ms, like every time below
 );
 
@@ -66,6 +67,7 @@ CREATE TABLE IF NOT EXISTS users (
   vendor_id INTEGER REFERENCES vendors(id) ON DELETE SET NULL,          -- whose driver, or whose login (admin_level vendor)
   driver_type TEXT NOT NULL DEFAULT 'permanent' CHECK (driver_type IN ('permanent','contract','temporary')),
   access_until INTEGER,                    -- after this the account no longer gets in; NULL: no end
+  guest INTEGER NOT NULL DEFAULT 0,        -- a driver from outside, see instant.js
   CHECK (role <> 'superadmin' OR org_id IS NULL)
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_users_member_id ON users(org_id, member_id) WHERE member_id IS NOT NULL;
@@ -160,6 +162,7 @@ CREATE TABLE IF NOT EXISTS buses (
   km_per_l REAL,                           -- what it should drive on a litre
   service_due INTEGER,                     -- when the next service is
   blocked INTEGER NOT NULL DEFAULT 0,      -- no trips, for example because a paper has ended
+  guest INTEGER NOT NULL DEFAULT 0,        -- a vehicle from outside, see instant.js
   UNIQUE (org_id, plate)
 );
 
@@ -448,3 +451,42 @@ CREATE TABLE IF NOT EXISTS activity_items (
   PRIMARY KEY (kind, item_id, activity_id)
 );
 CREATE INDEX IF NOT EXISTS idx_activity_items_line ON activity_items(activity_id);
+
+-- Locations with a name, to choose from while a route or trip is made: a branch, a depot, a factory. Changing one changes no route.
+CREATE TABLE IF NOT EXISTS places (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  org_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  branch_id INTEGER REFERENCES branches(id) ON DELETE CASCADE, -- NULL: for every branch
+  name TEXT NOT NULL,
+  kind TEXT NOT NULL,                      -- see places.js
+  lat REAL NOT NULL,
+  lng REAL NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_places_org ON places(org_id);
+
+-- One trip of a vehicle and driver from outside, over a private link. The trip is made when the driver starts. See instant.js.
+CREATE TABLE IF NOT EXISTS instant_trips (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  org_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  branch_id INTEGER REFERENCES branches(id) ON DELETE SET NULL,
+  type_id INTEGER REFERENCES transport_types(id) ON DELETE SET NULL,
+  vehicle TEXT NOT NULL DEFAULT '',        -- what the office knows; the driver fills in the rest
+  plate TEXT NOT NULL DEFAULT '',
+  driver_name TEXT NOT NULL DEFAULT '',
+  driver_phone TEXT NOT NULL DEFAULT '',
+  to_name TEXT NOT NULL DEFAULT '',
+  to_lat REAL,                              -- NULL: nobody knows where it goes
+  to_lng REAL,
+  note TEXT NOT NULL DEFAULT '',
+  riders INTEGER NOT NULL DEFAULT 0,         -- riders see it on their map
+  token_hash TEXT NOT NULL UNIQUE,         -- of the link; the link itself is not kept
+  created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,                 -- it must be started before
+  cancelled_at INTEGER,
+  trip_id INTEGER REFERENCES dispatches(id) ON DELETE SET NULL
+);
+CREATE INDEX IF NOT EXISTS idx_instant_org ON instant_trips(org_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_instant_trip ON instant_trips(trip_id);

@@ -5,7 +5,12 @@ import 'leaflet/dist/leaflet.css';
 import '@fontsource-variable/overpass/wght.css';
 import './styles.css';
 import { SERVER } from './api.js';
+import { linkToken } from './guestLink.js';
 import App from './App.jsx';
+
+const GuestDriver = React.lazy(() => import('./GuestDriver.jsx'));
+const token = linkToken(); // a driver from outside, who has no account
+window.addEventListener('hashchange', () => { if (linkToken() !== token) window.location.reload(); });
 
 const sendWebLog = (message, detail) => {
   if (!message) return;
@@ -25,8 +30,8 @@ class Safe extends React.Component {
   componentDidCatch(e) { sendWebLog(e?.message, e?.stack); }
   render() {
     return this.state.broken
-      ? <div className="login"><div className="card"><strong>Something went wrong on this screen.</strong><p className="muted">We have been told about it. Your trips keep running.</p><button onClick={() => { window.location.hash = ''; window.location.reload(); }}>Start again</button></div></div>
+      ? <div className="login"><div className="card"><strong>Something went wrong on this screen.</strong><p className="muted">We have been told about it. Your trips keep running.</p><button onClick={() => { if (!token) window.location.hash = ''; window.location.reload(); }}>Start again</button></div></div>
       : this.props.children;
   }
 }
-createRoot(document.getElementById('root')).render(<Safe><App /></Safe>);
+createRoot(document.getElementById('root')).render(<Safe>{token ? <React.Suspense fallback={null}><GuestDriver token={token} /></React.Suspense> : <App />}</Safe>);

@@ -4,6 +4,7 @@ import { api, fmtTime } from './api.js';
 import { useLiveBuses } from './useLiveBuses.jsx';
 import { usePlace, homeBranch, BranchSelect } from './place.jsx';
 import { useGet } from './useGet.js';
+import { useOrg } from './brand.js';
 import Table from './Table.jsx';
 import Modal from './Modal.jsx';
 import ConfirmModal from './ConfirmModal.jsx';
@@ -61,6 +62,7 @@ export default function Parcels() {
 }
 
 function ParcelForm({ parcel: p, place, routes, onClose, onDone }) {
+  const { costs } = useOrg();
   const [f, setF] = useState({ item: p?.item ?? '', weight_kg: p?.weightKg ?? '', sender_name: p?.senderName ?? '', sender_phone: p?.senderPhone ?? '', receiver_name: p?.receiverName ?? '', receiver_phone: p?.receiverPhone ?? '', pickup: p?.pickup ?? '', dropoff: p?.dropoff ?? '', cod_amount: p?.cod ?? 0, route_id: p?.routeId ?? '', direction: p?.direction ?? '' });
   const [branch, setBranch] = useState(() => homeBranch(place));
   const [error, setError] = useState('');
@@ -79,7 +81,7 @@ function ParcelForm({ parcel: p, place, routes, onClose, onDone }) {
         <div className="pair"><label>Pick up from<input {...field('pickup')} required maxLength={120} /></label><label>Deliver to<input {...field('dropoff')} required maxLength={120} /></label></div>
         <div className="pair"><label>Sender<input {...field('sender_name')} required maxLength={80} /></label><label>Sender’s phone (optional)<input type="tel" {...field('sender_phone')} /></label></div>
         <div className="pair"><label>Receiver<input {...field('receiver_name')} required maxLength={80} /></label><label>Receiver’s phone<input type="tel" {...field('receiver_phone')} required /></label></div>
-        <label>Cash to take from the receiver (৳)<input type="number" min="0" step="1" {...field('cod_amount')} /></label>
+        {(costs || p?.cod > 0) && <label>Cash to take from the receiver (৳)<input type="number" min="0" step="1" {...field('cod_amount')} /></label>}
         <div className="pair"><label>Goes with the route (optional)<select {...field('route_id')}><option value="">Any trip</option>{routes.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></label><label>Direction<select {...field('direction')} disabled={!f.route_id}><option value="">Either way</option><option value="incoming">To the base</option><option value="outgoing">From the base</option></select></label></div>
         {f.route_id && <p className="muted small">{routes.find((r) => r.id === Number(f.route_id))?.rules?.auto_parcels ? 'It gets on the next trip of this route by itself.' : 'It is offered first for trips of this route. The rules of the route can make it get on by itself.'}</p>}
         {!p && <BranchSelect value={branch} onChange={setBranch} />}

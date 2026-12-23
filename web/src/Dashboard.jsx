@@ -12,6 +12,9 @@ import { usePlace, homeBranch, BranchSelect } from './place.jsx';
 
 const AUDIENCE = { all: null, regular: 'Regular riders', priority: 'Priority riders' };
 
+/** An instant trip without a destination has no stops: only its start is known. */
+const stopsOf = (t) => (t.stops.length ? t.stops : [{ id: 0, name: 'Start, then the driver’s own way', at: t.startAt }]);
+
 function status(trip, bus) {
   if (!trip.active) return trip.endReason === 'driver' ? ['wait', 'Ended early'] : trip.endReason === 'admin' ? ['done', 'Ended by admin'] : ['done', '✓ Finished'];
   if (!bus || bus.waiting) return trip.startAt > Date.now() ? ['plan', 'Scheduled'] : ['wait', 'Waiting for driver'];
@@ -23,7 +26,7 @@ function status(trip, bus) {
 function blocks(trips) {
   const out = new Map();
   for (const t of trips) {
-    const key = JSON.stringify([t.routeId, t.type, t.direction, t.audience, t.note, t.stops.map((s) => [s.name, fmtTime(s.at)])]);
+    const key = JSON.stringify([t.routeId, t.type, t.direction, t.audience, t.note, t.instant && t.id, t.stops.map((s) => [s.name, fmtTime(s.at)])]);
     out.set(key, [...(out.get(key) ?? []), t]);
   }
   return [...out.values()];
@@ -36,14 +39,14 @@ function Block({ trips, busById, onShow, isAdmin }) {
     <div className="board-row" role="row" style={{ '--route': t.color }}>
       <div className="board-route" role="cell">
         <strong>{t.routeName}</strong>
-        <span className="muted small">{t.routeId == null ? 'No fixed route' : t.direction === 'outgoing' ? '← From base' : '→ To base'}</span>
+        <span className="muted small">{t.instant ? 'Instant trip' : t.routeId == null ? 'No fixed route' : t.direction === 'outgoing' ? '← From base' : '→ To base'}</span>
         {t.type && t.type !== 'passenger' && <span className="pill plan">{TRIP_TYPE[t.type][0]}</span>}
         {t.custom && <span className="pill wait">Changed for this trip</span>}
         {t.note && <span className="small">⚠ {t.note}</span>}
         {trips.some((x) => x.active) && <button className="ghost small no-print" onClick={() => onShow(trips.find((x) => x.active))}>Show on map</button>}
       </div>
       <ol className="board-stops" role="cell">
-        {t.stops.map((s, i) => (
+        {stopsOf(t).map((s, i) => (
           <li key={s.id} className={passed.has(s.id) ? 'passed' : ''}>
             <time className={i === 0 ? 'first' : ''}>{fmtTime(s.at)}</time><span>{s.name}</span>{passed.has(s.id) && <em>✓</em>}
           </li>
@@ -133,7 +136,7 @@ function PrintSchedule({ day, trips, busById, notices }) {
             <tbody>
               {blocks(list).map((b) => {
                 const [t] = b;
-                const stops = t.stops;
+                const stops = stopsOf(t);
                 const passed = new Set(b.flatMap((x) => (x.active && busById[x.busId]?.passed) || []));
                 return stops.map((s, i) => (
                   <tr key={`${t.id}-${s.id}`}>

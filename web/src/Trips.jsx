@@ -12,6 +12,8 @@ import { iconOf, isPriority } from './busIcons.js';
 import { useLiveBuses } from './useLiveBuses.jsx';
 import { usePlace } from './place.jsx';
 import { To } from './links.jsx';
+import { InstantTrip, InstantList } from './Instant.jsx';
+import { useGet } from './useGet.js';
 import { ChangeTrip, MoveTrip, Checks, choice } from './TripChange.jsx';
 
 const toInput = (ms) => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
@@ -49,7 +51,7 @@ function PlacePicker({ places, onAdd }) {
 }
 
 export default function Trips({ types, onSeats, onNewRoute, focus, form, prefill, onForm, started }) {
-  const { routes, lines, lineOf, list, connected, version } = useLiveBuses();
+  const { routes, lines, lineOf, list, fleet, connected, version } = useLiveBuses();
   const { inPlace } = usePlace();
   const [drivers, setDrivers] = useState([]);
   const [base, setBase] = useState(null);
@@ -63,6 +65,7 @@ export default function Trips({ types, onSeats, onNewRoute, focus, form, prefill
   useEffect(() => { api('/base').then(setBase).catch((e) => setError(e.message)); }, []);
 
   const active = list.filter((b) => b.trip);
+  const instant = useGet('/admin/instant', 30_000), links = (instant.data ?? []).filter((r) => inPlace(r.branchId));
   const end = async (b) => {
     if (!confirm(`End the trip of ${b.name}?`)) return;
     setError('');
@@ -82,7 +85,7 @@ export default function Trips({ types, onSeats, onNewRoute, focus, form, prefill
       <aside className="panel" hidden={!!editing || !open}>
         <div className={`pill ${connected ? 'ok' : 'bad'}`}>{connected ? 'Live' : 'Reconnecting…'}</div>
         {error && <div className="error">{error}</div>}
-        {open && <NewTrip prefill={prefill} routes={routes} buses={list} drivers={drivers} base={base} onNewRoute={onNewRoute} onEdit={setEditing} onPreview={setPreview} onClose={closeForm} types={types} places={places} setPlaces={setPlaces} />}
+        {open && <NewTrip prefill={prefill} routes={routes} buses={fleet} drivers={drivers} base={base} onNewRoute={onNewRoute} onEdit={setEditing} onPreview={setPreview} onClose={closeForm} types={types} places={places} setPlaces={setPlaces} />}
       </aside>
       <BusMap lines={lines} lineOf={lineOf} buses={list} focus={look ?? focus} preview={preview} labels>
         {/* One child or none: any child means that an editor has the map. */}
@@ -98,21 +101,24 @@ export default function Trips({ types, onSeats, onNewRoute, focus, form, prefill
           <WaitingList />
           <Table rows={active} rowKey={(b) => b.trip.id} search="Search bus, route or driver" empty="No active trips. Create one with “New trip”." sort={{ key: 'start', down: false }}
             onRow={(b) => setLook({ busId: b.busId, routeId: b.routeId })}
-            tools={<><button onClick={() => onForm(true)}>+ New trip</button><span className={`pill ${connected ? 'ok' : 'bad'}`}>{connected ? 'Live' : 'Reconnecting…'}</span></>}
+            tools={<><button onClick={() => onForm(true)}>+ New trip</button><button className="ghost" onClick={() => setDialog({ kind: 'instant' })}>⚡ Instant trip</button><span className={`pill ${connected ? 'ok' : 'bad'}`}>{connected ? 'Live' : 'Reconnecting…'}</span></>}
             columns={[
               { key: 'start', label: 'Start', value: (b) => b.trip.startAt, cell: (b) => <><strong>{fmtTime(b.trip.startAt)}</strong><To kind="trip" id={b.trip.id} className="block small">Trip {b.trip.id}</To></> },
-              { key: 'route', label: 'Route', value: (b) => lineOf(b)?.name ?? b.trip.title, cell: (b) => <><i className="dot" style={{ background: lineOf(b)?.color }} /> {lineOf(b)?.name}{lineOf(b)?.custom && <span className="block small changed">⚠ {lineOf(b).note || 'Changed for this trip'}</span>}</> },
-              { key: 'way', label: 'Direction', value: (b) => (b.trip.title ? 'No fixed route' : b.trip.direction === 'outgoing' ? 'From base' : 'To base') },
-              { key: 'kind', label: 'Kind', value: (b) => TRIP_TYPE[b.trip.type][0], cell: (b) => <>{TRIP_TYPE[b.trip.type][0]}{b.trip.seats && <button className="link block small" onClick={() => onSeats(b.trip.id)}>{b.trip.seats.free} of {b.trip.seats.offered} seats free</button>}{b.trip.load && <span className="block muted small">{b.trip.load.parcels} {b.trip.load.parcels === 1 ? 'parcel' : 'parcels'}, {kilo(b.trip.load.kg)} of {kilo(b.trip.load.limit)}</span>}</> },
+              { key: 'route', label: 'Route', value: (b) => lineOf(b)?.name ?? b.trip.title, cell: (b) => <><i className="dot" style={{ background: lineOf(b)?.color }} /> {lineOf(b)?.name ?? b.trip.title}{lineOf(b)?.custom && <span className="block small changed">⚠ {lineOf(b).note || 'Changed for this trip'}</span>}</> },
+              { key: 'way', label: 'Direction', value: (b) => (b.trip.instant ? 'Driver’s own way' : b.trip.title ? 'No fixed route' : b.trip.direction === 'outgoing' ? 'From base' : 'To base') },
+              { key: 'kind', label: 'Kind', value: (b) => (b.trip.instant ? 'Instant trip' : TRIP_TYPE[b.trip.type][0]), cell: (b) => <>{b.trip.instant ? '⚡ Instant trip' : TRIP_TYPE[b.trip.type][0]}{b.trip.seats && <button className="link block small" onClick={() => onSeats(b.trip.id)}>{b.trip.seats.free} of {b.trip.seats.offered} seats free</button>}{b.trip.load && <span className="block muted small">{b.trip.load.parcels} {b.trip.load.parcels === 1 ? 'parcel' : 'parcels'}, {kilo(b.trip.load.kg)} of {kilo(b.trip.load.limit)}</span>}</> },
               { key: 'bus', label: 'Bus', value: (b) => `${b.name} ${b.plate}`, cell: (b) => <>{isPriority(b) && <span className="pill fc">★</span>} {iconOf(b).emoji} {b.name} <span className="muted small">{b.plate}</span></> },
               { key: 'driver', label: 'Driver', value: (b) => `${b.trip.driverName} ${b.trip.driverPhone ?? ''}`, cell: (b) => <>{b.trip.driverName}{b.trip.driverPhone && <a className="block small" href={`tel:${b.trip.driverPhone.replace(/[^\d+]/g, '')}`}>📞 {b.trip.driverPhone}</a>}</> },
               { key: 'next', label: 'Next stop', value: (b) => b.etas?.[0]?.name ?? null, cell: (b) => (b.etas?.[0] ? <>{b.etas[0].name} <span className="muted small">{fmtEta(b.etas[0].seconds)}</span></> : '—') },
-              { key: 'end', label: 'Arrives', value: (b) => b.trip.arrival ?? b.trip.expectedEnd, cell: (b) => fmtTime(b.trip.arrival ?? b.trip.expectedEnd) },
+              { key: 'end', label: 'Arrives', value: (b) => b.trip.arrival ?? b.trip.expectedEnd, cell: (b) => { const at = b.trip.arrival ?? b.trip.expectedEnd; return at ? fmtTime(at) : <span className="muted">Not known</span>; } },
               { key: 'status', label: 'Status', value: tripStatus, cell: (b) => <span className="pills"><span className={`pill ${tripTone(b)}`}>{tripStatus(b)}</span><StatusPill bus={b} /></span> },
-              { key: 'x', label: '', cell: (b) => <span className="row"><button className="ghost small" onClick={() => setDialog({ kind: 'change', bus: b })}>Change</button>{(b.trip.seats || b.trip.load) && <button className="ghost small" onClick={() => setDialog({ kind: 'move', bus: b })}>Move</button>}<button className="danger small" onClick={() => end(b)}>End</button></span> },
+              { key: 'x', label: '', cell: (b) => <span className="row">{!b.trip.instant && <button className="ghost small" onClick={() => setDialog({ kind: 'change', bus: b })}>Change</button>}{(b.trip.seats || b.trip.load) && <button className="ghost small" onClick={() => setDialog({ kind: 'move', bus: b })}>Move</button>}<button className="danger small" onClick={() => end(b)}>End</button></span> },
             ]} />
+          {instant.error && <div className="error" role="alert">{instant.error}</div>}
+          {links.length > 0 && <InstantList rows={links} reload={instant.reload} onError={setError} />}
         </section>
       )}
+      {dialog?.kind === 'instant' && <InstantTrip types={types} onClose={() => { setDialog(null); instant.reload(); }} />}
       {dialog?.kind === 'change' && <ChangeTrip bus={dialog.bus} drivers={drivers} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'move' && <MoveTrip tripId={dialog.bus.trip.id} name={dialog.bus.name} onClose={() => setDialog(null)} />}
     </div>
@@ -136,7 +142,7 @@ function NewTrip({ prefill, routes, buses, drivers, base, onNewRoute, onEdit, on
   const [parcels, setParcels] = useState([]); // waiting ones
   const [picked, setPicked] = useState([]);
   useEffect(() => { if (cargo) api('/admin/parcels').then((l) => setParcels(l.filter((p) => p.status === 'waiting'))).catch((e) => setError(e.message)); }, [cargo]);
-  const place = usePlace();
+  const place = usePlace(), { places: saved } = useLiveBuses();
   const loadable = parcels.filter((p) => place.inPlace(p.branchId) || p.branchId == null);
   const kg = loadable.filter((p) => picked.includes(p.id)).reduce((n, p) => n + p.weightKg, 0), over = kind?.loadKg != null ? kg - kind.loadKg : 0;
   const free = f.route === NO_ROUTE;
@@ -281,6 +287,7 @@ function NewTrip({ prefill, routes, buses, drivers, base, onNewRoute, onEdit, on
         <span className="muted small">{!places.length ? 'Click the map or search where the trip starts.' : places.length === 1 ? 'Now add where it goes.' : 'You can add more places between or after.'}</span>
         {places.map((p, i) => <div className="row" key={p.key}><input aria-label={`Name of place ${i + 1}`} placeholder={i ? 'Deliver to' : 'Start from'} value={p.name} maxLength={80} onChange={(e) => setPlaces(places.map((x) => (x === p ? { ...x, name: e.target.value } : x)))} /><button type="button" className="ghost small" aria-label={`Remove place ${i + 1}`} onClick={() => { setTyped({}); setPlaces(places.filter((x) => x !== p)); }}>✕</button></div>)}
         {base && !places.length && <button type="button" className="ghost" onClick={() => setPlaces([{ key: 1, name: base.name, lat: base.lat, lng: base.lng }])}>Start from {base.name}</button>}
+        {saved.length > 0 && places.length < 20 && <select aria-label="Add a saved place" value="" onChange={(e) => { const p = saved.find((x) => x.id === Number(e.target.value)); if (p) setPlaces([...places, { key: (places.at(-1)?.key ?? 0) + 1, name: p.name, lat: p.lat, lng: p.lng }]); }}><option value="">★ Add a saved place…</option>{saved.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>}
       </div>}
       {!usable.length && !free && <button type="button" className="ghost" onClick={onNewRoute}>Create a route first</button>}
       {(route || spots.length > 1) && !plan && !error && <p className="muted small">Planning the route…</p>}

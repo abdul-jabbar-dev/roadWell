@@ -1,5 +1,6 @@
 // Everything that looks back, or ahead: each tab is one question.
 import { usePlace } from './place.jsx';
+import { useOrg } from './brand.js';
 import Tabs from './Tabs.jsx';
 import History from './History.jsx';
 import ShiftEta from './ShiftEta.jsx';
@@ -7,8 +8,8 @@ import Activity from './Activity.jsx';
 import { Vendors, Fuel, Cost, Compliance } from './Fleet.jsx';
 
 export default function Reports({ sub, go }) {
-  const place = usePlace();
-  const tabs = [['history', 'Trip history'], ['shift', 'Shift ETA'], ...(place.can('buses') ? [['vendors', 'Vendors'], ['fuel', 'Fuel check'], ['cost', 'Trip cost'], ['compliance', 'Compliance']] : []), ['changes', 'Changes']];
+  const place = usePlace(), { costs } = useOrg();
+  const tabs = [['history', 'Trip history'], ['shift', 'Shift ETA'], ...(place.can('buses') ? [['vendors', 'Vendors'], ...(costs ? [['fuel', 'Fuel check'], ['cost', 'Trip cost']] : []), ['compliance', 'Compliance']] : []), ['changes', 'Changes']];
   const at = tabs.some(([id]) => id === sub) ? sub : 'history';
   return (
     <div className="overlay">

@@ -1,6 +1,7 @@
 // Reports about the vehicles: how vendors did, what fuel was used, what trips cost, and what ends soon.
 import { useState } from 'react';
 import { api, fmtDelay } from './api.js';
+import { useOrg } from './brand.js';
 import { usePlace } from './place.jsx';
 import { useLiveBuses } from './useLiveBuses.jsx';
 import { useGet } from './useGet.js';
@@ -29,7 +30,7 @@ export const vendorTrips = [
 ];
 /** What one vendor did in a month. The same card is on the vendor's own page. */
 export function Scorecard({ v }) {
-  const over = v.percent != null && v.percent >= v.target;
+  const { costs } = useOrg(), over = v.percent != null && v.percent >= v.target;
   return (
     <>
       <div className="figures">
@@ -39,26 +40,26 @@ export function Scorecard({ v }) {
         <div><span>Average delay</span><strong>{v.delaySec == null ? '—' : `${Math.round(v.delaySec / 60)} min`}</strong><small>per trip</small></div>
       </div>
       {v.percent != null && <div className="meter"><div><span>On time against the target ({v.target}%)</span><b>{v.percent}%</b></div><div className="track" role="img" aria-label={`${v.percent}% on time, target ${v.target}%`}><i style={{ width: `${v.percent}%` }} /><u style={{ left: `${v.target}%` }} /></div></div>}
-      <div className="need framed"><div><strong>Penalty, estimated</strong><span>{v.penalty ? `${taka(v.penaltyPer)} for each point below ${v.target}%` : 'None while the target is reached'}</span></div><strong className={v.penalty ? 'low' : 'good'}>{taka(v.penalty)}</strong></div>
-      <div className="need framed"><div><strong>Bill, estimated</strong><span>{many(v.trips, 'trip')} at {taka(v.rate)}{v.penalty ? ', less the penalty' : ''}</span></div><strong>{taka(v.bill)}</strong></div>
+      {costs && <><div className="need framed"><div><strong>Penalty, estimated</strong><span>{v.penalty ? `${taka(v.penaltyPer)} for each point below ${v.target}%` : 'None while the target is reached'}</span></div><strong className={v.penalty ? 'low' : 'good'}>{taka(v.penalty)}</strong></div>
+      <div className="need framed"><div><strong>Bill, estimated</strong><span>{many(v.trips, 'trip')} at {taka(v.rate)}{v.penalty ? ', less the penalty' : ''}</span></div><strong>{taka(v.bill)}</strong></div></>}
     </>
   );
 }
 
 export function Vendors({ go }) {
-  const place = usePlace();
+  const place = usePlace(), { costs } = useOrg();
   const [month, setMonth] = useMonth();
   const { data, error, reload } = useGet(`/admin/reports/vendors?month=${month}${branchOf(place)}`);
   const [chosen, setChosen] = useState(null);
   const [form, setForm] = useState(null);
   const vendors = data?.vendors ?? [], v = vendors.find((x) => x.id === chosen) ?? vendors[0];
   const save = () => download(`vendors-${month}.csv`, csv([
-    ['Vendor', 'Buses', 'Trips', 'On time %', 'Target %', 'Breakdowns', 'Missed trips', 'Penalty (BDT)', 'Bill (BDT)'], ...vendors.map((x) => [x.name, x.buses, x.trips, x.percent ?? '', x.target, x.broken, x.missed, x.penalty, x.bill]),
+    ['Vendor', 'Buses', 'Trips', 'On time %', 'Target %', 'Breakdowns', 'Missed trips', ...(costs ? ['Penalty (BDT)', 'Bill (BDT)'] : [])], ...vendors.map((x) => [x.name, x.buses, x.trips, x.percent ?? '', x.target, x.broken, x.missed, ...(costs ? [x.penalty, x.bill] : [])]),
     [], ['Vendor', 'Date', 'Route', 'Bus', 'Driver', 'km', 'Late (min)'], ...vendors.flatMap((x) => x.list.map((t) => [x.name, dayOf(t.startAt), t.route, t.bus, t.driver, t.km ?? '', t.delay == null ? '' : Math.round(t.delay / 60)])),
   ]));
   return (
     <div className="page wide-page">
-      <header className="head"><div><h1>Vendors</h1><p>Buses that you hire, and how well they run.</p></div><div className="row tools"><MonthSelect value={month} onChange={setMonth} />{vendors.length > 0 && <button className="ghost" onClick={save}>Export for billing</button>}{place.company && <button onClick={() => setForm({})}>Add a vendor</button>}</div></header>
+      <header className="head"><div><h1>Vendors</h1><p>Buses that you hire, and how well they run.</p></div><div className="row tools"><MonthSelect value={month} onChange={setMonth} />{vendors.length > 0 && <button className="ghost" onClick={save}>{costs ? 'Export for billing' : 'Export CSV'}</button>}{place.company && <button onClick={() => setForm({})}>Add a vendor</button>}</div></header>
       {error && <div className="error" role="alert">{error}</div>}
       {data && !v && <div className="empty"><strong>No vendor yet</strong><p className="muted">{place.company ? 'Add the companies that you hire buses from. Then choose the vendor of each bus under Transport.' : 'A company admin adds the companies that buses are hired from.'}</p></div>}
       {v && <>
@@ -79,6 +80,7 @@ export function Vendors({ go }) {
 }
 
 function VendorForm({ vendor, onClose, onDone }) {
+  const { costs } = useOrg();
   const [f, setF] = useState({ name: vendor?.name ?? '', phone: vendor?.phone ?? '', target: vendor?.target ?? 95, penalty: vendor?.penaltyPer ?? 0, rate: vendor?.rate ?? 0 });
   const [err, setErr] = useState('');
   const [ask, setAsk] = useState(false);
@@ -94,7 +96,7 @@ function VendorForm({ vendor, onClose, onDone }) {
         <label>Name<input value={f.name} onChange={set('name')} required minLength={2} maxLength={80} placeholder="Rahman Travels" /></label>
         <label>Phone (optional)<input type="tel" value={f.phone} onChange={set('phone')} /></label>
         <label>Trips that must be on time, in %<input type="number" min={1} max={100} value={f.target} onChange={set('target')} required /></label>
-        <div className="pair"><label>You pay per trip (৳)<input type="number" min={0} value={f.rate} onChange={set('rate')} required /></label><label>Penalty per point below (৳)<input type="number" min={0} value={f.penalty} onChange={set('penalty')} required /></label></div>
+        {costs && <div className="pair"><label>You pay per trip (৳)<input type="number" min={0} value={f.rate} onChange={set('rate')} required /></label><label>Penalty per point below (৳)<input type="number" min={0} value={f.penalty} onChange={set('penalty')} required /></label></div>}
         {err && <div className="error" role="alert">{err}</div>}
         <div className="row end">{vendor && <><button type="button" className="ghost" onClick={() => setAsk(true)}>Delete</button><span className="grow" /></>}<button type="button" className="ghost" onClick={onClose}>Cancel</button><button>{vendor ? 'Save changes' : 'Add vendor'}</button></div>
         {ask && <div className="need framed"><div><strong>Delete {vendor.name}?</strong></div><button type="button" className="ghost" onClick={() => setAsk(false)}>No</button><button type="button" className="danger" onClick={async () => { try { await api(`/admin/vendors/${vendor.id}`, { method: 'DELETE' }); onDone(null); } catch (e) { setErr(e.message); setAsk(false); } }}>Yes, delete</button></div>}
@@ -112,7 +114,7 @@ export function Fuel() {
   const { data, error, setError, reload } = useGet(`/admin/reports/fuel?days=${days}${branchOf(place)}`);
   const [adding, setAdding] = useState(false);
   const [ask, setAsk] = useState(null);
-  const { list } = useLiveBuses();
+  const { fleet: list } = useLiveBuses();
   const buses = data?.buses ?? [], shown = buses.filter((b) => b.expected != null), most = Math.max(1, ...shown.flatMap((b) => [b.expected, b.litres]));
   const flagged = buses.filter((b) => ['review', 'watch'].includes(b.check)).sort((a, b) => b.over - a.over), unset = buses.filter((b) => b.check === 'unset');
   const percent = (b) => `${b.over > 0 ? '+' : ''}${Math.round(b.over * 100)}%`;
@@ -187,7 +189,7 @@ export function Cost() {
   const { data, error, setError, reload } = useGet(`/admin/reports/cost?month=${month}${branchOf(place)}`);
   const [adding, setAdding] = useState(false);
   const [ask, setAsk] = useState(null);
-  const { list } = useLiveBuses();
+  const { fleet: list } = useLiveBuses();
   const kinds = Object.keys(KIND).filter((k) => data?.kinds[k]), per = (n) => (n && data.total ? taka(Math.round(data.total / n)) : '—');
   const perTrip = (r) => Math.round(r.cost / r.trips), margin = (r) => (r.bill ? (r.bill - perTrip(r)) / r.bill : null);
   const name = (r) => r.name ?? 'No fixed route';

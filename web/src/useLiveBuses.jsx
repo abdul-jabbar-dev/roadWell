@@ -29,23 +29,26 @@ export const useLiveBuses = () => useContext(Live);
  * Routes, today's trips and the live state of every bus. One connection, shared by every screen.
  * `lines` is what to draw: each running trip as it really drives (it may differ from its route),
  * and the plain route where no trip is running.
- * An admin gets only what belongs to the place they chose; `everyone` is every bus they may see on a map.
+ * An admin gets only what belongs to the place they chose; `everyone` is every bus they may see on a map,
+ * and `fleet` the organization's own vehicles, without those of instant trips.
  */
 export function LiveProvider({ children }) {
-  const { follows, inPlace } = usePlace();
+  const { follows, inPlace, can } = usePlace(), office = can('view');
   const [allRoutes, setRoutes] = useState([]);
   const [allBoard, setBoard] = useState(null);
   const [buses, setBuses] = useState({});
   const [connected, setConnected] = useState(false);
   const [cargo, setCargo] = useState(0); // bumps when a parcel changes
   const [waiting, setWaiting] = useState({}); // stop id -> how many riders are waiting there
+  const [allPlaces, setPlaces] = useState([]); // saved places, for the office only
   const socket = useRef(null);
   const [version, setVersion] = useState(0); // bumps when an admin changes something
 
   useEffect(() => {
     api('/routes').then(setRoutes).catch(() => {});
     api('/board').then(setBoard).catch(() => {});
-  }, [version]);
+    if (office) api('/places').then(setPlaces).catch(() => {});
+  }, [version, office]);
   // A trip that ends by itself (arrival) sends no config change, so look at the buses too.
   const tripIds = Object.values(buses).map((b) => b.trip?.id ?? 0).join();
   useEffect(() => {
@@ -71,9 +74,11 @@ export function LiveProvider({ children }) {
   useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 15000); return () => clearInterval(t); }, []);
 
   const now = Date.now();
-  const seen = Object.values(buses).map((b) => ({ ...b, online: b.online && now - b.seenAt < 60000 }));
+  // A vehicle from outside is there only for its one trip.
+  const seen = Object.values(buses).filter((b) => b.trip || !b.guest).map((b) => ({ ...b, online: b.online && now - b.seenAt < 60000 }));
   const list = seen.filter((b) => inPlace(b.branchId));
-  const everyone = follows ? seen : list;
+  const everyone = follows ? seen : list, fleet = list.filter((b) => !b.guest);
+  const places = useMemo(() => allPlaces.filter((p) => p.branchId == null || inPlace(p.branchId)), [allPlaces, inPlace]);
 
   const routes = useMemo(() => allRoutes.filter((r) => inPlace(r.branch_id)), [allRoutes, inPlace]);
   // A notice for the whole organization is read in every branch.
@@ -94,5 +99,5 @@ export function LiveProvider({ children }) {
     };
   }, [routes, board]);
 
-  return <Live.Provider value={{ routes, board, lines, lineOf, list, everyone, connected, socket, version, cargo, waiting }}>{children}</Live.Provider>;
+  return <Live.Provider value={{ routes, board, lines, lineOf, list, fleet, everyone, places, connected, socket, version, cargo, waiting }}>{children}</Live.Provider>;
 }

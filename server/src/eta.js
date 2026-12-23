@@ -65,6 +65,12 @@ export function planRoute(stops, typical = new Map(), road = null) {
   return { offsets, meters: Math.round(meters * (along ? 1 : ROAD_FACTOR)), seconds: Math.round(offsets.get(stops.at(-1)?.id) ?? 0) };
 }
 
+/** The same for a driver who chooses the way: no road is the wrong one, and what counts is how far the last stop is. */
+export function ownWay(pos, stop, samples = []) {
+  const meters = haversine(pos, stop) * ROAD_FACTOR;
+  return { offRoute: false, etas: [{ stopId: stop.id, name: stop.name, meters: Math.round(meters), seconds: Math.round(meters / chooseSpeed(samples)) }] };
+}
+
 /**
  * Compute per-stop ETAs for one bus.
  * @param {{lat:number,lng:number}} pos current bus position

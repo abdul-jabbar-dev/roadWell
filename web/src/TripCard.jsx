@@ -4,7 +4,7 @@ import { fmtDelay, fmtTime, BUS_STATUS, REPORTS } from './api.js';
 
 export const directionLabel = { incoming: 'Incoming → Base', outgoing: 'Outgoing ← Base' };
 /** `trip.title` is there only when the trip follows no route. */
-export const wayOf = (trip) => (trip.title ? 'No fixed route' : directionLabel[trip.direction]);
+export const wayOf = (trip) => (trip.instant ? 'Instant trip' : trip.title ? 'No fixed route' : directionLabel[trip.direction]);
 
 /** How full the bus is, or that it is broken. Nothing when the driver has not said. */
 export function StatusPill({ bus }) {
@@ -22,7 +22,7 @@ export const tripTone = (b) => (b.status === 'broken' ? 'done' : b.waiting || b.
 /** One active trip. `route` is its line from useLiveBuses: the stops this trip really has, in travel order. */
 export default function TripCard({ bus, route, aside, children }) {
   const { trip } = bus;
-  const stops = route?.stops ?? [];
+  const stops = route?.stops ?? [], ends = bus.online && trip.arrival ? trip.arrival : trip.expectedEnd; // none when only the driver knows where to
   // Stops still ahead have an ETA; everything before them is done.
   const done = bus.waiting || !bus.etas?.length ? 0 : stops.length - bus.etas.length;
   const next = bus.waiting ? stops[0]?.name : bus.etas?.[0]?.name;
@@ -36,11 +36,11 @@ export default function TripCard({ bus, route, aside, children }) {
       <div className="muted small">{wayOf(trip)}{trip.driverName && ` · Driver: ${trip.driverName}`}{trip.driverPhone && <> · <a href={`tel:${trip.driverPhone.replace(/[^\d+]/g, '')}`}>📞 {trip.driverPhone}</a></>}</div>
       {route?.custom && <div className="small changed">⚠ Changed for this trip{route.note && `: ${route.note}`}</div>}
       <LoadLine trip={trip} />
-      <progress value={done} max={Math.max(1, stops.length - 1)} />
+      {stops.length > 1 && <progress value={done} max={Math.max(1, stops.length - 1)} />}
       <div className="trip-times small">
         <span>Start <strong>{fmtTime(trip.startAt)}</strong></span>
         {next && <span>Next <strong>{next}</strong></span>}
-        <span>{bus.online && trip.arrival ? 'Arrives' : 'Expected'} <strong>{fmtTime(bus.online && trip.arrival ? trip.arrival : trip.expectedEnd)}</strong></span>
+        {ends && <span>{bus.online && trip.arrival ? 'Arrives' : 'Expected'} <strong>{fmtTime(ends)}</strong></span>}
       </div>
       {children}
     </div>

@@ -1,7 +1,7 @@
 // What a vendor sees after login: its own buses, drivers and trips, and nothing else of the organization.
 import { useState } from 'react';
 import { api } from './api.js';
-import { PRODUCT } from './brand.js';
+import { PRODUCT, useOrg } from './brand.js';
 import { useGet } from './useGet.js';
 import { taka } from './load.jsx';
 import { day } from './money.js';
@@ -12,7 +12,7 @@ import Modal from './Modal.jsx';
 import Table from './Table.jsx';
 import { Scorecard, vendorTrips, endState } from './Fleet.jsx';
 
-const PAGES = [['home', 'today', 'My dashboard'], ['transport', 'transport', 'My buses'], ['drivers', 'people', 'My drivers'], ['trips', 'trips', 'My trips'], ['bill', 'billing', 'Target and bill']];
+const PAGES = [['home', 'today', 'My dashboard'], ['transport', 'transport', 'My buses'], ['drivers', 'people', 'My drivers'], ['trips', 'trips', 'My trips'], ['bill', 'reports', 'My target']];
 const PHONE = 760;
 
 function busState(b) {
@@ -24,6 +24,7 @@ function busState(b) {
 }
 
 export default function VendorApp({ user, refresh, onLogout }) {
+  const { costs } = useOrg();
   const { data, error, setError, reload } = useGet('/vendor', 20_000);
   const [page, setPage] = useState('home');
   const [open, setOpen] = useState(() => window.innerWidth > PHONE);
@@ -74,14 +75,14 @@ export default function VendorApp({ user, refresh, onLogout }) {
               <div><span>My buses on the road</span><strong>{data.buses.filter((b) => b.trip && !b.trip.waiting).length}</strong><small>of {data.buses.length}</small></div>
               <div><span>On time</span><strong>{v.percent == null ? '—' : `${v.percent}%`}</strong><small>target {v.target}%</small></div>
               <div><span>Trips this month</span><strong>{v.trips}</strong></div>
-              <div><span>Bill so far, estimated</span><strong>{taka(v.bill)}</strong></div>
+              {costs && <div><span>Bill so far, estimated</span><strong>{taka(v.bill)}</strong></div>}
             </div>
             <h2>My buses today</h2>{buses}<h2>My drivers</h2>{drivers}
           </>}
           {data && page === 'transport' && buses}
           {data && page === 'drivers' && drivers}
           {data && page === 'trips' && <Table rows={data.trips} rowKey={(t) => t.id} columns={vendorTrips} search="Search route, bus or driver" empty="No finished trip this month." />}
-          {data && page === 'bill' && <section className="box stacked"><h2>This month</h2><Scorecard v={v} /><p className="muted small">An estimate from the finished trips. The office makes the real bill.</p></section>}
+          {data && page === 'bill' && <section className="box stacked"><h2>This month</h2><Scorecard v={v} />{costs && <p className="muted small">An estimate from the finished trips. The office makes the real bill.</p>}</section>}
         </div></main>
         {open && <div className="scrim" onClick={() => setOpen(false)} />}
       </div>

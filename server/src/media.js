@@ -86,7 +86,7 @@ async function mayAdd(req, res, next) {
   if (!k || u.orgId == null) return missing(res);
   if (n) return res.status(403).json(n);
   if (!filesOn) return res.status(503).json({ error: 'File storage is not set up yet' });
-  const owner = !k.of ? {} : await get(k.of === 'bus' ? 'SELECT id AS owner_id, branch_id FROM buses WHERE id = ? AND org_id = ?' : 'SELECT id AS owner_id, branch_id, role AS owner_role FROM users WHERE id = ? AND org_id = ?', idOf(req.params.owner), u.orgId);
+  const owner = !k.of ? {} : await get(k.of === 'bus' ? 'SELECT id AS owner_id, branch_id FROM buses WHERE id = ? AND org_id = ? AND guest = FALSE' : 'SELECT id AS owner_id, branch_id, role AS owner_role FROM users WHERE id = ? AND org_id = ? AND guest = FALSE', idOf(req.params.owner), u.orgId);
   if (!owner) return missing(res);
   const r = rights(u, kind, owner);
   if (!r.edit) return r.see || !k.of ? res.status(403).json({ error: 'Your role does not allow this' }) : missing(res);

@@ -7,6 +7,7 @@ import Icon from './icons.jsx';
 import Activity from './Activity.jsx';
 import { KIND, To } from './links.jsx';
 import { ChangeTrip, MoveTrip } from './TripChange.jsx';
+import TripPath from './TripPath.jsx';
 import { RouteRules, Regulars } from './Rules.jsx';
 
 /** What is deleted with it, and what only loses it. */
@@ -43,12 +44,12 @@ export default function Item({ sub, go }) {
         {place.can('trips') && kind === 'trip' && <span className="row wrap">
           {live && x.seats && <button className="ghost" onClick={() => go(`trips/seats-${id}`)}>Seat map</button>}
           {movable && <button className="ghost" onClick={() => setDialog('move')}>Move riders or parcels</button>}
-          {live && <button onClick={() => setDialog('change')}>Change vehicle or driver</button>}
+          {live && !x.instant && <button onClick={() => setDialog('change')}>Change vehicle or driver</button>}
         </span>}
       </header>
       <div className="connections">
         <div>
-          {!groups.length && <section className="box"><p className="muted">Nothing is connected to it yet.</p></section>}
+          {!groups.length && !x.instant && <section className="box"><p className="muted">Nothing is connected to it yet.</p></section>}
           {groups.map((g) => (
             <section className="box" key={g.title}>
               <h2>{g.title}{g.total > 1 && ` (${g.total})`}</h2>
@@ -56,6 +57,7 @@ export default function Item({ sub, go }) {
               {g.total > g.items.length && <p className="muted small">The last {g.items.length} of {g.total}.</p>}
             </section>
           ))}
+          {kind === 'trip' && <TripPath id={id} live={!!live} />}
           {route && <Regulars route={route} />}
         </div>
         <div>

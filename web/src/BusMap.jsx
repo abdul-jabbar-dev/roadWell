@@ -10,6 +10,7 @@ import TripCard, { StatusPill } from './TripCard.jsx';
 import { waypoints } from './EditablePath.jsx';
 import { darker, summary } from './line.js';
 import { useOrg } from './brand.js';
+import { PLACE_KIND, placeIcon } from './placeKinds.js';
 
 export const tileProps = { attribution: '&copy; OpenStreetMap contributors', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', maxZoom: 19, className: 'soft-tiles' };
 
@@ -228,7 +229,7 @@ function BusCard({ bus, route, me, following, onFollow, onClose }) {
  */
 export default function BusMap({ lines, lineOf, buses: allBuses, focus, onlyRoute, mainRoute, preview, myStop, onPickStop, myBusId, autoFollow, labels, here, walkTo, onHere, draw, children }) {
   const { base } = useOrg();
-  const { waiting, board } = useLiveBuses();
+  const { waiting, board, places } = useLiveBuses();
   // A trip the admin made is "running" for the server at once, but until its driver sends a first position it is only planned.
   const notYet = allBuses.filter((b) => b.waiting && b.trip).map((b) => b.trip.id).join();
   const soon = useMemo(() => new Set((board?.trips ?? []).filter((t) => !t.active && !t.endedAt).map((t) => t.routeId)), [board]); // routes with a trip that is made but not running
@@ -238,7 +239,7 @@ export default function BusMap({ lines, lineOf, buses: allBuses, focus, onlyRout
   const [me, setMe] = useState(null);
   const [panTo, setPanTo] = useState(null);
   const [note, setNote] = useState('');
-  const [show, setShow] = useState({ others: false, names: true, trail: true });
+  const [show, setShow] = useState({ others: false, names: true, trail: true, places: true });
   const watch = useRef(null);
   const [scale, setScale] = useState(savedScale);
   const [map, setMap] = useState(null);
@@ -364,6 +365,7 @@ export default function BusMap({ lines, lineOf, buses: allBuses, focus, onlyRout
         ))))}
         {bright.length === 1 && bright[0].path && <RouteBubble path={bright[0].path} stops={bright[0].stops.length} seconds={bright[0].estimate?.seconds} />}
 
+        {show.places && places.map((p) => <Marker key={`place-${p.id}-${p.kind}`} position={[p.lat, p.lng]} zIndexOffset={-500} icon={L.divIcon(placeIcon(p.kind))}><Tooltip direction="top" offset={[0, -14]}>{p.name} · {PLACE_KIND[p.kind]}</Tooltip></Marker>)}
         {me && (
           <>
             <Circle center={[me.lat, me.lng]} radius={me.accuracy} interactive={false} pathOptions={{ color: '#2563eb', weight: 1, fillOpacity: 0.08 }} />
@@ -406,6 +408,7 @@ export default function BusMap({ lines, lineOf, buses: allBuses, focus, onlyRout
           {onlyRoute && <label><input type="checkbox" checked={show.others} onChange={toggle('others')} /> Other routes</label>}
           <label><input type="checkbox" checked={show.names} onChange={toggle('names')} /> Stop names</label>
           <label><input type="checkbox" checked={show.trail} onChange={toggle('trail')} /> Bus trail</label>
+          {places.length > 0 && <label><input type="checkbox" checked={show.places} onChange={toggle('places')} /> Saved places</label>}
         </details>
         {note && <div className="error">{note}</div>}
       </div>

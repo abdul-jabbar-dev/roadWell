@@ -90,7 +90,7 @@ transportApi.patch('/admin/types/:id', need('company'), async (req, res) => {
   if (!cur) return answer(res, no(404, 'No such type'));
   const t = tidyType({ ...cur, needs: JSON.parse(cur.needs), ...d });
   if (t.error) return answer(res, t);
-  if (t.status === 'draft' && (await get('SELECT 1 AS x FROM buses WHERE type_id = ? LIMIT 1', cur.id))) return answer(res, no(409, 'Vehicles use this type. Give them another one first.'));
+  if (t.status === 'draft' && (await get('SELECT 1 AS x FROM buses WHERE type_id = ? AND guest = FALSE LIMIT 1', cur.id))) return answer(res, no(409, 'Vehicles use this type. Give them another one first.'));
   const failed = await run('UPDATE transport_types SET name=?, category=?, seats=?, load_kg=?, needs=?, status=? WHERE id=?', t.name, t.category, t.seats, t.load_kg, t.needs, t.status, cur.id).catch(sameName);
   if (!failed) {
     await changed(req.user.orgId); // a running trip keeps what it started with
@@ -102,7 +102,7 @@ transportApi.patch('/admin/types/:id', need('company'), async (req, res) => {
 transportApi.delete('/admin/types/:id', need('company'), async (req, res) => {
   const cur = await ownType(req);
   if (!cur) return answer(res, no(404, 'No such type'));
-  if (await get('SELECT 1 AS x FROM buses WHERE type_id = ? LIMIT 1', cur.id)) return answer(res, no(409, 'Vehicles use this type. Give them another one first.'));
+  if (await get('SELECT 1 AS x FROM buses WHERE type_id = ? AND guest = FALSE LIMIT 1', cur.id)) return answer(res, no(409, 'Vehicles use this type. Give them another one first.'));
   await run('DELETE FROM transport_types WHERE id = ?', cur.id);
   await changed(req.user.orgId);
   await note(req.user, null, `Deleted the transport type ${cur.name}`);

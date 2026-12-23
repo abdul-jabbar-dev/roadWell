@@ -43,7 +43,7 @@ export default function Schedules({ sub, go, onMap, onNewTrip }) {
 
 function Plans({ go }) {
   const place = usePlace(), edit = place.can('trips');
-  const { list, routes } = useLiveBuses();
+  const { fleet: list, routes } = useLiveBuses();
   const { data, error, setError, reload } = useGet('/admin/planning', 60_000);
   const people = useGet('/admin/users').data ?? [], fleet = useGet('/admin/fleet').data ?? [];
   const [form, setForm] = useState(null); // {} for a new one, else the plan

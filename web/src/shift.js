@@ -24,7 +24,7 @@ export function shiftOf(trip, shifts, now) {
 /** Everyone for this shift, the latest first. `late`: whole minutes after the start; null when nobody knows. */
 export function rowsFor(shift, shifts, trips, busOf, now) {
   const start = startOfShift(shift, now);
-  return trips.filter((t) => t.direction === 'incoming' && t.type !== 'parcel' && shiftOf(t, shifts, now)?.id === shift.id).map((trip) => {
+  return trips.filter((t) => t.direction === 'incoming' && !t.instant && t.type !== 'parcel' && shiftOf(t, shifts, now)?.id === shift.id).map((trip) => {
     const bus = busOf(trip.busId), eta = arrival(trip, bus, now);
     return { trip, bus, eta, late: eta && Math.max(0, Math.ceil((eta.at - start) / MIN)) };
   }).sort((a, b) => (b.late ?? Infinity) - (a.late ?? Infinity) || b.eta?.at - a.eta?.at);

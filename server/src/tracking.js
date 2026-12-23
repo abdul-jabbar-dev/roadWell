@@ -1,5 +1,5 @@
 import { all, get, run } from './db.js';
-import { computeEtas, planRoute } from './eta.js';
+import { computeEtas, ownWay, planRoute } from './eta.js';
 import { newTrip, advanceTrip, timetable, typicalTimes, STOP_RADIUS_M, ARRIVE_M } from './trip.js';
 import { haversine, snapToPolyline } from './geo.js';
 import { served } from './waiting.js';
@@ -49,7 +49,7 @@ const groupByRoute = (rows) => rows.reduce((m, r) => m.set(r.route_id, [...(m.ge
 /** (Re)read the data an admin can change. Call at start-up and after every admin edit. */
 export async function reload() {
   const [b, stops, schedules, history30, last, users, routes, open, types, loads] = await Promise.all([
-    all('SELECT * FROM buses ORDER BY id'),
+    all('SELECT * FROM buses WHERE guest = FALSE OR id IN (SELECT bus_id FROM dispatches WHERE ended_at IS NULL) ORDER BY id'), // one from outside is there only for its trip
     all('SELECT * FROM stops ORDER BY route_id, seq'),
     all('SELECT route_id, departure FROM schedules'),
     all('SELECT bus_id, route_id, stop_id, trip, ts FROM stop_passes WHERE ts > ?', Date.now() - 30 * 86_400_000),
@@ -376,7 +376,8 @@ function view(bus, lastKnown, now = Date.now()) {
   const stops = stopsOf(bus);
   const through = waypoints(stops);
   if (stops.length >= 2) roadPath(through); // fetched in the background, used from the next fix
-  const eta = fix && stops.length >= 2 ? computeEtas(fix, stops, samples, typicalFor(bus.route_id, stops), cachedRoad(through)) : { offRoute: false, etas: [] };
+  let eta = fix && stops.length >= 2 ? computeEtas(fix, stops, samples, typicalFor(bus.route_id, stops), cachedRoad(through)) : { offRoute: false, etas: [] };
+  if (eta.offRoute && d?.plan?.instant) eta = ownWay(fix, stops.at(-1), samples);
   if (bus.status === 'broken') eta.etas = []; // it is not going to arrive anywhere
   const left = eta.etas.at(-1)?.seconds;
   const offered = d ? offeredSeats(d, d.plan, bus.seats_out) : null;
@@ -399,6 +400,7 @@ function view(bus, lastKnown, now = Date.now()) {
     icon: bus.icon ?? null,
     audience: bus.audience ?? 'all',
     branchId: bus.branch_id ?? null,
+    guest: !!bus.guest,
     typeId: bus.type_id ?? null,
     defaultRouteId: bus.default_route_id ?? null,
     defaultDriverId: bus.default_driver_id ?? null,
@@ -408,7 +410,7 @@ function view(bus, lastKnown, now = Date.now()) {
     waiting,
     status: bus.status ?? null,
     statusAt: bus.status_at ?? null,
-    trip: d ? { id: d.id, type: d.trip_type, rev: d.rev, title: d.plan?.title ?? null, seats: offered == null ? null : { offered, free: freeSeats(offered, d.load, d.walk_on), aboard: d.load.boarded + d.walk_on, booking: !!d.plan?.needs?.includes('seats') }, load: d.load_kg == null ? null : { limit: d.load_kg, kg: d.load.kg, parcels: d.load.parcels, delivered: d.load.delivered }, self: !!d.plan?.self, direction: d.direction, driverName: names.users.get(d.driver_id)?.name ?? null, driverPhone: names.users.get(d.driver_id)?.phone ?? null, startAt: d.start_at, expectedEnd: d.expected_end, arrival } : null,
+    trip: d ? { id: d.id, type: d.trip_type, rev: d.rev, title: d.plan?.title ?? null, seats: offered == null ? null : { offered, free: freeSeats(offered, d.load, d.walk_on), aboard: d.load.boarded + d.walk_on, booking: !!d.plan?.needs?.includes('seats') }, load: d.load_kg == null ? null : { limit: d.load_kg, kg: d.load.kg, parcels: d.load.parcels, delivered: d.load.delivered }, self: !!d.plan?.self, instant: !!d.plan?.instant, direction: d.direction, driverName: names.users.get(d.driver_id)?.name ?? null, driverPhone: names.users.get(d.driver_id)?.phone ?? null, startAt: d.start_at, expectedEnd: d.plan?.open ? null : d.expected_end, arrival } : null,
     etas: eta.etas,
     passed: [...(trips.get(bus.id)?.passed.keys() ?? [])], // ids of the stops this trip has been through
     done: trips.get(bus.id)?.joined ? [trips.get(bus.id).joined, trips.get(bus.id).reached].map((p) => [p.lat, p.lng]) : null,
@@ -484,7 +486,7 @@ export function endTrip(busId, at = Date.now()) {
 }
 
 /** Current state of one organization's buses (used on page load / socket connect). Without an organization: none. */
-export const snapshot = (orgId) => (orgId == null ? [] : viewsOf(buses.filter((b) => b.org_id === orgId)));
+export const snapshot = (orgId) => (orgId == null ? [] : viewsOf(buses.filter((b) => b.org_id === orgId && (!b.guest || active.has(b.id)))));
 /** Every organization's buses. For the server's own housekeeping: never send this to anybody. */
 export const everyBus = () => viewsOf(buses);
 function viewsOf(list) {

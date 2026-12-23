@@ -12,6 +12,7 @@ Status, 23 December 2026: the server and web app described here are built. The p
 |---|---|
 | Rider (employee, learner, member) | join with a code; see live buses, arrival times, the timetable and free seats; book a seat; say "I am waiting here" |
 | Driver | start and end a trip, send positions (also later, after driving without internet), report jams and breakdowns; count people on board; hand over parcels |
+| Driver from outside | drive one instant trip with a private link: no account and no app |
 | Company admin | everything of the customer, in every branch: team, branches, billing, and all that follows |
 | Branch admin | routes, buses, drivers, riders, trips and notices of the branches they were given |
 | Dispatcher | start and end trips, load parcels, change seats, post notices and let riders in, in the branches they were given |
@@ -91,6 +92,17 @@ A new endpoint needs `req.user.orgId` in its query and a line in that test.
 
 **Vendors.** A company that rents out buses can have its own login: role `admin` with the level `vendor`. It has no permission and no branch, so every `/admin` route refuses it or gives it nothing. It uses only `/vendor`, where each query asks for its own `vendor_id`. A driver that a vendor writes down waits until the office lets them in.
 
+**Instant trips: a link instead of an account** (`instant.js`, table `instant_trips`). For a hired vehicle, an unknown driver and an unknown way. The office gives a transport type and gets a link; the driver opens it, writes their name, phone and plate, and presses Start.
+
+- The link holds 24 random bytes. The server keeps only their SHA-256, so a lost link is replaced, not shown again, and the old one stops working at once.
+- It is looked up only under `/api/guest`. It is no login: every other address and the socket refuse it. It is good for one trip, for 24 hours before the start.
+- The token stands after `#` in the address, so a browser never sends it to a server on its own and it is in no log. Whoever has the link can start the trip.
+- The vehicle and driver are rows marked `guest`. They are in no list, choice, count or bill, and are on the map only during the trip.
+- The driver chooses the way, so there is no "off route". Away from the planned road, the arrival time comes from the straight distance to the destination. Without a destination there is no arrival time, and the trip ends when somebody ends it, or after 24 hours when the phone has been silent for 30 minutes.
+- As many may be open at once as the plan has vehicles.
+- Riders see it only when the office says so.
+- The page is a web page: when the screen goes off or another app is opened, the browser stops sending. Positions taken without internet are kept and sent later. Phones give a location only to an https page.
+
 **Access with an end.** A driver can have a last day (`access_until`). After it every request is refused, and what they still have open is closed within a minute.
 
 **Riders and parcels.** Parcel and charter trips are not shown to riders, in lists or in live messages (`forRiders` in `scope.js`). A rider sees which seats are taken, not by whom. A driver sees only the parcels of their own trips, and never the receiver's code. `test/transport.test.js` tries these.
@@ -136,6 +148,8 @@ organizations 1--* branches       optional; each has its own join code
       |       1--* holidays, shifts               of a branch, or of everyone
       |       1--* vendors        some buses and drivers belong to one
       |       1--* fuel_logs, trip_costs          money spent on a bus
+      |       1--* places                         saved points to choose from
+      |       1--* instant_trips 1--0..1 dispatches   a link for a driver from outside
       |       1--* activity 1--* activity_items   who changed what, and the things it was about
 
 routes *--* users (route_riders)    regular riders, with their stop and direction
@@ -165,6 +179,10 @@ A run is not a trip from the start, because a bus and a driver can have only one
 **A change on the road** (`relations.js`). A running trip can get another vehicle or driver. It stays the same trip: bookings, parcels and passed stops remain. The earlier vehicles are kept in the trip's plan as `legs`, so the state is right after a restart. Riders and parcels can also move to another trip. Two trips are always locked in the order of their ids, so two moves cannot wait for each other.
 
 **Who changed what** (`activity.js`). Each change by the office is one sentence with links to the things it was about, shown on the page of each thing and under Reports, Changes, inside the branches of the reader. Names are copied, so a line stays readable after a delete. Writing it never makes the change itself fail. Lines are deleted after 180 days.
+
+**Saved places** (`places.js`). A branch, depot, factory or customer that is used often, of one branch or of everyone. They are offered when a route is drawn, a trip without a route is made, or an instant trip is sent. The route or trip copies the name and the point, so changing a place moves nothing that exists.
+
+**Money is optional.** `organizations.costs` is off at first: the product is about transport and tracking. On shows trip costs, fuel, vendor prices and penalties, and cash on delivery. The switch only hides screens: the data and the API stay, and a parcel that already has cash to collect still says so.
 
 **What a trip cost** (`fleet.js`). Fuel and other costs are written down for a bus and a day, not for a trip, because that is how money is spent. A report divides them over the trips of that bus in that month, by distance. The distance comes from the phone's own track, or the length of the route if there is no track and the bus arrived. It is stored an hour after the trip, because tracks are deleted after 30 days. The fuel check compares litres with distance and only points at buses to look at: a full tank looks like too much over a few days. A vendor's penalty and bill are estimates.
 
@@ -204,6 +222,8 @@ REST under `/api`, JSON, `Authorization: Bearer <token>`.
 | Carrying | `/admin/types`, `/trips/:id/seats`, `/admin/parcels`, `/driver/parcels` | types: company admins; seats and parcels: the office and the trip's driver; `/trips/:id/seat`: riders, for themselves |
 | Connections | `/admin/links/:kind/:id`, `/admin/trips/check`, `PATCH /admin/trips/:id`, `/admin/trips/:id/move`, `/admin/parcels/:id/trips`, `/admin/routes/:id/riders`, `/admin/activity` | the office, in the person's branches; `/admin/rules`: changed by company admins; `/admin/routes/:id/rules`: by who may edit routes |
 | Company | `/admin/branches`, `/admin/team`, `/admin/users/:id/access`, `PATCH /admin/org` | company admins (a branch admin may change their own branch) |
+| Places and instant trips | `/places`, `/admin/places`, `/admin/instant`, `/admin/trips/:id/path` | the office, in the person's branches |
+| Driver from outside | `/guest`, `/guest/start`, `/guest/sync`, `/guest/report`, `/guest/resume` | whoever has the link, for that one trip |
 | Repeating | `/admin/planning`, `/admin/plans`, `/admin/runs/:id`, `/admin/holidays`, `/admin/shifts` | the office; holidays and shifts: branch admins |
 | Vehicles and money | `/admin/vendors`, `/admin/fleet`, `/admin/fuel`, `/admin/costs`, `/admin/reports/*`, `/admin/compliance`, `/driver/fuel` | branch admins; vendors and their prices: company admins |
 | Vendor | `/vendor`, `/vendor/drivers`, `/vendor/buses/:id/driver` | that vendor |

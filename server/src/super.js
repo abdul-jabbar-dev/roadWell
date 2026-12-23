@@ -28,8 +28,8 @@ const buses = z.number().int().min(1).max(1000);
 
 superApi.get('/orgs', async (_req, res) => {
   const rows = await all(`SELECT o.*,
-      (SELECT COUNT(*) FROM buses b WHERE b.org_id = o.id) AS buses,
-      (SELECT COUNT(*) FROM users u WHERE u.org_id = o.id AND u.status = 'active') AS users,
+      (SELECT COUNT(*) FROM buses b WHERE b.org_id = o.id AND b.guest = FALSE) AS buses,
+      (SELECT COUNT(*) FROM users u WHERE u.org_id = o.id AND u.status = 'active' AND u.guest = FALSE) AS users,
       (SELECT COUNT(*) FROM dispatches d WHERE d.org_id = o.id AND d.created_at > ?) AS trips,
       (SELECT MAX(d.created_at) FROM dispatches d WHERE d.org_id = o.id) AS last_trip
     FROM organizations o ORDER BY o.name`, Date.now() - 30 * 86_400_000);

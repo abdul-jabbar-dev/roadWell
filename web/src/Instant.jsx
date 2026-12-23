@@ -1,0 +1,121 @@
+// Instant trips, seen from the office: make a link, send it to a driver from outside, and see what became of it.
+import { useState } from 'react';
+import { api, fmtTime } from './api.js';
+import { useOrg } from './brand.js';
+import { linkOf } from './guestLink.js';
+import { useLiveBuses } from './useLiveBuses.jsx';
+import { usePlace, homeBranch, BranchSelect } from './place.jsx';
+import { capacityOf } from './load.jsx';
+import { To } from './links.jsx';
+import PointPicker from './PointPicker.jsx';
+import Modal from './Modal.jsx';
+import Table from './Table.jsx';
+import ConfirmModal from './ConfirmModal.jsx';
+
+const STATE = { waiting: ['plan', 'Not started'], running: ['ok', 'On the way'], ended: ['done', 'Finished'], cancelled: ['done', 'Cancelled'], expired: ['wait', 'Link too old'] };
+const when = (ms) => `${new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}, ${fmtTime(ms)}`;
+const digits = (phone) => phone.replace(/[^\d+]/g, '');
+/** WhatsApp wants the country too: 017… is a number of Bangladesh. */
+const abroad = (phone) => digits(phone).replace(/^\+/, '').replace(/^00/, '').replace(/^0(?=1\d{9}$)/, '880');
+
+/** The link is shown once. The server keeps only a fingerprint of it. */
+function Link({ made, org, onClose }) {
+  const [copied, setCopied] = useState('');
+  const url = linkOf(made.token), text = `${org.name}: open this link on your phone and press Start, so that we see where you are.${made.to ? ` You go to ${made.to}.` : ''} ${url}`;
+  const local = ['localhost', '127.0.0.1'].includes(new URL(url).hostname), unsafe = !local && !url.startsWith('https:');
+  const copy = async () => { try { await navigator.clipboard.writeText(url); setCopied('Copied'); } catch { setCopied('Copying is not allowed here. Mark the link and copy it.'); } };
+  return (
+    <div className="builder">
+      <p>Send this link to the driver. They need no account and no app.</p>
+      <input className="link-box" aria-label="Link for the driver" readOnly value={url} onFocus={(e) => e.target.select()} />
+      <div className="row wrap">
+        <button onClick={copy}>Copy the link</button>
+        <a className="button-link" target="_blank" rel="noreferrer" href={`https://wa.me/${made.phone ? abroad(made.phone) : ''}?text=${encodeURIComponent(text)}`}>Send by WhatsApp</a>
+        <a className="button-link" href={`sms:${digits(made.phone ?? '')}?body=${encodeURIComponent(text)}`}>Send by SMS</a>
+        {copied && <span className="muted" role="status">{copied}</span>}
+      </div>
+      {local && <p className="note">You opened Routewell on this computer only, so this link works on no other phone. Open it at its public https address to send links.</p>}
+      {unsafe && <p className="note">This address has no https. Phones give their location only to https pages, so the driver cannot start.</p>}
+      <p className="muted small">It works until {when(made.expiresAt)} and for one trip. Whoever has it can start the trip, so send it only to the driver. It is not shown again, but you can make a new one.</p>
+      <div className="row end"><button className="ghost" onClick={onClose}>Done</button></div>
+    </div>
+  );
+}
+
+const ON_MAP = 'map';
+export function InstantTrip({ types, onClose }) {
+  const org = useOrg(), { places } = useLiveBuses(), place = usePlace();
+  const usable = types.filter((t) => t.status === 'active');
+  const [f, setF] = useState({ type: usable.length === 1 ? String(usable[0].id) : '', vehicle: '', plate: '', driver: '', phone: '', to: '', name: '', note: '', riders: false });
+  const [at, setAt] = useState(null);
+  const [branch, setBranch] = useState(() => homeBranch(place));
+  const [made, setMade] = useState(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const { base } = org;
+  async function submit(e) {
+    e.preventDefault();
+    const spot = f.to === 'base' ? base : places.find((p) => String(p.id) === f.to), to = f.to === ON_MAP ? at && { name: f.name.trim(), ...at } : spot && { name: spot.name, lat: spot.lat, lng: spot.lng };
+    if (f.to === ON_MAP && !to) return setError('Click the map to say where the trip goes.');
+    setBusy(true); setError('');
+    try {
+      const x = await api('/admin/instant', { method: 'POST', body: { type_id: Number(f.type), vehicle: f.vehicle, plate: f.plate, driver_name: f.driver, driver_phone: f.phone, to: to || null, note: f.note, riders: f.riders, branch_id: branch } });
+      setMade({ ...x, to: to?.name, phone: f.phone });
+    } catch (e2) { setError(e2.message); setBusy(false); }
+  }
+  return (
+    <Modal title={made ? 'The link is ready' : 'Instant trip'} onClose={onClose} wide={f.to === ON_MAP && !made}>
+      {made ? <Link made={made} org={org} onClose={onClose} /> : (
+        <form className="builder" onSubmit={submit}>
+          <p className="muted">For a hired vehicle with a driver from outside. You get a link; the driver opens it, drives their own way, and you see it live.</p>
+          <label>Transport type<select value={f.type} onChange={set('type')} required><option value="">Choose…</option>{usable.map((t) => <option key={t.id} value={t.id}>{t.name}{capacityOf(t) && `, ${capacityOf(t)}`}</option>)}</select></label>
+          {!usable.length && <p className="small changed">There is no transport type yet. Add one under Transport, Transport types.</p>}
+          <label>Where to<select value={f.to} onChange={set('to')}>
+            <option value="">The driver knows</option>
+            <option value="base">{base.name}</option>
+            {places.length > 0 && <optgroup label="Saved places">{places.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</optgroup>}
+            <option value={ON_MAP}>Another place, on the map…</option>
+          </select></label>
+          {f.to === ON_MAP && <><PointPicker at={at} center={[base.lat, base.lng]} zoom={12} height={260} onPick={({ lat, lng, name }) => { setAt({ lat, lng }); if (name) setF({ ...f, name: name.slice(0, 80) }); }} />
+            <label>Name of this place<input value={f.name} onChange={set('name')} required maxLength={80} /></label></>}
+          {!f.to && <p className="muted small">Without a place there is no arrival time. The trip ends when the driver presses End, or when you end it.</p>}
+          <details className="more-fields"><summary>If you know more already (optional)</summary><div className="builder">
+            <div className="pair"><label>Driver’s name<input value={f.driver} onChange={set('driver')} maxLength={80} /></label><label>Driver’s phone<input type="tel" value={f.phone} onChange={set('phone')} placeholder="01700000000" /></label></div>
+            <div className="pair"><label>Vehicle<input value={f.vehicle} onChange={set('vehicle')} maxLength={60} placeholder="White microbus" /></label><label>Number plate<input value={f.plate} onChange={set('plate')} maxLength={30} /></label></div>
+            <label>Note for the driver<input value={f.note} onChange={set('note')} maxLength={200} placeholder="Call the gate when you arrive" /></label>
+          </div></details>
+          <label className="check"><input type="checkbox" checked={f.riders} onChange={(e) => setF({ ...f, riders: e.target.checked })} />Our riders see it on their map too</label>
+          <BranchSelect value={branch} onChange={setBranch} />
+          {error && <div className="error" role="alert">{error}</div>}
+          <div className="row end"><button type="button" className="ghost" onClick={onClose}>Cancel</button><button disabled={busy || !usable.length}>{busy ? 'Making…' : 'Make the link'}</button></div>
+        </form>
+      )}
+    </Modal>
+  );
+}
+
+/** The links of the last seven days. `rows`: from /admin/instant. */
+export function InstantList({ rows, reload, onError }) {
+  const org = useOrg();
+  const [made, setMade] = useState(null);
+  const [ask, setAsk] = useState(null); // { kind: 'link' | 'cancel', row }
+  const again = async (r) => { try { setMade({ ...(await api(`/admin/instant/${r.id}/link`, { method: 'POST' })), to: r.to, phone: r.driverPhone }); await reload(); } catch (e) { onError(e.message); } };
+  const cancel = async (r) => { try { await api(`/admin/instant/${r.id}`, { method: 'DELETE' }); await reload(); } catch (e) { onError(e.message); } };
+  return (
+    <>
+      <h3 className="table-title">Instant trips, last 7 days</h3>
+      <Table rows={rows} rowKey={(r) => r.id} columns={[
+        { key: 'createdAt', label: 'Made', cell: (r) => <>{when(r.createdAt)}{r.tripId && <To kind="trip" id={r.tripId} className="block small">Trip {r.tripId}</To>}</> },
+        { key: 'vehicle', label: 'Vehicle', value: (r) => [r.vehicle || r.type, r.plate].filter(Boolean).join(' '), cell: (r) => <><strong>{r.vehicle || r.type || 'Vehicle'}</strong><span className="block muted small">{r.plate || 'Plate not known yet'}</span></> },
+        { key: 'driver', label: 'Driver', value: (r) => `${r.driverName} ${r.driverPhone}`, cell: (r) => <>{r.driverName || <span className="muted">Not known yet</span>}{r.driverPhone && <a className="block small" href={`tel:${digits(r.driverPhone)}`}>📞 {r.driverPhone}</a>}</> },
+        { key: 'to', label: 'Where to', cell: (r) => r.to ?? <span className="muted">The driver knows</span> },
+        { key: 'state', label: 'Status', value: (r) => STATE[r.state][1], cell: (r) => <><span className={`pill ${STATE[r.state][0]}`}>{STATE[r.state][1]}</span>{r.state === 'waiting' && <span className="block muted small">Link until {when(r.expiresAt)}</span>}</> },
+        { key: 'x', label: '', cell: (r) => <span className="row">{['waiting', 'running', 'expired'].includes(r.state) && <button className="ghost small" onClick={() => (r.state === 'expired' ? again(r) : setAsk({ kind: 'link', row: r }))}>New link</button>}{['waiting', 'running'].includes(r.state) && <button className="ghost small" onClick={() => setAsk({ kind: 'cancel', row: r })}>Cancel</button>}</span> },
+      ]} />
+      {made && <Modal title="The new link" onClose={() => setMade(null)}><Link made={made} org={org} onClose={() => setMade(null)} /></Modal>}
+      <ConfirmModal open={!!ask} title="Are you sure?" danger={ask?.kind === 'cancel'} confirmText={ask?.kind === 'cancel' ? 'Cancel the trip' : 'Make a new link'} onCancel={() => setAsk(null)} onConfirm={async () => { const { kind, row } = ask; setAsk(null); await (kind === 'cancel' ? cancel(row) : again(row)); }}
+        message={ask?.kind === 'cancel' ? (ask.row.state === 'running' ? 'The trip ends now, and the link stops working.' : 'The link stops working at once.') : ask?.row.state === 'running' ? 'The old link stops working at once. Until the driver opens the new one, their position does not arrive.' : 'The old link stops working at once.'} />
+    </>
+  );
+}

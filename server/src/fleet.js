@@ -134,7 +134,7 @@ fleetApi.delete('/admin/vendors/:id', need('company'), async (req, res) => {
 /** What only the office knows about its vehicles. Not in the live messages: riders get those. */
 fleetApi.get('/admin/fleet', need('view'), async (req, res) => {
   const [scope, ...args] = scopeSql(req.user, 'b.branch_id');
-  const rows = await all(`SELECT b.id, b.vendor_id, v.name AS vendor_name, b.km_per_l, b.service_due, b.blocked FROM buses b LEFT JOIN vendors v ON v.id = b.vendor_id WHERE b.org_id = ?${scope}`, req.user.orgId, ...args);
+  const rows = await all(`SELECT b.id, b.vendor_id, v.name AS vendor_name, b.km_per_l, b.service_due, b.blocked FROM buses b LEFT JOIN vendors v ON v.id = b.vendor_id WHERE b.org_id = ? AND b.guest = FALSE${scope}`, req.user.orgId, ...args);
   res.json(rows.map((b) => ({ id: b.id, vendorId: b.vendor_id ?? null, vendor: b.vendor_name ?? null, kmPerL: b.km_per_l ?? null, serviceDue: b.service_due ?? null, blocked: !!b.blocked })));
 });
 
@@ -162,7 +162,7 @@ fleetApi.get('/admin/reports/fuel', need('buses'), async (req, res) => {
   const org = req.user.orgId, from = Date.now() - d.days * DAY, [where, ...args] = scope;
   await fillKm(org);
   const [buses, trips, logs] = await Promise.all([
-    all(`SELECT b.id, b.name, b.km_per_l FROM buses b WHERE b.org_id = ?${where} ORDER BY b.id`, org, ...args),
+    all(`SELECT b.id, b.name, b.km_per_l FROM buses b WHERE b.org_id = ? AND b.guest = FALSE${where} ORDER BY b.id`, org, ...args),
     all('SELECT bus_id, SUM(km) AS km FROM dispatches WHERE org_id = ? AND ended_at >= ? GROUP BY bus_id', org, from),
     all(`SELECT f.*, b.name AS bus_name, u.name AS by_name FROM fuel_logs f JOIN buses b ON b.id = f.bus_id LEFT JOIN users u ON u.id = f.created_by WHERE f.org_id = ? AND f.at >= ?${where} ORDER BY f.at DESC, f.id DESC`, org, from, ...args),
   ]);
@@ -230,7 +230,7 @@ fleetApi.put('/admin/routes/:id/bill', need('buses'), async (req, res) => {
 // ---------- writing down fuel and costs ----------
 const past = z.number().int().min(0).refine((t) => t <= Date.now() + DAY, 'This day is still to come').optional();
 const fuelFields = { litres: z.number().positive().max(2000), cost: money, odometer: z.number().int().min(0).max(10_000_000).nullable().default(null), at: past };
-const ownBus = async (req, id) => { const b = await get('SELECT id, branch_id FROM buses WHERE id = ? AND org_id = ?', id, req.user.orgId); return b && inScope(req.user, b.branch_id) ? b : null; };
+const ownBus = async (req, id) => { const b = await get('SELECT id, branch_id FROM buses WHERE id = ? AND org_id = ? AND guest = FALSE', id, req.user.orgId); return b && inScope(req.user, b.branch_id) ? b : null; };
 const saveFuel = (req, bus, d) => get('INSERT INTO fuel_logs (org_id,bus_id,litres,cost,odometer,at,created_by,created_at) VALUES (?,?,?,?,?,?,?,?) RETURNING id', req.user.orgId, bus, d.litres, d.cost, d.odometer, d.at ?? Date.now(), req.user.id, Date.now());
 const busId = z.number().int().positive();
 fleetApi.post('/admin/fuel', need('buses'), async (req, res) => {
@@ -265,8 +265,8 @@ for (const [path, table] of [['fuel', 'fuel_logs'], ['costs', 'trip_costs']]) {
 fleetApi.get('/admin/compliance', need('buses'), async (req, res) => {
   const org = req.user.orgId, [scope, ...args] = scopeSql(req.user, 'branch_id');
   const [buses, people, busPapers, personPapers] = await Promise.all([
-    all(`SELECT id, name, branch_id, blocked, service_due FROM buses WHERE org_id = ?${scope}`, org, ...args),
-    all(`SELECT id, name, branch_id, phone, access_until, driver_type FROM users WHERE org_id = ? AND role = 'driver'${scope}`, org, ...args),
+    all(`SELECT id, name, branch_id, blocked, service_due FROM buses WHERE org_id = ? AND guest = FALSE${scope}`, org, ...args),
+    all(`SELECT id, name, branch_id, phone, access_until, driver_type FROM users WHERE org_id = ? AND role = 'driver' AND guest = FALSE${scope}`, org, ...args),
     papers('bus_paper', 'bus_id', org), papers('person_paper', 'user_id', org),
   ]);
   const item = (kind, key, title, x, until) => ({ key, kind, title, id: x.id, name: x.name, branchId: x.branch_id ?? null, until, ...(kind === 'person' || kind === 'access' ? { phone: x.phone } : { blocked: !!x.blocked }) });

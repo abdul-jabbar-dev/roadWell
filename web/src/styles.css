@@ -486,3 +486,12 @@ fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; } legend {
 .need > .seg { flex: 0 0 auto; display: inline-flex; } .rider-line > div { flex: 1 1 140px; } .rider-line select { flex: 0 1 auto; width: auto; max-width: 150px; }
 .option.off { opacity: 0.75; cursor: default; } .option small.low { color: var(--bad-fg); } .option small.good { color: var(--text); font-weight: 600; } .inline { display: inline-flex !important; align-items: center; gap: 6px; } .inline input { width: 84px; }
 @media (max-width: 760px) { .connections { grid-template-columns: minmax(0, 1fr); } .button-link { min-height: 40px; } }
+
+/* Saved places, instant trips and the page of a driver from outside */
+.place-mark { display: grid; place-items: center; width: 26px; height: 26px; box-sizing: border-box; border-radius: 7px; background: #fff; border: 1.5px solid #5666b0; box-shadow: 0 1px 4px #0005; font-size: 14px; line-height: 1; }
+.link-box { width: 100%; font-size: 13px; } .more-fields summary { cursor: pointer; font-weight: 600; font-size: 14px; } .more-fields .builder { margin-top: 10px; }
+.table-title { margin: 18px 12px 8px; } .path-map { height: 340px; border-radius: 10px; overflow: hidden; }
+.guest .login { align-items: start; } .guest .login .card { width: min(440px, 100%); } .guest .card h2 { margin: 0; color: var(--dark); } .guest .card p { margin: 0; }
+.guest-drive { height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) 400px; } .guest-map { min-height: 0; } .guest-panel { padding: 14px; overflow: auto; display: grid; gap: 12px; align-content: start; } .guest-panel p { margin: 0; }
+.guest-state { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+@media (max-width: 760px) { .guest-drive { grid-template-columns: minmax(0, 1fr); grid-template-rows: 38vh auto; height: auto; } .guest-map .map { min-height: 0; } .guest-panel .figures { grid-template-columns: 1fr 1fr; } .path-map { height: 260px; } }

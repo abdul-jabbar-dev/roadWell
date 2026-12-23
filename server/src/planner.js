@@ -136,7 +136,7 @@ const COLUMNS = Object.keys(planFields);
 const ownPlan = async (req) => { const p = await get('SELECT * FROM trip_plans WHERE id = ? AND org_id = ?', idOf(req.params.id), req.user.orgId); return p && inScope(req.user, p.branch_id) ? p : null; };
 /** Why this bus or driver cannot be used by this person, or null. */
 async function badChoice(req, { bus_id: bus, driver_id: driver }) {
-  for (const [value, sql, why] of [[bus, 'SELECT branch_id FROM buses WHERE id = ? AND org_id = ?', 'No such bus'], [driver, "SELECT branch_id FROM users WHERE id = ? AND org_id = ? AND role = 'driver'", 'No such driver']]) {
+  for (const [value, sql, why] of [[bus, 'SELECT branch_id FROM buses WHERE id = ? AND org_id = ? AND guest = FALSE', 'No such bus'], [driver, "SELECT branch_id FROM users WHERE id = ? AND org_id = ? AND role = 'driver' AND guest = FALSE", 'No such driver']]) {
     if (value == null) continue;
     const row = await get(sql, value, req.user.orgId);
     if (!row || !inScope(req.user, row.branch_id)) return why;

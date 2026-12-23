@@ -23,12 +23,12 @@ export default function Branches({ open, reload }) {
       {branches.length > 0 && (
         <div className="rows">
           {branches.map((b) => {
-            const mine = list.filter((x) => x.branchId === b.id), road = mine.filter((x) => x.trip).length, broken = mine.filter((x) => x.status === 'broken').length;
+            const mine = list.filter((x) => x.branchId === b.id), own = mine.filter((x) => !x.guest).length, road = mine.filter((x) => x.trip).length, broken = mine.filter((x) => x.status === 'broken').length;
             const late = mine.filter((x) => x.trip && isLate(x)).length;
             const [tone, text] = b.status === 'paused' ? ['done', 'Paused'] : broken ? ['bad', broken === 1 ? 'Bus broken down' : `${broken} buses broken down`] : late ? ['wait', `${late} running late`] : mine.some((x) => x.trip && x.online && !x.waiting) ? ['ok', 'All on time'] : road ? ['wait', 'Waiting for the driver'] : ['done', 'No trip now'];
             return (
               <button key={b.id} onClick={() => open(b.id)}>
-                <span><strong>{b.name}</strong><small>{b.code} · {many(mine.length, 'bus', 'buses')}, {road || 'none'} on the road · {many(b.riders, 'rider')}</small></span>
+                <span><strong>{b.name}</strong><small>{b.code} · {many(own, 'bus', 'buses')}, {road || 'none'} on the road · {many(b.riders, 'rider')}</small></span>
                 <span className={`pill ${tone}`}>{text}</span><i aria-hidden="true">›</i>
               </button>
             );

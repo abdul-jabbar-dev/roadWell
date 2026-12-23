@@ -21,12 +21,13 @@ const Billing = lazy(() => import('./Billing.jsx'));
 const OrgSettings = lazy(() => import('./OrgSettings.jsx'));
 const Schedules = lazy(() => import('./Schedules.jsx'));
 const Reports = lazy(() => import('./Reports.jsx'));
+const Places = lazy(() => import('./Places.jsx'));
 const Item = lazy(() => import('./Item.jsx'));
 
 const COMPANY = [{ id: 'branches', label: 'Branches' }, null, { id: 'team', icon: 'people', label: 'Team' }, { id: 'billing', label: 'Billing' }, { id: 'org', icon: 'settings', label: 'Settings' }];
 const PLACE = [
   { id: 'today', label: 'Today', need: 'view' }, { id: 'map', label: 'Live map', need: 'view' }, null,
-  { id: 'trips', label: 'Trips', need: 'trips' }, { id: 'parcels', label: 'Parcels', need: 'trips' }, { id: 'schedules', label: 'Schedules', need: 'view' }, { id: 'routes', label: 'Routes', need: 'routes' }, { id: 'transport', label: 'Transport', need: 'buses' }, { id: 'people', label: 'People', need: 'people' }, null,
+  { id: 'trips', label: 'Trips', need: 'trips' }, { id: 'parcels', label: 'Parcels', need: 'trips' }, { id: 'schedules', label: 'Schedules', need: 'view' }, { id: 'routes', label: 'Routes', need: 'routes' }, { id: 'places', icon: 'place', label: 'Places', need: 'trips' }, { id: 'transport', label: 'Transport', need: 'buses' }, { id: 'people', label: 'People', need: 'people' }, null,
   { id: 'reports', label: 'Reports', need: 'view' }, { id: 'settings', label: 'Branch settings', need: 'branch', branchOnly: true },
 ];
 const PAGES = [...PLACE.filter(Boolean), { id: 'item', need: 'view' }]; // the page of one thing is reached by links only
@@ -153,6 +154,7 @@ function Shell({ user, at, reload, refresh, onLogout }) {
             {page === 'today' && <Today go={go} onTrip={newTrip} onMap={showOnMap} />}
             {page === 'map' && <LiveMap focus={focus} />}
             {page === 'item' && <Item key={at.sub} sub={at.sub} go={go} />}
+            {page === 'places' && <Places key={id} />}
             {page === 'parcels' && <Parcels key={id} />}
             {seatsOf && <SeatMap key={seatsOf} tripId={seatsOf} go={go} />}
             {!seatsOf && ['trips', 'routes', 'transport', 'people'].includes(page) && <Admin key={id} tab={page} sub={at.sub} go={go} focus={focus} formKey={at.page === 'trips' && at.sub === 'new' ? formKey + 1 : 0} prefill={prefill} />}

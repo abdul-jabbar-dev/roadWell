@@ -38,11 +38,11 @@ const missing = (res) => res.status(404).json({ error: 'No such branch' });
 branchApi.get('/branches', need('view'), async (req, res) => {
   const [rows, people, routes, admins] = await Promise.all([
     all('SELECT * FROM branches WHERE org_id = ? ORDER BY name', req.user.orgId),
-    all("SELECT branch_id, role, COUNT(*) AS n FROM users WHERE org_id = ? AND status = 'active' AND branch_id IS NOT NULL GROUP BY branch_id, role", req.user.orgId),
+    all("SELECT branch_id, role, COUNT(*) AS n FROM users WHERE org_id = ? AND status = 'active' AND guest = FALSE AND branch_id IS NOT NULL GROUP BY branch_id, role", req.user.orgId),
     all('SELECT branch_id, COUNT(*) AS n FROM routes WHERE org_id = ? AND branch_id IS NOT NULL GROUP BY branch_id', req.user.orgId),
     all("SELECT ub.branch_id, u.name FROM user_branches ub JOIN users u ON u.id = ub.user_id WHERE u.org_id = ? AND u.role = 'admin' AND u.admin_level = 'branch' ORDER BY u.name", req.user.orgId),
   ]);
-  const buses = snapshot(req.user.orgId);
+  const buses = snapshot(req.user.orgId).filter((b) => !b.guest);
   const count = (id, role) => people.find((p) => p.branch_id === id && p.role === role)?.n ?? 0;
   res.json(rows.filter((b) => inScope(req.user, b.id)).map((b) => {
     const mine = buses.filter((x) => x.branchId === b.id);
@@ -95,7 +95,7 @@ branchApi.patch('/branches/:id', need('branch'), async (req, res) => {
 branchApi.delete('/branches/:id', need('company'), async (req, res) => {
   const b = await own(req);
   if (!b) return missing(res);
-  const { n } = await get('SELECT (SELECT COUNT(*) FROM buses WHERE branch_id = ?) + (SELECT COUNT(*) FROM routes WHERE branch_id = ?) + (SELECT COUNT(*) FROM users WHERE branch_id = ?) AS n', b.id, b.id, b.id);
+  const { n } = await get('SELECT (SELECT COUNT(*) FROM buses WHERE branch_id = ? AND guest = FALSE) + (SELECT COUNT(*) FROM routes WHERE branch_id = ?) + (SELECT COUNT(*) FROM users WHERE branch_id = ? AND guest = FALSE) AS n', b.id, b.id, b.id);
   if (n > 0) return res.status(409).json({ error: 'Move or delete the buses, routes and people of this branch first' });
   const staff = await all('SELECT user_id FROM user_branches WHERE branch_id = ?', b.id);
   await run('DELETE FROM branches WHERE id = ?', b.id);

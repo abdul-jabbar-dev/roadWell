@@ -12,6 +12,7 @@ import { reload, snapshot, parsePlan, stopsFor, activeTrip, legOf, handOver, ref
 import { TRIP_TYPES, parse, no, answer, idOf, inTurn, runs, layout, taken, ownParcel, putOn, whyNot } from './transport.js';
 import { seatLabels, seatsOut } from './seats.js';
 import { toOrg, busUpdate } from './realtime.js';
+import { haversine } from './geo.js';
 
 export const relationsApi = express.Router();
 const login = requireAuth(['admin']);
@@ -22,7 +23,7 @@ const OWN = new Set(['routes', 'buses', 'dispatches', 'users']);
 async function own(table, value, user) {
   if (!OWN.has(table)) throw new Error(`no branch in ${table}`);
   const row = await get(`SELECT * FROM ${table} WHERE id = ? AND org_id = ?`, idOf(value), user.orgId);
-  return row && inScope(user, row.branch_id) ? row : null;
+  return row && !row.guest && inScope(user, row.branch_id) ? row : null; // a guest of an instant trip has no page of its own
 }
 const missing = no(404, 'Not found');
 async function changed(orgId) {
@@ -55,7 +56,7 @@ relationsApi.put('/admin/routes/:id/rules', need('routes'), async (req, res) => 
   if (!d) return;
   const route = await own('routes', req.params.id, req.user);
   if (!route) return answer(res, missing);
-  for (const [ids, sql, why] of [[d.types, 'SELECT id FROM transport_types WHERE org_id = ?', 'No such transport type'], [d.drivers, "SELECT id FROM users WHERE org_id = ? AND role = 'driver'", 'No such driver']]) {
+  for (const [ids, sql, why] of [[d.types, 'SELECT id FROM transport_types WHERE org_id = ?', 'No such transport type'], [d.drivers, "SELECT id FROM users WHERE org_id = ? AND role = 'driver' AND guest = FALSE", 'No such driver']]) {
     if (!ids) continue;
     const known = new Set((await all(sql, req.user.orgId)).map((r) => r.id));
     if (ids.some((x) => !known.has(x))) return answer(res, no(400, why));
@@ -108,6 +109,7 @@ relationsApi.patch('/admin/trips/:id', need('trips'), async (req, res) => {
   answer(res, await inTurn(`trip${first.id}`, async () => {
     const d = await get('SELECT * FROM dispatches WHERE id = ?', first.id), over = no(409, 'This trip is over');
     if (!runs(d)) return over;
+    if (parsePlan(d.plan)?.instant) return no(409, 'An instant trip keeps its vehicle and driver. End it and make a new one.');
     const newBus = b.bus_id != null && b.bus_id !== d.bus_id, newDriver = b.driver_id != null && b.driver_id !== d.driver_id;
     if (!newBus && !newDriver) return no(400, 'Choose another vehicle or driver');
     const x = await examine(req.user, { route_id: d.route_id, type: d.trip_type, ...(newBus && { bus_id: b.bus_id }), ...(newDriver && { driver_id: b.driver_id }) }, { branch: d.branch_id });
@@ -143,6 +145,15 @@ relationsApi.patch('/admin/trips/:id', need('trips'), async (req, res) => {
       ['trip', d.id, `Trip ${d.id}`], ['route', d.route_id, line], ['bus', d.bus_id, was.bus], ['bus', next.bus_id, x.bus?.name ?? was.bus], ['person', d.driver_id, was.driver], ['person', next.driver_id, x.driver?.name ?? was.driver]);
     return { data: { ok: true, warnings: x.checks.map((c) => c.text) } };
   }));
+});
+
+/** Where a trip really drove, from the phone's own record. Kept for 30 days, see sync.js. */
+relationsApi.get('/admin/trips/:id/path', need('view'), async (req, res) => {
+  const d = await own('dispatches', req.params.id, req.user);
+  if (!d) return answer(res, missing);
+  const points = await all('SELECT lat, lng, ts, speed FROM trip_path WHERE trip_id = ? ORDER BY ts', d.id);
+  const meters = points.reduce((n, p, i) => (i ? n + haversine(points[i - 1], p) : 0), 0);
+  answer(res, { data: { points: points.map((p) => [p.lat, p.lng, p.ts]), km: Math.round(meters / 100) / 10, topSpeed: points.reduce((n, p) => Math.max(n, p.speed ?? 0), 0) || null, stops: (parsePlan(d.plan)?.stops ?? []).map((s) => ({ name: s.name, lat: s.lat, lng: s.lng })) } });
 });
 
 const MOVE_WITHIN = 2 * 86_400_000;
@@ -303,12 +314,14 @@ const LINKS = {
   },
   async trip(d) {
     const plan = parsePlan(d.plan), [seats, parcels, planned] = await Promise.all([all("SELECT * FROM trip_seats WHERE trip_id = ? AND state <> 'absent' ORDER BY id", d.id), all('SELECT * FROM parcels WHERE trip_id = ? ORDER BY id', d.id), get('SELECT p.id, p.name FROM planned_runs r JOIN trip_plans p ON p.id = r.plan_id WHERE r.trip_id = ?', d.id)]);
+    const who = plan?.instant && (await get('SELECT b.name AS bus, b.plate, u.name AS driver, u.phone FROM dispatches d JOIN buses b ON b.id = d.bus_id JOIN users u ON u.id = d.driver_id WHERE d.id = ?', d.id));
     const ENDS = { arrived: 'arrived', driver: 'ended by the driver', admin: 'ended by the office' };
     return {
       name: `Trip ${d.id}`, active: runs(d), busId: d.bus_id, seats: d.seats != null, load: d.load_kg != null,
-      facts: [['Left', time(d.start_at)], [d.ended_at ? 'Ended' : 'Should arrive', d.ended_at ? `${time(d.ended_at)}, ${ENDS[d.end_reason] ?? d.end_reason ?? 'ended'}` : time(d.expected_end)], ['Kind', d.trip_type], plan?.note && ['Note', plan.note], d.walk_on && ['Without a booking', String(d.walk_on)],
+      instant: !!plan?.instant,
+      facts: [['Left', time(d.start_at)], (d.ended_at || !plan?.open) && [d.ended_at ? 'Ended' : 'Should arrive', d.ended_at ? `${time(d.ended_at)}, ${ENDS[d.end_reason] ?? d.end_reason ?? 'ended'}` : time(d.expected_end)], ['Kind', plan?.instant ? 'instant trip from outside' : d.trip_type], ...(who ? [['Vehicle', `${who.bus}, ${who.plate}`], ['Driver', [who.driver, who.phone].filter(Boolean).join(', ')]] : []), plan?.note && ['Note', plan.note], d.walk_on && ['Without a booking', String(d.walk_on)],
         ...(plan?.legs ?? []).map((l) => ['Before that', `${l.bus} with ${l.driver}, until ${time(l.until)}${l.reason ? `: ${l.reason}` : ''}`])],
-      groups: [group('Driven by', [await one('route', ROUTE, d.route_id, d.direction === 'outgoing' ? 'from the base' : 'to the base'), await one('bus', BUS, d.bus_id, 'vehicle'), await one('person', PERSON, d.driver_id, 'driver'), planned && thing('plan', planned, 'its schedule')]),
+      groups: [group('Driven by', [await one('route', ROUTE, d.route_id, d.direction === 'outgoing' ? 'from the base' : 'to the base'), !who && (await one('bus', BUS, d.bus_id, 'vehicle')), !who && (await one('person', PERSON, d.driver_id, 'driver')), planned && thing('plan', planned, 'its schedule')]),
         { title: 'Riders', total: seats.length, items: seats.map((s) => ({ kind: s.user_id ? 'person' : null, id: s.user_id, booking: s.id, name: s.name, more: [`seat ${s.seat}`, s.state, s.stop_name].filter(Boolean).join(', '), tone: s.state === 'boarded' ? 'ok' : null })) }, group('Parcels', parcels.map(parcelOf))],
       onDelete: [], onKeep: [],
     };
@@ -322,7 +335,7 @@ const LINKS = {
   },
   async type(t, user) {
     const [scope, ...args] = scopeSql(user, 'branch_id');
-    const [buses, routes] = await Promise.all([all(`SELECT id, name, plate FROM buses WHERE type_id = ?${scope} ORDER BY id`, t.id, ...args), all(`SELECT * FROM routes WHERE org_id = ?${scope} ORDER BY name`, t.org_id, ...args)]);
+    const [buses, routes] = await Promise.all([all(`SELECT id, name, plate FROM buses WHERE type_id = ? AND guest = FALSE${scope} ORDER BY id`, t.id, ...args), all(`SELECT * FROM routes WHERE org_id = ?${scope} ORDER BY name`, t.org_id, ...args)]);
     return { name: t.name, facts: [['Made for', t.category], t.seats && ['Seats', String(t.seats)], t.load_kg && ['Carries', `${t.load_kg} kg`]], groups: [group('Vehicles', buses.map((b) => thing('bus', b, b.plate))), group('Routes that name this type', routes.filter((r) => routeRules(r).types?.includes(t.id)).map((r) => thing('route', r)))], onDelete: [], onKeep: [] };
   },
 };

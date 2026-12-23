@@ -1,6 +1,7 @@
 // The kinds of vehicle of an organization. What a type carries decides what its trips ask for.
 import { useState } from 'react';
 import { api } from './api.js';
+import { useOrg } from './brand.js';
 import { usePlace } from './place.jsx';
 import Table from './Table.jsx';
 import Modal from './Modal.jsx';
@@ -16,7 +17,7 @@ const ABOUT = [
 ];
 
 export default function Types({ types, buses, reload, go }) {
-  const { company } = usePlace();
+  const { company } = usePlace(), { costs } = useOrg();
   const [edit, setEdit] = useState(null);
   const [del, setDel] = useState(null);
   const [error, setError] = useState('');
@@ -27,7 +28,7 @@ export default function Types({ types, buses, reload, go }) {
       <header className="head"><div><h1>Transport types</h1><p><button className="link" onClick={() => go('transport')}>Vehicles</button> · The type decides what a trip asks for.</p></div>{company && <button onClick={() => setEdit({})}>Add type</button>}</header>
       {error && <div className="error" role="alert">{error}</div>}
       <div className="kinds">
-        {ABOUT.map(([k, icon, text, list]) => <section className="box" key={k}><h2><i className={`kind ${k}`}><Icon name={icon} /></i> {k === 'parcel' ? 'Parcel or cargo' : CATEGORY[k][1]}</h2><p className="muted">{text}</p><ul>{list.map((l) => <li key={l}>{l}</li>)}</ul></section>)}
+        {ABOUT.map(([k, icon, text, list]) => <section className="box" key={k}><h2><i className={`kind ${k}`}><Icon name={icon} /></i> {k === 'parcel' ? 'Parcel or cargo' : CATEGORY[k][1]}</h2><p className="muted">{text}</p><ul>{list.filter((l) => costs || l !== 'Cash on delivery').map((l) => <li key={l}>{l}</li>)}</ul></section>)}
       </div>
       <p className="muted small">All types have live location, routes, history and a driver.</p>
       {types && !types.length && company && <div className="empty"><strong>No types yet</strong><p className="muted">Start with the usual ones: bus, minibus, microbus, pickup, covered van and a bus with parcels. You can change them.</p><button disabled={busy} onClick={() => act(() => api('/admin/types/usual', { method: 'POST' }))}>Add the usual types</button></div>}
@@ -37,7 +38,7 @@ export default function Types({ types, buses, reload, go }) {
           { key: 'category', label: 'Category', cell: (t) => <span className={`pill ${CATEGORY[t.category][0]}`}>{CATEGORY[t.category][1]}</span> },
           { key: 'capacity', label: 'Capacity', value: capacityOf },
           { key: 'vehicles', label: 'Vehicles', value: (t) => buses.filter((b) => b.typeId === t.id).length },
-          { key: 'needs', label: 'Uses', value: (t) => t.needs.map((n) => NEEDS[n][0]).join(', ') || 'Counting only' },
+          { key: 'needs', label: 'Uses', value: (t) => t.needs.filter((n) => costs || n !== 'cod').map((n) => NEEDS[n][0]).join(', ') || 'Counting only' },
           { key: 'status', label: 'Status', cell: (t) => <span className={`pill ${t.status === 'active' ? 'ok' : 'done'}`}>{t.status === 'active' ? 'Active' : 'Draft'}</span> },
           ...(company ? [{ key: 'x', label: '', cell: (t) => <span className="row"><button className="ghost small" onClick={() => setEdit(t)}>Edit</button><button className="ghost small" aria-label={`Delete ${t.name}`} onClick={() => setDel(t)}>✕</button></span> }] : []),
         ]} />
@@ -49,6 +50,7 @@ export default function Types({ types, buses, reload, go }) {
 }
 
 function TypeForm({ type, onClose, onDone }) {
+  const { costs } = useOrg();
   const [f, setF] = useState({ name: type.name ?? '', category: type.category ?? 'passenger', seats: type.seats ?? '', load: type.loadKg ?? '', needs: type.needs ?? ['seats', 'code'], status: type.status ?? 'active' });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -68,7 +70,7 @@ function TypeForm({ type, onClose, onDone }) {
           {people && <label>Seats<input type="number" min={1} max={200} value={f.seats} onChange={(e) => setF({ ...f, seats: e.target.value })} required /></label>}
           {parcels && <label>Weight limit (kg)<input type="number" min={1} max={100000} value={f.load} onChange={(e) => setF({ ...f, load: e.target.value })} required /></label>}
         </div>
-        {Object.entries(NEEDS).filter(([k]) => (k === 'seats' ? people : parcels)).map(([k, [title, text]]) => (
+        {Object.entries(NEEDS).filter(([k]) => (k === 'seats' ? people : parcels && (costs || k !== 'cod'))).map(([k, [title, text]]) => (
           <label key={k} className={`option${f.needs.includes(k) ? ' on' : ''}`}><input type="checkbox" checked={f.needs.includes(k)} onChange={(e) => setF({ ...f, needs: e.target.checked ? [...f.needs, k] : f.needs.filter((n) => n !== k) })} /><span><strong>{title}</strong><small>{text}</small></span></label>
         ))}
         <label className="check"><input type="checkbox" checked={f.status === 'draft'} onChange={(e) => setF({ ...f, status: e.target.checked ? 'draft' : 'active' })} />Draft: no vehicle can have it yet</label>

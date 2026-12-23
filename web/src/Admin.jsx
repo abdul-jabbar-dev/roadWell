@@ -41,7 +41,7 @@ function useLoad() {
   }, [load]);
   return {
     ...data, err, setErr, load,
-    routes: data.routes.filter((r) => inPlace(r.branch_id)), buses: data.buses.filter((b) => inPlace(b.branchId)), users: data.users.filter((u) => inPlace(u.branchId)),
+    routes: data.routes.filter((r) => inPlace(r.branch_id)), buses: data.buses.filter((b) => !b.guest && inPlace(b.branchId)), users: data.users.filter((u) => inPlace(u.branchId)),
   };
 }
 

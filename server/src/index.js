@@ -20,6 +20,8 @@ import { transportApi, forgetOldProof } from './transport.js';
 import { plannerApi, startPlanner } from './planner.js';
 import { fleetApi, fillKm } from './fleet.js';
 import { relationsApi } from './relations.js';
+import { placesApi } from './places.js';
+import { instantApi, guestApi, endForgotten } from './instant.js';
 import { forgetActivity } from './activity.js';
 import { allOrgs } from './orgs.js';
 import { billingOf } from './billing.js';
@@ -103,6 +105,9 @@ app.use('/api', mediaApi);
 app.use('/api', plannerApi);
 app.use('/api', fleetApi);
 app.use('/api', relationsApi);
+app.use('/api/guest', guestApi); // the only thing an instant link opens
+app.use('/api', placesApi);
+app.use('/api', instantApi);
 app.use('/api', api);
 app.use('/api', (err, req, res, _next) => {
   addLog({ source: 'api', level: 'error', message: err.message, detail: err.stack ?? '', route: `${req.method} ${req.originalUrl}` });
@@ -133,6 +138,8 @@ const cleanUp = () => forgetOldProof().then(forgetLostFiles).then(forgetActivity
 cleanUp();
 setInterval(cleanUp, 86_400_000).unref();
 startPlanner();
+endForgotten();
+setInterval(endForgotten, 600_000).unref();
 setInterval(() => fillKm().catch((e) => console.error('[fleet]', e.message)), 3_600_000).unref();
 setInterval(() => riders.prune(everyBus()), 10_000).unref();
 io.on('connection', (socket) => {

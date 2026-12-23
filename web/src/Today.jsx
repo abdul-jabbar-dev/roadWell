@@ -52,7 +52,7 @@ function Setup({ steps, go }) {
 
 export default function Today({ go, onTrip, onMap }) {
   const org = useOrg(), place = usePlace();
-  const { list, board, routes, lineOf, waiting, version, connected } = useLiveBuses();
+  const { list, fleet, board, routes, lineOf, waiting, version, connected } = useLiveBuses();
   const [people, setPeople] = useState(null);
   const [days, setDays] = useState(7);
   const [figures, setFigures] = useState(null);
@@ -72,7 +72,7 @@ export default function Today({ go, onTrip, onMap }) {
   const busPapers = useFiles('bus_paper', { on: place.can('buses') }), personPapers = useFiles('person_paper', { on: place.can('people') });
   const mine = (people ?? []).filter((u) => place.inPlace(u.branchId));
   const pending = mine.filter((u) => u.status === 'pending');
-  const running = list.filter((b) => b.trip);
+  const running = list.filter((b) => b.trip), guests = running.filter((b) => b.guest).length;
   const moving = running.filter((b) => b.online && !b.waiting && !isBroken(b));
   const late = moving.filter(isLate), lost = running.filter((b) => isLost(b) && !isBroken(b));
   const broken = list.filter(isBroken), reported = running.filter((b) => b.report && !isBroken(b));
@@ -97,7 +97,7 @@ export default function Today({ go, onTrip, onMap }) {
     ...broken.map((b) => {
       const n = b.trip ? waitingOn(b.routeId) : 0, route = b.trip && lineOf(b);
       return { key: `b${b.busId}`, title: `${b.name} broke down${route ? ` on ${route.name}` : ''}`, text: b.trip ? (n ? `${many(n, 'rider')} waiting on this route` : `Driver: ${b.trip.driverName}${b.trip.driverPhone ? `, ${b.trip.driverPhone}` : ''}`) : 'It cannot be used until its condition is changed.',
-        button: b.trip ? 'Send another bus' : place.can('buses') ? 'Open transport' : null, run: () => (b.trip ? onTrip({ route: b.trip.routeId ?? b.routeId, direction: b.trip.direction }) : go('transport')), main: !!b.trip };
+        button: b.guest ? 'Show on map' : b.trip ? 'Send another bus' : place.can('buses') ? 'Open transport' : null, run: () => (b.guest ? onMap(b) : b.trip ? onTrip({ route: b.trip.routeId ?? b.routeId, direction: b.trip.direction }) : go('transport')), main: !!b.trip };
     }),
     ...lost.map((b) => ({ key: `l${b.busId}`, title: `${b.name} sends no position`, text: `Driver: ${b.trip.driverName}${b.trip.driverPhone ? `, ${b.trip.driverPhone}` : ''}`, button: 'Show on map', run: () => onMap(b) })),
     ...reported.map((b) => ({ key: `r${b.busId}`, title: `${b.name}: ${REPORTS[b.report.kind]}`, text: `Reported by ${b.trip.driverName}`, button: 'Show on map', run: () => onMap(b) })),
@@ -118,7 +118,7 @@ export default function Today({ go, onTrip, onMap }) {
       {error && <div className="error" role="alert">{error}</div>}
       {people && place.can('routes') && <Setup go={go} steps={[
         { page: 'routes', title: 'Draw a route', text: 'Put its stops on the map.', button: 'New route', done: routes.length > 0 },
-        { page: 'transport', title: 'Add a bus', text: 'Its name and number plate.', button: 'Add a bus', done: list.length > 0 },
+        { page: 'transport', title: 'Add a bus', text: 'Its name and number plate.', button: 'Add a bus', done: fleet.length > 0 },
         { page: 'people', title: 'Give a driver a login', text: 'Their phone sends the position. No tracker needed.', button: 'Add a driver', done: drivers > 0 },
         { page: 'people', title: 'Share the code', text: 'Riders enter it, and you let them in.', button: 'See the code', done: mine.some((u) => u.role === 'rider') },
       ]} />}
@@ -126,7 +126,7 @@ export default function Today({ go, onTrip, onMap }) {
       <div className="today-top">
         <div className="tiles">
           <Tile icon={issues ? 'alert' : 'check'} label="Status" value={!connected ? 'Reconnecting…' : issues ? 'Needs attention' : running.length ? 'All running' : 'No trip now'} />
-          <Tile icon="transport" label="Buses on road" value={`${running.length} of ${list.length}`} />
+          <Tile icon="transport" label="Buses on road" value={`${running.length - guests} of ${fleet.length}`} note={guests ? `and ${many(guests, 'instant trip')}` : null} />
           <Tile icon="clock" label="On time" value={moving.length ? `${moving.length - late.length} of ${moving.length}` : '—'} note={late.length ? `${late.length} running late` : null} />
           <Tile icon="schedules" label="Next departure" value={next ? fmtTime(next.startAt) : '—'} note={next?.routeName} />
           <Tile icon="alert" label="Open issues" value={issues} note={needs[0] && issues ? needs[0].title : null} />
@@ -139,7 +139,7 @@ export default function Today({ go, onTrip, onMap }) {
             const stop = b.etas?.[0];
             return (
               <button className="live-row" key={b.busId} onClick={() => onMap(b)}>
-                <span><strong>{lineOf(b)?.name ?? 'Trip'}</strong><small>{b.name}{b.waiting ? ' · not started' : stop ? ` · next ${stop.name}` : ''}{b.trip.seats ? ` · ${b.trip.seats.free} seats free` : ''}{b.trip.load ? ` · ${b.trip.load.parcels - b.trip.load.delivered} to deliver` : ''}</small></span>
+                <span><strong>{lineOf(b)?.name ?? b.trip.title ?? 'Trip'}</strong><small>{b.name}{b.waiting ? ' · not started' : stop ? ` · next ${stop.name}` : ''}{b.trip.seats ? ` · ${b.trip.seats.free} seats free` : ''}{b.trip.load ? ` · ${b.trip.load.parcels - b.trip.load.delivered} to deliver` : ''}</small></span>
                 <b>{stop ? fmtEta(stop.seconds) : '—'}</b>
                 {isBroken(b) ? <StatusPill bus={b} /> : <span className={`pill ${tripTone(b)}`}>{tripStatus(b)}</span>}
               </button>

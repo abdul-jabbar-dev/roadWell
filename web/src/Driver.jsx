@@ -5,6 +5,7 @@ import BusMap from './BusMap.jsx';
 import NextStops from './NextStops.jsx';
 import TripCard from './TripCard.jsx';
 import { useLiveBuses } from './useLiveBuses.jsx';
+import { useOrg } from './brand.js';
 import { isGoodFix, speedBetween, smoothParked, MAX_ERROR_M } from './accuracy.js';
 import { HEARTBEAT_MS, shouldResend } from './heartbeat.js';
 import { pathOf } from './line.js';
@@ -22,7 +23,7 @@ export default function Driver({ focus }) {
   const [fix, setFix] = useState(null);
   const [sent, setSent] = useState(0);
   const { lines, lineOf, list, connected, socket, version } = useLiveBuses();
-  const tt = useTester();
+  const tt = useTester(), { costs } = useOrg();
   const watch = useRef(null);
   const wake = useRef(null);
   const last = useRef(null); // { fix, at, sentAt }
@@ -225,7 +226,7 @@ export default function Driver({ focus }) {
             ))}
           </div>
         )}
-        {me?.bus && <Fuel bus={me.bus} />}
+        {costs && me?.bus && <Fuel bus={me.bus} />}
         {!tripId && me?.resume && <button className="big" onClick={resumeTrip}>↻ Go on with {me.resume.routeName}</button>}
         {finished && <div className="summary">✓ Trip finished. Location sharing is off.</div>}
         <button className={sharing ? 'danger big' : 'big'} disabled={!me?.bus} onClick={sharing ? endTrip : start}>
