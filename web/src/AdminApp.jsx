@@ -5,6 +5,7 @@ import { useOrg } from './brand.js';
 import { reminder } from './money.js';
 import { LiveProvider, useLiveBuses } from './useLiveBuses.jsx';
 import TellDriver, { LostDrivers } from './TellDriver.jsx';
+import { OnlineCount } from './Presence.jsx';
 import { PlaceContext, makePlace, usePlace } from './place.jsx';
 import { MyFace, Pic } from './media.jsx';
 import { ChangePassword } from './Password.jsx';
@@ -133,6 +134,7 @@ function Shell({ user, at, reload, refresh, onLogout }) {
           ) : <button className="crumb place" onClick={() => go('today')}><Icon name="place" /><strong>{placeName}</strong></button>}
         {can('trips') && !inCompany && <button className="outline start" onClick={() => newTrip()}>Start a trip</button>}
         <span className="grow" />
+        {!inCompany && <OnlineCount onClick={() => go('map')} />}
         <button className="ghost find" onClick={() => setSearching(true)} aria-label="Search"><Icon name="search" size={16} /><span>Search</span><kbd>Ctrl K</kbd></button>
         <MyFace user={user} refresh={refresh} />
       </header>

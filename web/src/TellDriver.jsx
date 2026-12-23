@@ -5,6 +5,7 @@ import { useLiveBuses } from './useLiveBuses.jsx';
 import { tripStatus, tripTone, linkText } from './TripCard.jsx';
 import { digits, sms, whatsapp } from './phone.js';
 import Modal from './Modal.jsx';
+import Presence from './Presence.jsx';
 import { ring } from './ring.js';
 import { useSpeeding } from './useSpeeding.js';
 
@@ -31,7 +32,7 @@ export default function TellDriver({ tripId, onClose }) {
   return (
     <Modal title={`Message to ${driverName}`} onClose={onClose} focus={false}>
       <div className="tell">
-        <p>{bus.name} <span className={`pill ${tripTone(bus)}`}>{tripStatus(bus)}</span></p>
+        <p>{bus.name} <span className={`pill ${tripTone(bus)}`}>{tripStatus(bus)}</span> <Presence bus={bus} /></p>
         {bus.link?.kind === 'net' && <p className="summary">The phone is not connected. A message arrives when it is back. {phone ? 'To reach the driver now, call or send an SMS.' : ''}</p>}
         <button onClick={() => tell()} disabled={busy}>🔔 Poke: ring the phone</button>
         <div className="ready">{READY.map((r) => <button key={r} className="ghost" disabled={busy} onClick={() => tell(r)}>{r}</button>)}</div>

@@ -1,10 +1,12 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { api, connectSocket } from './api.js';
 import { usePlace } from './place.jsx';
+import { activity as changesOf } from './presence.js';
 
 const TRAIL_POINTS = 100;
 const DRAW_MS = 200;
 const RETRY_MS = 10_000; // something could not be loaded
+const KEPT_EVENTS = 30;
 
 // Compass direction (degrees) from a to b.
 const bearing = (a, b) =>
@@ -128,6 +130,15 @@ export function LiveProvider({ children }) {
   const seen = Object.values(buses).filter((b) => b.trip || !b.guest).map((b) => shownAs(b, now));
   const list = seen.filter((b) => inPlace(b.branchId));
   const everyone = follows ? seen : list, fleet = list.filter((b) => !b.guest);
+  // What drivers did since this page was opened. Looked for after every drawing: a driver also goes quiet with no message.
+  const [activity, setActivity] = useState([]);
+  const before = useRef(new Map());
+  useEffect(() => {
+    if (!office || !connected) return;
+    const news = changesOf(before.current, list);
+    if (news.length) setActivity((old) => [...news.reverse(), ...old].slice(0, KEPT_EVENTS));
+  });
+
   const places = useMemo(() => allPlaces.filter((p) => p.branchId == null || inPlace(p.branchId)), [allPlaces, inPlace]);
 
   const routes = useMemo(() => allRoutes.filter((r) => inPlace(r.branch_id)), [allRoutes, inPlace]);
@@ -149,5 +160,5 @@ export function LiveProvider({ children }) {
     };
   }, [routes, board]);
 
-  return <Live.Provider value={{ routes, board, lines, lineOf, list, fleet, everyone, places, connected, socket, version, cargo, waiting, talk, sos, messages, confirm }}>{children}</Live.Provider>;
+  return <Live.Provider value={{ routes, board, lines, lineOf, list, fleet, everyone, places, connected, socket, version, cargo, waiting, talk, sos, activity, messages, confirm }}>{children}</Live.Provider>;
 }

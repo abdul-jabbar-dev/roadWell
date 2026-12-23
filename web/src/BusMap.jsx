@@ -1,4 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import Presence from './Presence.jsx';
 import { MapContainer, TileLayer, Polyline, Circle, CircleMarker, Marker, Popup, ScaleControl, Tooltip, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import { SCALES, savedScale, saveScale } from './scales.js';
@@ -240,6 +241,7 @@ function BusCard({ bus, route, me, following, onFollow, onClose }) {
         : <div className={`pill ${bus.online ? 'ok' : 'bad'}`}>{bus.online ? (bus.offRoute ? 'Off route' : 'On the way') : 'Offline'}</div>}
       {!bus.trip && <StatusPill bus={bus} />}
       <dl>
+        {bus.trip && <><dt>Driver</dt><dd><Presence bus={bus} /></dd></>}
         <dt>Route</dt><dd>{route?.name ?? bus.trip?.title ?? '—'}</dd>
         <dt>Timetable</dt><dd>{(bus.online && fmtDelay(bus.delaySec)) || '—'}</dd>
         <dt>Speed</dt><dd>{bus.online ? `${Math.round((bus.speed ?? 0) * 3.6)} km/h` : '—'}</dd>

@@ -8,6 +8,8 @@ import WaitingList from './WaitingList.jsx';
 import RouteBuilder from './RouteBuilder.jsx';
 import Table from './Table.jsx';
 import TellDriver from './TellDriver.jsx';
+import Presence from './Presence.jsx';
+import { presenceOf } from './presence.js';
 import { directionLabel, tripStatus, tripTone, StatusPill } from './TripCard.jsx';
 import { iconOf, isPriority } from './busIcons.js';
 import { useLiveBuses } from './useLiveBuses.jsx';
@@ -109,7 +111,7 @@ export default function Trips({ types, onSeats, onNewRoute, focus, form, prefill
               { key: 'way', label: 'Direction', value: (b) => (b.trip.instant ? 'Driver’s own way' : b.trip.title ? 'No fixed route' : b.trip.direction === 'outgoing' ? 'From base' : 'To base') },
               { key: 'kind', label: 'Kind', value: (b) => (b.trip.instant ? 'Instant trip' : TRIP_TYPE[b.trip.type][0]), cell: (b) => <>{b.trip.instant ? '⚡ Instant trip' : TRIP_TYPE[b.trip.type][0]}{b.trip.seats && <button className="link block small" onClick={() => onSeats(b.trip.id)}>{b.trip.seats.free} of {b.trip.seats.offered} seats free</button>}{b.trip.load && <span className="block muted small">{b.trip.load.parcels} {b.trip.load.parcels === 1 ? 'parcel' : 'parcels'}, {kilo(b.trip.load.kg)} of {kilo(b.trip.load.limit)}</span>}</> },
               { key: 'bus', label: 'Bus', value: (b) => `${b.name} ${b.plate}`, cell: (b) => <>{isPriority(b) && <span className="pill fc">★</span>} {iconOf(b).emoji} {b.name} <span className="muted small">{b.plate}</span></> },
-              { key: 'driver', label: 'Driver', value: (b) => `${b.trip.driverName} ${b.trip.driverPhone ?? ''}`, cell: (b) => <>{b.trip.driverName}{b.trip.driverPhone && <a className="block small" href={`tel:${b.trip.driverPhone.replace(/[^\d+]/g, '')}`}>📞 {b.trip.driverPhone}</a>}</> },
+              { key: 'driver', label: 'Driver', value: (b) => `${b.trip.driverName} ${b.trip.driverPhone ?? ''} ${presenceOf(b).label}`, cell: (b) => <>{b.trip.driverName}<span className="block small"><Presence bus={b} /></span>{b.trip.driverPhone && <a className="block small" href={`tel:${b.trip.driverPhone.replace(/[^\d+]/g, '')}`}>📞 {b.trip.driverPhone}</a>}</> },
               { key: 'next', label: 'Next stop', value: (b) => b.etas?.[0]?.name ?? null, cell: (b) => (b.etas?.[0] ? <>{b.etas[0].name} <span className="muted small">{fmtEta(b.etas[0].seconds)}</span></> : '—') },
               { key: 'end', label: 'Arrives', value: (b) => b.trip.arrival ?? b.trip.expectedEnd, cell: (b) => { const at = b.trip.arrival ?? b.trip.expectedEnd; return at ? fmtTime(at) : <span className="muted">Not known</span>; } },
               { key: 'status', label: 'Status', value: tripStatus, cell: (b) => <span className="pills"><span className={`pill ${tripTone(b)}`}>{tripStatus(b)}</span><StatusPill bus={b} /></span> },

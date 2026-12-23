@@ -4,6 +4,7 @@ import { useLiveBuses } from './useLiveBuses.jsx';
 import { useGet } from './useGet.js';
 import { useOrg } from './brand.js';
 import { usePlace, BranchSelect } from './place.jsx';
+import Presence, { DriverActivity } from './Presence.jsx';
 import { StatusPill, tripStatus, tripTone, isLate, isLost, LINK } from './TripCard.jsx';
 import Icon from './icons.jsx';
 import Modal from './Modal.jsx';
@@ -138,7 +139,7 @@ export default function Today({ go, onTrip, onMap, onTell }) {
             const stop = b.etas?.[0];
             return (
               <button className="live-row" key={b.busId} onClick={() => onMap(b)}>
-                <span><strong>{lineOf(b)?.name ?? b.trip.title ?? 'Trip'}</strong><small>{b.name}{b.waiting ? ' · not started' : stop ? ` · next ${stop.name}` : ''}{b.trip.seats ? ` · ${b.trip.seats.free} seats free` : ''}{b.trip.load ? ` · ${b.trip.load.parcels - b.trip.load.delivered} to deliver` : ''}</small></span>
+                <span><strong>{lineOf(b)?.name ?? b.trip.title ?? 'Trip'}</strong><small><Presence bus={b} /> · {b.name}{b.waiting ? '' : stop ? ` · next ${stop.name}` : ''}{b.trip.seats ? ` · ${b.trip.seats.free} seats free` : ''}{b.trip.load ? ` · ${b.trip.load.parcels - b.trip.load.delivered} to deliver` : ''}</small></span>
                 <b>{stop ? fmtEta(stop.seconds) : '—'}</b>
                 {isBroken(b) ? <StatusPill bus={b} /> : <span className={`pill ${tripTone(b)}`}>{tripStatus(b)}</span>}
               </button>
@@ -153,6 +154,8 @@ export default function Today({ go, onTrip, onMap, onTell }) {
         {!needs.length && <p className="muted">Nothing now.</p>}
         {needs.map((n) => <div className="need" key={n.key}><div><strong>{n.title}</strong><span>{n.text}</span></div>{n.button && <button className={n.main ? '' : 'ghost'} onClick={n.run}>{n.button}</button>}</div>)}
       </section>
+
+      <DriverActivity onMap={onMap} />
 
       <div className="week">
         <span><strong>{figures?.trips ?? '—'}</strong> Trips</span>
