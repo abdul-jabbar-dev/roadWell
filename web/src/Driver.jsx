@@ -12,6 +12,7 @@ import DriverParcels, { useMyParcels } from './DriverParcels.jsx';
 import { useLang, numberIn, distanceIn, clockIn, plainDigits } from './guestWords.js';
 import { DRIVER_WORDS, troubleOf, say } from './driverWords.js';
 import OfficeMessage from './OfficeMessage.jsx';
+import Sos from './Sos.jsx';
 import Tester from './Tester.jsx';
 import { tester, useTester } from './tester.js';
 
@@ -337,6 +338,7 @@ export default function Driver({ focus }) {
             {tell('accident', '⚠️', mine.report?.kind === 'accident', () => report('accident'))}
           </div>}
           {trip && sharing && (broken || ['jam', 'accident'].includes(mine.report?.kind)) && <p className="go-hint">{t.told}</p>}
+          {me?.bus && (sharing || trip) && <Sos t={t} send={() => api('/driver/sos', { method: 'POST' })} />}
 
           {trip && shown === 'people' && <DriverPassengers key={tripId} bus={mine} stops={stops} t={t} lang={lang} onSpace={setBusStatus} />}
           {shown === 'parcels' && <DriverParcels mine={parcels} stops={stops} next={next} t={t} lang={lang} />}

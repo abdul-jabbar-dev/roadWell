@@ -22,7 +22,7 @@ import { fleetApi, fillKm } from './fleet.js';
 import { relationsApi } from './relations.js';
 import { placesApi } from './places.js';
 import { instantApi, guestApi, endForgotten } from './instant.js';
-import { contactApi, greet, lookForSilence, SWEEP_MS } from './contact.js';
+import { contactApi, greet, tellOffice, lookForSilence, SWEEP_MS } from './contact.js';
 import { keepLive } from './sync.js';
 import { forgetActivity } from './activity.js';
 import { allOrgs } from './orgs.js';
@@ -150,6 +150,7 @@ setInterval(() => riders.prune(everyBus()), 10_000).unref();
 io.on('connection', (socket) => {
   welcome(socket);
   if (socket.data.user.role === 'driver') greet(socket);
+  tellOffice(socket);
   let last = 0;
   socket.on('driver:location', (fix, ack) => {
     if (socket.data.user.role !== 'driver') return ack?.({ error: 'forbidden' });

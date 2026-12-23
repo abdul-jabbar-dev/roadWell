@@ -27,6 +27,7 @@ export const WORDS = {
     dead: 'এই লিংক আর কাজ করে না', deadMore: 'অফিস থেকে নতুন লিংক নিন।', paused: 'এখন সার্ভিস বন্ধ', pausedMore: 'অফিসে ফোন করুন।',
     denied: 'লোকেশন বন্ধ আছে। ব্রাউজারের সেটিংস থেকে লোকেশন Allow করুন, তারপর আবার চাপুন।', rough: 'ফোন ঠিক জায়গা দিচ্ছে না। লোকেশনে “Precise” চালু করুন, খোলা জায়গায় গিয়ে আবার চাপুন।', badPhone: 'মোবাইল নম্বর ঠিক নেই। আবার লিখুন।', offline: 'ইন্টারনেট নেই। আবার চাপুন।', failed: 'হলো না। আবার চাপুন, না হলে অফিসে ফোন করুন।',
     fromOffice: 'অফিস থেকে', poke: 'অফিস আপনাকে খুঁজছে', pokeMore: 'ইন্টারনেট আর লোকেশন চালু রাখুন।', gotIt: 'ঠিক আছে',
+    sos: 'বিপদ! সাহায্য চাই', sosSure: 'আবার চাপুন, অফিসে যাবে', sosSent: 'অফিস জেনেছে', sosWaiting: 'ইন্টারনেট নেই! অফিসে ফোন করুন', sosSeen: 'অফিস আপনার বিপদের খবর দেখেছে',
     km: 'কিমি', m: 'মিটার',
   },
   en: {
@@ -41,6 +42,7 @@ export const WORDS = {
     dead: 'This link does not work any more', deadMore: 'Ask the office for a new one.', paused: 'The service is stopped now', pausedMore: 'Call the office.',
     denied: 'Location is off. Allow it in the settings of your browser, then press again.', rough: 'The phone gives only a rough place. Turn on “Precise” location, go outside and press again.', badPhone: 'The phone number is not right. Write it again.', offline: 'No internet. Press again.', failed: 'It did not work. Press again, or call the office.',
     fromOffice: 'From the office', poke: 'The office is looking for you', pokeMore: 'Keep internet and location on.', gotIt: 'OK',
+    sos: 'SOS: I need help', sosSure: 'Press again to call', sosSent: 'The office is told', sosWaiting: 'No internet! Call the office', sosSeen: 'The office has seen your SOS',
     km: 'km', m: 'm',
   },
 };

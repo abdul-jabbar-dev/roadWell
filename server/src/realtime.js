@@ -1,7 +1,7 @@
 // The only place that sends live messages. Each goes to ONE organization, never to everybody:
 // do not call io.emit() anywhere else.
 import { orgOfBus } from './tracking.js';
-import { isScoped, canSee, busesFor, waitingFor, ridersFor, isRider, forRiders } from './scope.js';
+import { may, isScoped, canSee, busesFor, waitingFor, ridersFor, isRider, forRiders } from './scope.js';
 
 let io = null;
 export const attach = (server) => { io = server; };
@@ -107,6 +107,16 @@ export function toOrg(orgId, event, data) {
       if (event === 'buses:snapshot') queued.delete(id);
       socket.emit(event, ...out);
     }
+  }
+}
+const inRooms = (rooms) => rooms.flatMap((r) => [...(io.sockets.adapter.rooms.get(r) ?? [])]).map((id) => io.sockets.sockets.get(id)).filter(Boolean);
+/** A list that only the office may hear: never a driver or a rider. A person of some branches gets those of the list. */
+export function toOffice(orgId, event, list) {
+  if (!io) return;
+  io.to(both(roomOf(orgId))).emit(event, list);
+  for (const socket of inRooms(both(scopedRoom(orgId)))) {
+    const user = socket.data.user;
+    if (may(user, 'view')) socket.emit(event, list.filter((x) => canSee(user, x.branchId)));
   }
 }
 /** A bus's new state, to the people of the organization it belongs to. */

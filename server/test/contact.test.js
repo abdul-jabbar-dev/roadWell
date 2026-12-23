@@ -215,6 +215,43 @@ test('other drivers and riders hear a movement now and then, and anything else a
   assert.ok(path.points.length >= 5, `${path.points.length} points`);
 });
 
+test('SOS: the office of the branch hears it at once, others never, and the driver learns that it was seen', async () => {
+  const desk = await listen(T.desk), south = await listen(T.southdesk), other = await listen(T.other), rider = await listen(T.rider), colleague = await listen(T.driver2);
+  const d = await listen(T.driver1);
+  await drive(d.s);
+  const calls = (l) => l.of('sos').at(-1) ?? [];
+  await ok('POST', '/driver/sos', T.driver1);
+  await until('office', () => calls(desk).length === 1, 1000);
+  assert.deepEqual([calls(desk)[0].busId, calls(desk)[0].tripId], [S.bus1, S.trip1]);
+  assert.ok(calls(desk)[0].driverName && calls(desk)[0].at);
+  const at = calls(desk)[0].at;
+  await ok('POST', '/driver/sos', T.driver1); // pressed again: one call, from the first time
+  const late = await listen(T.boss);
+  await until('a page opened afterwards', () => calls(late).length === 1, 1000);
+  assert.equal(calls(desk)[0].at, at);
+  for (const [who, l] of [['another branch', south], ['another organization', other], ['a rider', rider], ['a colleague', colleague]]) assert.equal(calls(l).length, 0, who);
+  await no(404, 'DELETE', `/admin/buses/${S.bus1}/sos`, T.southdesk);
+  await no(403, 'DELETE', `/admin/buses/${S.bus1}/sos`, T.driver2);
+  await ok('DELETE', `/admin/buses/${S.bus1}/sos`, T.desk);
+  await until('closed', () => calls(desk).length === 0, 1000);
+  await until('the driver is told', () => d.of('driver:message').some((m) => m.kind === 'sos'), 1000);
+  await no(404, 'DELETE', `/admin/buses/${S.bus1}/sos`, T.desk);
+});
+
+test('SOS: a driver with a link can call, and the call stays when the trip is ended', async () => {
+  const desk = await listen(T.desk);
+  const { token } = await ok('POST', '/admin/instant', T.boss, { type_id: S.type, branch_id: S.north });
+  await no(409, 'POST', '/guest/sos', token);
+  const { trip } = await ok('POST', '/guest/start', token, { name: 'Rahim', phone: '01711000001', plate: 'OUT-2', position: { lat: 23.7, lng: 90.4 } });
+  await ok('POST', '/guest/sos', token);
+  const call = () => (desk.of('sos').at(-1) ?? []).find((c) => c.tripId === trip);
+  await until('office', () => call()?.driverPhone === '01711000001', 1000);
+  await ok('POST', `/admin/trips/${trip}/end`, T.boss);
+  assert.ok(call(), 'still there');
+  await ok('DELETE', `/admin/buses/${call().busId}/sos`, T.desk);
+  await until('closed', () => !call(), 1000);
+});
+
 test('a trip that is over is not missed', async () => {
   const desk = await listen(T.desk);
   await drive(S.d1.s);

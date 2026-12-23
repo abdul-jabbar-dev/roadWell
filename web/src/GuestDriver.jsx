@@ -4,6 +4,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { ask } from './guestLink.js';
 import { isGoodFix, speedBetween, smoothParked, MAX_ERROR_M } from './accuracy.js';
 import OfficeMessage from './OfficeMessage.jsx';
+import Sos from './Sos.jsx';
 import { HEARTBEAT_MS, ROUGH_MS, shouldResend } from './heartbeat.js';
 import { PRODUCT, wear } from './brand.js';
 import { WORDS, useLang, distanceIn, clockIn, plainDigits } from './guestWords.js';
@@ -243,6 +244,7 @@ export default function GuestDriver({ token }) {
           {told('accident', '⚠️', live?.report === 'accident', () => report('accident'))}
         </div>
         {(broken || live?.report) && <p className="go-hint">{t.told}</p>}
+        <Sos t={t} send={() => ask(token, '/sos', {})} />
         {problem}
         {asking
           ? <div className="go-sure" role="group" aria-label={t.sure}><strong>{t.sure}</strong><div><button className="go-button stop" onClick={end}>{t.yes}</button><button className="go-button plain" autoFocus onClick={() => setAsking(false)}>{t.no}</button></div></div>

@@ -98,6 +98,8 @@ A new endpoint needs `req.user.orgId` in its query and a line in that test.
 
 **Contact with a driver on the road** (`contact.js`). From the first position to the end of the trip the office knows if the phone is there. It is all in memory: no table, no query, and a message goes out only when something changes.
 
+**SOS** (`contact.js`). A driver presses twice; every office screen that may see the vehicle's branch gets the `sos` event (never riders or other drivers), and it stays until somebody there closes it with `DELETE /admin/buses/:id/sos`, also when the trip ends. Open calls are in memory, so a restart of the server loses them; the activity log keeps that it was sent. Without internet the driver's page says so and tries again.
+
 - `link` of a bus is `null`, `net` (disconnected) or `gps` (the phone does not know where it is). It comes with `bus:update`. The next good position clears it. A trip that has not started, a break and the end of a trip are never an alarm.
 - A page that is closed is noticed after 3 seconds (so that loading it again is no alarm), a phone that loses its internet after 8 to 15 seconds (the ping of Socket.IO), and one without a socket (the phone app, an instant link) after 25 to 30 seconds of silence. Only rough positions for 20 seconds, or location switched off, is told by the phone itself.
 - "Disconnected" cannot say why: no internet, a closed page and an empty battery look the same from here.
@@ -235,13 +237,13 @@ REST under `/api`, JSON, `Authorization: Bearer <token>`.
 |---|---|---|
 | Account | `POST /auth/login`, `POST /auth/register`, `GET /me`, `POST /join`, `POST /orgs` | everyone |
 | Reading | `GET /buses`, `/routes`, `/board`, `/history` | members (history: drivers and admins) |
-| Driving | `POST /driver/live`, `/driver/sync`, `/driver/status` | drivers |
+| Driving | `POST /driver/live`, `/driver/sync`, `/driver/status`, `/driver/sos` | drivers |
 | Managing | `/admin/users`, `/admin/routes`, `/admin/buses`, `/admin/trips`, `/admin/figures` | by role, in the person's branches |
 | Carrying | `/admin/types`, `/trips/:id/seats`, `/admin/parcels`, `/driver/parcels` | types: company admins; seats and parcels: the office and the trip's driver; `/trips/:id/seat`: riders, for themselves |
 | Connections | `/admin/links/:kind/:id`, `/admin/trips/check`, `PATCH /admin/trips/:id`, `/admin/trips/:id/move`, `/admin/parcels/:id/trips`, `/admin/routes/:id/riders`, `/admin/activity` | the office, in the person's branches; `/admin/rules`: changed by company admins; `/admin/routes/:id/rules`: by who may edit routes |
 | Company | `/admin/branches`, `/admin/team`, `/admin/users/:id/access`, `PATCH /admin/org` | company admins (a branch admin may change their own branch) |
 | Places and instant trips | `/places`, `/admin/places`, `/admin/instant`, `/admin/trips/:id/path` | the office, in the person's branches |
-| Driver from outside | `/guest`, `/guest/start`, `/guest/sync`, `/guest/report`, `/guest/resume` | whoever has the link, for that one trip |
+| Driver from outside | `/guest`, `/guest/start`, `/guest/sync`, `/guest/report`, `/guest/sos`, `/guest/resume` | whoever has the link, for that one trip |
 | Repeating | `/admin/planning`, `/admin/plans`, `/admin/runs/:id`, `/admin/holidays`, `/admin/shifts` | the office; holidays and shifts: branch admins |
 | Vehicles and money | `/admin/vendors`, `/admin/fleet`, `/admin/fuel`, `/admin/costs`, `/admin/reports/*`, `/admin/compliance`, `/driver/fuel` | branch admins; vendors and their prices: company admins |
 | Vendor | `/vendor`, `/vendor/drivers`, `/vendor/buses/:id/driver` | that vendor |

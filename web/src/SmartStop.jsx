@@ -70,6 +70,13 @@ export default function SmartStop({ stop, buses, trips, waiting, walkMin, onUnse
     } catch (e) { setError(e.message); }
   }
 
+  // For somebody at home or at the other end: when the bus gets there, by the phone's own ways of sharing.
+  function share() {
+    const text = `${bus.name} reaches ${stop.name} at about ${fmtTime(Date.now() + bus.eta.seconds * 1000)}.`;
+    if (navigator.share) navigator.share({ text }).catch(() => {});
+    else window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+  }
+
   const count = waiting[stop.id] ?? 0;
   return (
     <section className="smart" aria-label="My stop">
@@ -84,6 +91,7 @@ export default function SmartStop({ stop, buses, trips, waiting, walkMin, onUnse
           {bus.report && <div className="report-note">{REPORTS[bus.report.kind]}: it may take longer</div>}
           {bus.status && <div className={`pill ${BUS_STATUS[bus.status][0]}`}>{BUS_STATUS[bus.status][1]}</div>}
           {after && <div className="muted small">After that: {after.name} in {fmtEta(after.eta.seconds)}</div>}
+          <button className="ghost small" onClick={share}>📤 Share arrival time</button>
         </>
       ) : (
         <p className="muted">{planned ? <>No bus on the way yet. Next planned: <strong>{fmtTime(planned.at)}</strong> ({planned.route})</> : 'No bus on the way to this stop today.'}</p>

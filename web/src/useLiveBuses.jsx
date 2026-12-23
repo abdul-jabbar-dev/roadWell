@@ -53,6 +53,7 @@ export function LiveProvider({ children }) {
   const [talk, setTalk] = useState({}); // trip id -> how often its messages changed
   const [messages, setMessages] = useState([]); // from the office to this driver, not confirmed yet
   const read = useRef(new Set()); // ids of those that are confirmed, in case the server has not heard it
+  const [sos, setSos] = useState([]); // drivers who call for help, for the office
   const [waiting, setWaiting] = useState({}); // stop id -> how many riders are waiting there
   const [allPlaces, setPlaces] = useState([]); // saved places, for the office only
   const socket = useRef(null);
@@ -94,12 +95,13 @@ export function LiveProvider({ children }) {
     let fresh = [], drawing;
     s.on('buses:snapshot', (list) => { fresh = []; setBuses((prev) => Object.fromEntries(list.map((b) => [b.busId, merge(prev[b.busId], b)]))); });
     s.on('waiting', setWaiting);
+    s.on('sos', setSos);
     s.on('parcels', ({ trips }) => setCargo((c) => ({ ...c, ...Object.fromEntries(trips.map((id) => [id, (c[id] ?? 0) + 1])) })));
     s.on('messages', ({ trip }) => setTalk((c) => ({ ...c, [trip]: (c[trip] ?? 0) + 1 })));
     s.on('driver:message', (m, got) => {
       got?.();
       if (read.current.has(m.id)) s.emit('driver:seen', m.id);
-      else setMessages((l) => [...l.filter((x) => x.id !== m.id && (m.kind === 'text' || x.kind === 'text')), m]);
+      else setMessages((l) => [...l.filter((x) => x.id !== m.id && (m.kind !== 'poke' || x.kind !== 'poke')), m]);
     });
     // With many vehicles there are many messages in a second: drawn together, or a slow phone does nothing else.
     const moved = (some) => {
@@ -147,5 +149,5 @@ export function LiveProvider({ children }) {
     };
   }, [routes, board]);
 
-  return <Live.Provider value={{ routes, board, lines, lineOf, list, fleet, everyone, places, connected, socket, version, cargo, waiting, talk, messages, confirm }}>{children}</Live.Provider>;
+  return <Live.Provider value={{ routes, board, lines, lineOf, list, fleet, everyone, places, connected, socket, version, cargo, waiting, talk, sos, messages, confirm }}>{children}</Live.Provider>;
 }

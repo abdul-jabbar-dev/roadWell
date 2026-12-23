@@ -13,7 +13,7 @@ import { orgOf } from './orgs.js';
 import { roadPath, roadSoon, waypoints } from './roads.js';
 import { parse, no, answer, idOf, inTurn } from './transport.js';
 import { reload, snapshot, everyBus, activeTrip, closeTrip, makePlan, parsePlan, reopen, resetBus, setReport, setLink, hear, lastSeen } from './tracking.js';
-import { exchange } from './contact.js';
+import { exchange, raiseSos } from './contact.js';
 import { sync, MAX_ITEMS } from './sync.js';
 import { toOrg, busUpdate } from './realtime.js';
 import { note } from './activity.js';
@@ -222,6 +222,13 @@ guestApi.post('/sync', link, perLink(60_000, 90), async (req, res) => {
     if (d.gps === false || (d.gps == null && !d.items.length)) busUpdate(setLink(i.bus_id, 'gps')); // it is there, but does not know where
   }
   res.json({ ok: true, trip, live: liveOf(i, trip), messages: trip == null ? [] : exchange(i.driver_id, d.seen) });
+});
+
+guestApi.post('/sos', link, perLink(60_000, 10), async (req, res) => {
+  const i = req.instant;
+  if (!running(i)) return answer(res, no(409, 'No trip is running. Call the office'));
+  await raiseSos(i.org_id, i.bus_id, { id: null, name: i.driver_name, phone: i.driver_phone });
+  answer(res);
 });
 
 guestApi.post('/report', link, perLink(60_000, 30), async (req, res) => {

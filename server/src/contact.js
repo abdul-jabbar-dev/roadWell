@@ -4,10 +4,11 @@ import express from 'express';
 import { z } from 'zod';
 import { rateLimit } from 'express-rate-limit';
 import { requireAuth } from './auth.js';
-import { may, inScope } from './scope.js';
+import { may, inScope, canSee } from './scope.js';
 import { parse, no, answer, idOf } from './transport.js';
-import { onRoad, setLink, busForDriver, activeById } from './tracking.js';
-import { busUpdate, toOrg, socketsOf } from './realtime.js';
+import { onRoad, setLink, busForDriver, activeById, snapshot } from './tracking.js';
+import { note } from './activity.js';
+import { busUpdate, toOrg, toOffice, socketsOf } from './realtime.js';
 
 const SILENT_MS = Number(process.env.SILENT_MS) || 25_000; // a phone sends at least every 10 s, also from a parked vehicle
 export const SWEEP_MS = SILENT_MS / 5;
@@ -79,10 +80,57 @@ contactApi.get('/admin/trips/:id/messages', own, (req, res) => res.json((message
 contactApi.post('/admin/trips/:id/messages', own, rateLimit({ windowMs: 60_000, limit: 30, keyGenerator: (r) => String(r.user.id) }), (req, res) => {
   const d = parse(z.object({ text: z.string().trim().min(1).max(200).nullish() }), req.body, res), { trip } = req;
   if (!d) return;
-  const m = { id: ++lastId, trip: trip.id, driverId: trip.driver_id, kind: d.text ? 'text' : 'poke', text: d.text ?? null, by: req.user.name, at: Date.now(), deliveredAt: null, seenAt: null };
-  const before = (messages.get(trip.id) ?? []).filter((x) => m.kind === 'text' || x.kind === 'text' || x.seenAt);
+  res.status(201).json(forOffice(post(trip, d.text ? 'text' : 'poke', d.text ?? null, req.user.name)));
+});
+
+/** From the office to the driver of a trip: kept until it is seen. A new poke replaces one that nobody has seen yet. */
+function post(trip, kind, text, by) {
+  const m = { id: ++lastId, trip: trip.id, driverId: trip.driver_id, kind, text, by, at: Date.now(), deliveredAt: null, seenAt: null };
+  const before = (messages.get(trip.id) ?? []).filter((x) => kind !== 'poke' || x.kind !== 'poke' || x.seenAt);
   messages.set(trip.id, [...before, m].slice(-KEEP));
   for (const socket of socketsOf(trip.driver_id)) hand(socket, m);
   toOrg(trip.org_id, 'messages', { trip: trip.id });
-  res.status(201).json(forOffice(m));
+  return m;
+}
+
+// ---------- SOS ----------
+// A driver who needs help. The office hears it at once, and it stays on its screens until somebody there says it was seen,
+// also when the trip is ended meanwhile.
+const calls = new Map(); // bus id -> what the office is shown
+/** The calls of one organization. Whose branches may be seen is decided where they are sent. */
+const callsOf = (orgId) => [...calls.values()].filter((c) => c.orgId === orgId);
+const tellCalls = (orgId) => toOffice(orgId, 'sos', callsOf(orgId));
+
+/** For a page that was opened after the call. */
+export function tellOffice(socket) {
+  const user = socket.data.user;
+  if (may(user, 'view')) socket.emit('sos', callsOf(user.orgId).filter((c) => canSee(user, c.branchId)));
+}
+
+/** Pressed again, it stays one call, from the first time. */
+export async function raiseSos(orgId, busId, driver) {
+  const bus = snapshot(orgId).find((b) => b.busId === busId);
+  if (!bus || calls.has(busId)) return;
+  const tripId = bus.trip?.id ?? null;
+  calls.set(busId, { orgId, busId, tripId, branchId: bus.branchId, busName: bus.name, driverName: driver.name ?? '', driverPhone: driver.phone ?? null, at: Date.now() });
+  tellCalls(orgId);
+  await note({ orgId, id: driver.id ?? null, name: driver.name ?? bus.name }, bus.branchId, `Sent an SOS from ${bus.name}`, tripId && ['trip', tripId, `Trip ${tripId}`]);
+}
+
+contactApi.post('/driver/sos', requireAuth(['driver']), rateLimit({ windowMs: 60_000, limit: 10, keyGenerator: (r) => String(r.user.id) }), async (req, res) => {
+  const bus = busForDriver(req.user.id);
+  if (!bus || bus.org_id !== req.user.orgId) return answer(res, no(409, 'No vehicle is given to you. Call the office'));
+  await raiseSos(req.user.orgId, bus.id, { id: req.user.id, name: req.user.name, phone: req.user.phone ?? snapshot(req.user.orgId).find((b) => b.busId === bus.id)?.trip?.driverPhone });
+  answer(res);
+});
+contactApi.delete('/admin/buses/:id/sos', login, async (req, res) => {
+  if (!may(req.user, 'trips')) return res.status(403).json({ error: 'Your role does not allow this' });
+  const call = calls.get(idOf(req.params.id));
+  if (!call || call.orgId !== req.user.orgId || !inScope(req.user, call.branchId)) return answer(res, no(404, 'There is no such call'));
+  calls.delete(call.busId);
+  tellCalls(call.orgId);
+  const trip = call.tripId != null && activeById(call.tripId);
+  if (trip) post(trip, 'sos', null, req.user.name); // the driver learns that somebody knows
+  await note(req.user, call.branchId, `Saw the SOS of ${call.driverName || call.busName}`, trip && ['trip', trip.id, `Trip ${trip.id}`]);
+  answer(res);
 });
