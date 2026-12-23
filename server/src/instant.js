@@ -12,7 +12,8 @@ import { pickBranch } from './branches.js';
 import { orgOf } from './orgs.js';
 import { roadPath, roadSoon, waypoints } from './roads.js';
 import { parse, no, answer, idOf, inTurn } from './transport.js';
-import { reload, snapshot, everyBus, activeTrip, closeTrip, makePlan, parsePlan, reopen, resetBus, setReport, lastSeen } from './tracking.js';
+import { reload, snapshot, everyBus, activeTrip, closeTrip, makePlan, parsePlan, reopen, resetBus, setReport, setLink, hear, lastSeen } from './tracking.js';
+import { exchange } from './contact.js';
 import { sync, MAX_ITEMS } from './sync.js';
 import { toOrg, busUpdate } from './realtime.js';
 import { note } from './activity.js';
@@ -211,12 +212,16 @@ guestApi.post('/start', link, perLink(60_000, 10), async (req, res) => {
 
 /** The same record as from the phone of a driver of the organization, see sync.js. `trip`: null when it is over. */
 guestApi.post('/sync', link, perLink(60_000, 90), async (req, res) => {
-  const d = parse(z.object({ sentAt: z.number(), items: z.array(z.any()).max(MAX_ITEMS) }), req.body, res), i = req.instant;
+  const d = parse(z.object({ sentAt: z.number(), items: z.array(z.any()).max(MAX_ITEMS), gps: z.boolean().optional(), seen: z.array(z.number()).max(50).optional() }), req.body, res), i = req.instant;
   if (!d) return;
   if (i.trip_id == null) return answer(res, no(409, 'This trip has not started'));
   const { views, trip } = await sync(i.driver_id, d.items, d.sentAt);
   views.forEach(busUpdate);
-  res.json({ ok: true, trip, live: liveOf(i, trip) });
+  if (trip != null) {
+    hear(i.bus_id);
+    if (d.gps === false || (d.gps == null && !d.items.length)) busUpdate(setLink(i.bus_id, 'gps')); // it is there, but does not know where
+  }
+  res.json({ ok: true, trip, live: liveOf(i, trip), messages: trip == null ? [] : exchange(i.driver_id, d.seen) });
 });
 
 guestApi.post('/report', link, perLink(60_000, 30), async (req, res) => {

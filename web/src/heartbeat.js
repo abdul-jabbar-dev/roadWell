@@ -2,6 +2,7 @@
 // would mark it offline after 60s. While a trip is running we re-send the last position.
 
 export const HEARTBEAT_MS = 10_000;
+export const ROUGH_MS = 20_000; // only rough readings for this long: the phone does not know where it is
 const MAX_SILENCE_MS = 5 * 60_000;
 
 /**

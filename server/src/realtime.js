@@ -11,7 +11,7 @@ const scopedRoom = (orgId) => `org:${orgId}:scoped`; // people of some branches 
 
 /** What a person of some branches gets instead of `data`: [data], or null for nothing. A new event is not sent until it is added here. */
 function forBranches(user, event, data) {
-  if (event === 'config:changed' || event === 'parcels') return [data];
+  if (['config:changed', 'parcels', 'messages'].includes(event)) return [data];
   if (event === 'buses:snapshot') return [data.filter((b) => canSee(user, b.branchId))];
   if (event === 'bus:update') return canSee(user, data.branchId) ? [data] : null;
   if (event === 'waiting') return [waitingFor(user)];
@@ -48,6 +48,8 @@ export function toOrg(orgId, event, data) {
 }
 /** A bus's new state, to the people of the organization it belongs to. */
 export const busUpdate = (view) => { if (view) toOrg(orgOfBus(view.busId), 'bus:update', view); };
+/** The open connections of one person. */
+export const socketsOf = (userId) => [...(io?.sockets.adapter.rooms.get(`user:${userId}`) ?? [])].map((id) => io.sockets.sockets.get(id)).filter(Boolean);
 /** Rights changed: close these connections. The app connects again and gets the new rights. */
 export const dropUser = (userId) => io?.in(`user:${userId}`).disconnectSockets(true);
 export const dropOrg = (orgId) => io?.in([roomOf(orgId), scopedRoom(orgId), ridersRoom(orgId)]).disconnectSockets(true);

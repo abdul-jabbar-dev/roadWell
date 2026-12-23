@@ -4,6 +4,7 @@ import { api } from './api.js';
 import { useOrg } from './brand.js';
 import { reminder } from './money.js';
 import { LiveProvider, useLiveBuses } from './useLiveBuses.jsx';
+import TellDriver, { LostDrivers } from './TellDriver.jsx';
 import { PlaceContext, makePlace, usePlace } from './place.jsx';
 import { MyFace, Pic } from './media.jsx';
 import { ChangePassword } from './Password.jsx';
@@ -88,6 +89,7 @@ function Shell({ user, at, reload, refresh, onLogout }) {
   const [formKey, setFormKey] = useState(0);
   const [open, setOpen] = useState(() => window.innerWidth > PHONE);
   const [searching, setSearching] = useState(false);
+  const [tell, setTell] = useState(null); // trip whose driver gets a message
   useEffect(() => { if (version) { reload(); refresh().catch(() => {}); } }, [version, reload, refresh]);
 
   const inCompany = at.place === null;
@@ -151,7 +153,7 @@ function Shell({ user, at, reload, refresh, onLogout }) {
         )}
         <main>
           <Suspense fallback={<p className="muted page">Loading…</p>}>
-            {page === 'today' && <Today go={go} onTrip={newTrip} onMap={showOnMap} />}
+            {page === 'today' && <Today go={go} onTrip={newTrip} onMap={showOnMap} onTell={(b) => setTell(b.trip.id)} />}
             {page === 'map' && <LiveMap focus={focus} />}
             {page === 'item' && <Item key={at.sub} sub={at.sub} go={go} />}
             {page === 'places' && <Places key={id} />}
@@ -170,6 +172,8 @@ function Shell({ user, at, reload, refresh, onLogout }) {
         </main>
         {open && <div className="scrim" onClick={() => setOpen(false)} />}
       </div>
+      {can('trips') && <LostDrivers onTell={setTell} onMap={showOnMap} />}
+      {tell && <TellDriver key={tell} tripId={tell} onClose={() => setTell(null)} />}
       {searching && <Search pages={[...placeMenu, ...(company ? COMPANY : [])].filter(Boolean)} go={go} enter={(b) => to(`/${b}/today`)} onMap={showOnMap} onClose={() => setSearching(false)} />}
     </div>
   );

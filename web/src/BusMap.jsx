@@ -6,7 +6,7 @@ import { fmtEta, fmtDelay, fmtTime, BUS_STATUS } from './api.js';
 import AnimatedMarker from './AnimatedMarker.jsx';
 import { useLiveBuses } from './useLiveBuses.jsx';
 import { iconOf, isPriority } from './busIcons.js';
-import TripCard, { StatusPill } from './TripCard.jsx';
+import TripCard, { StatusPill, LINK } from './TripCard.jsx';
 import { waypoints } from './EditablePath.jsx';
 import { darker, summary } from './line.js';
 import { useOrg } from './brand.js';
@@ -187,7 +187,7 @@ function BusMarker({ bus, color, path, mine, selected, label, onSelect }) {
   return (
     <AnimatedMarker position={[bus.lat, bus.lng]} heading={bus.heading ?? 0} path={path} icon={icon} zIndexOffset={mine ? 2000 : 1000} eventHandlers={{ click: () => onSelect(bus.busId) }}>
       <Tooltip key={String(label)} permanent={label} direction="top" offset={[0, -22]}>
-        {fc ? '★ ' : ''}{mine ? 'You' : bus.name} · {bus.plate}{bus.waiting ? ' (waiting for driver)' : bus.paused ? ' (paused)' : bus.online ? '' : ' (offline)'}{bus.status && ` · ${BUS_STATUS[bus.status][1]}`}
+        {fc ? '★ ' : ''}{mine ? 'You' : bus.name} · {bus.plate}{bus.waiting ? ' (waiting for driver)' : bus.paused ? ' (paused)' : bus.link ? ` (${LINK[bus.link.kind].toLowerCase()})` : bus.online ? '' : ' (offline)'}{bus.status && ` · ${BUS_STATUS[bus.status][1]}`}
       </Tooltip>
     </AnimatedMarker>
   );

@@ -4,13 +4,12 @@ import { useLiveBuses } from './useLiveBuses.jsx';
 import { useGet } from './useGet.js';
 import { useOrg } from './brand.js';
 import { usePlace, BranchSelect } from './place.jsx';
-import { StatusPill, tripStatus, tripTone, isLate } from './TripCard.jsx';
+import { StatusPill, tripStatus, tripTone, isLate, isLost, LINK } from './TripCard.jsx';
 import Icon from './icons.jsx';
 import Modal from './Modal.jsx';
 import { useFiles, validity } from './media.jsx';
 
 const many = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
-const isLost = (b) => !b.online && !b.waiting;
 const isBroken = (b) => b.status === 'broken';
 
 function Tile({ icon, label, value, note }) {
@@ -50,7 +49,7 @@ function Setup({ steps, go }) {
   );
 }
 
-export default function Today({ go, onTrip, onMap }) {
+export default function Today({ go, onTrip, onMap, onTell }) {
   const org = useOrg(), place = usePlace();
   const { list, fleet, board, routes, lineOf, waiting, version, connected } = useLiveBuses();
   const [people, setPeople] = useState(null);
@@ -73,7 +72,7 @@ export default function Today({ go, onTrip, onMap }) {
   const mine = (people ?? []).filter((u) => place.inPlace(u.branchId));
   const pending = mine.filter((u) => u.status === 'pending');
   const running = list.filter((b) => b.trip), guests = running.filter((b) => b.guest).length;
-  const moving = running.filter((b) => b.online && !b.waiting && !isBroken(b));
+  const moving = running.filter((b) => b.online && !b.link && !b.waiting && !isBroken(b));
   const late = moving.filter(isLate), lost = running.filter((b) => isLost(b) && !isBroken(b));
   const broken = list.filter(isBroken), reported = running.filter((b) => b.report && !isBroken(b));
   const issues = broken.length + lost.length + reported.length;
@@ -99,7 +98,7 @@ export default function Today({ go, onTrip, onMap }) {
       return { key: `b${b.busId}`, title: `${b.name} broke down${route ? ` on ${route.name}` : ''}`, text: b.trip ? (n ? `${many(n, 'rider')} waiting on this route` : `Driver: ${b.trip.driverName}${b.trip.driverPhone ? `, ${b.trip.driverPhone}` : ''}`) : 'It cannot be used until its condition is changed.',
         button: b.guest ? 'Show on map' : b.trip ? 'Send another bus' : place.can('buses') ? 'Open transport' : null, run: () => (b.guest ? onMap(b) : b.trip ? onTrip({ route: b.trip.routeId ?? b.routeId, direction: b.trip.direction }) : go('transport')), main: !!b.trip };
     }),
-    ...lost.map((b) => ({ key: `l${b.busId}`, title: `${b.name} sends no position`, text: `Driver: ${b.trip.driverName}${b.trip.driverPhone ? `, ${b.trip.driverPhone}` : ''}`, button: 'Show on map', run: () => onMap(b) })),
+    ...lost.map((b) => ({ key: `l${b.busId}`, title: b.link ? `${b.name}: ${LINK[b.link.kind]}` : `${b.name} sends no position`, text: `Driver: ${b.trip.driverName}${b.trip.driverPhone ? `, ${b.trip.driverPhone}` : ''}`, button: place.can('trips') ? 'Tell the driver' : 'Show on map', run: () => (place.can('trips') ? onTell(b) : onMap(b)) })),
     ...reported.map((b) => ({ key: `r${b.busId}`, title: `${b.name}: ${REPORTS[b.report.kind]}`, text: `Reported by ${b.trip.driverName}`, button: 'Show on map', run: () => onMap(b) })),
     ...stuck.map((r) => ({ key: `s${r.id}`, title: r.state === 'missed' ? `${r.name} did not start` : `${r.name} has ${!r.busId ? 'no bus' : !r.driverId ? 'no driver' : 'a problem'}`, text: `${fmtTime(r.startAt)}${r.note ? ` · ${r.note}` : ''}`, button: 'Open schedules', run: () => go('schedules'), main: r.state === 'waiting' && r.startAt < now + 2 * 3_600_000 })),
     ...ending.map(({ f, page, name }) => ({ key: `f${f.id}`, title: `${f.title} of ${name}`, text: validity(f.until)[1], button: 'Open', run: () => go(page) })),

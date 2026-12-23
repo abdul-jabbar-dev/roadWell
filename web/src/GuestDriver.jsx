@@ -5,12 +5,14 @@ import { MapContainer, TileLayer, Polyline, CircleMarker, Tooltip, useMap, useMa
 import { ask } from './guestLink.js';
 import { tileProps, Resize } from './BusMap.jsx';
 import { isGoodFix, speedBetween, smoothParked, MAX_ERROR_M } from './accuracy.js';
-import { HEARTBEAT_MS, shouldResend } from './heartbeat.js';
+import OfficeMessage from './OfficeMessage.jsx';
+import { HEARTBEAT_MS, ROUGH_MS, shouldResend } from './heartbeat.js';
 import { PRODUCT, wear } from './brand.js';
 import { WORDS, useLang, distanceIn, clockIn, plainDigits } from './guestWords.js';
 import { Mark } from './icons.jsx';
 
 const EVERY_MS = 3000;        // one position in this time is enough for a smooth map
+const PRESENT_MS = 4000;      // a parked vehicle still asks this often if the office wants something
 const SLOWER_MS = 10_000;     // with a long backlog
 const BATCH = 200;            // what the server takes at once
 const MOST = 5000;            // positions kept while there is no internet
@@ -65,6 +67,8 @@ export default function GuestDriver({ token }) {
   const [lang, other] = useLang(), t = WORDS[lang];
   const queue = useRef([]), trip = useRef(null), id = useRef(null);
   const sending = useRef(false), watch = useRef(null), wake = useRef(null);
+  const [messages, setMessages] = useState([]); // from the office, not confirmed yet
+  const read = useRef([]), asked = useRef(0), noPlace = useRef(false); // ids confirmed but not told yet; when the server last answered; the phone may not say where it is
   const last = useRef(null), queued = useRef(0), rough = useRef(null);
   useEffect(() => wear(), []); // light, to be read in the sun
   useEffect(() => { document.documentElement.lang = lang; }, [lang]);
@@ -94,16 +98,22 @@ export default function GuestDriver({ token }) {
   }, [token]);
 
   const flush = useCallback(async () => {
-    if (sending.current || !queue.current.length) return;
+    // With nothing to send it still says that it is there, and hears what the office wants.
+    const present = (watch.current != null || noPlace.current) && Date.now() - asked.current >= PRESENT_MS;
+    if (sending.current || !(queue.current.length || present || read.current.length)) return;
     sending.current = true;
+    const seen = [...read.current], lost = noPlace.current || (rough.current && Date.now() - rough.current > ROUGH_MS);
     const batch = queue.current.slice(0, BATCH), gone = new Set(batch);
     try {
-      const r = await ask(token, '/sync', { sentAt: Date.now(), items: batch });
+      const r = await ask(token, '/sync', { sentAt: Date.now(), items: batch, gps: !lost, seen });
+      asked.current = Date.now();
+      read.current = read.current.filter((x) => !seen.includes(x));
+      setMessages((r.messages ?? []).filter((m) => !read.current.includes(m.id)));
       queue.current = queue.current.filter((x) => !gone.has(x)); // more may have come in the meantime
-      keep(); setOffline(false); setError('');
-      if (r.trip == null) { stopGps(); await load(); } else setPage((p) => ({ ...p, live: r.live }));
+      keep(); setOffline(false); if (!noPlace.current) setError('');
+      if (r.trip == null) { noPlace.current = false; stopGps(); await load(); } else setPage((p) => ({ ...p, live: r.live }));
     } catch (e) {
-      if (!failed(e) && e.status === 409) { stopGps(); load().catch(() => {}); }
+      if (!failed(e) && e.status === 409) { noPlace.current = false; stopGps(); load().catch(() => {}); }
     }
     sending.current = false;
   }, [token, load, failed, stopGps]);
@@ -118,6 +128,7 @@ export default function GuestDriver({ token }) {
   const share = useCallback(() => {
     if (watch.current != null) return;
     if (!navigator.geolocation) return setError('failed');
+    noPlace.current = false;
     setSharing(true);
     lock();
     watch.current = navigator.geolocation.watchPosition((p) => {
@@ -134,7 +145,7 @@ export default function GuestDriver({ token }) {
       flush();
     }, (e) => {
       if (e.code !== 1 && last.current && (e.code === 3 || Date.now() - last.current.at < 60_000)) return; // nothing new: normal when parked, or a short gap
-      if (e.code === 1) { stopGps(); setError('denied'); } else setWeak(true);
+      if (e.code === 1) { stopGps(); setError('denied'); noPlace.current = true; asked.current = 0; flush(); } else { rough.current ??= Date.now() - ROUGH_MS; setWeak(true); }
     }, { enableHighAccuracy: true, maximumAge: 0, timeout: 15_000 });
   }, [push, flush, stopGps]);
 
@@ -158,7 +169,7 @@ export default function GuestDriver({ token }) {
     if (dead) return;
     const beat = setInterval(() => {
       const l = last.current, now = Date.now();
-      if (l && now - queued.current >= HEARTBEAT_MS && shouldResend(now - l.at) && !(rough.current && now - rough.current > 30_000)) {
+      if (l && now - queued.current >= HEARTBEAT_MS && shouldResend(now - l.at) && !(rough.current && now - rough.current > ROUGH_MS)) {
         queued.current = now;
         push({ k: 'fix', ...l.fix, speed: 0 });
       }
@@ -198,9 +209,12 @@ export default function GuestDriver({ token }) {
   };
   /** Pressed once it tells the office, pressed again it is over. */
   const report = (kind) => act(async () => { const value = page.live?.report === kind ? null : kind; await ask(token, '/report', { kind: value }); setPage((p) => ({ ...p, live: { ...p.live, report: value } })); });
-  const end = () => { setAsking(false); push({ k: 'end' }); stopGps(); flush(); };
+  const end = () => { setAsking(false); push({ k: 'end' }); noPlace.current = false; stopGps(); flush(); };
+
+  const confirm = (m) => { read.current.push(m.id); setMessages((l) => l.filter((x) => x.id !== m.id)); flush(); };
 
   const screen = { lang, onLang: other, org: page?.org };
+  const office = <OfficeMessage list={messages} t={t} onRead={confirm} />;
   if (dead) return <Shell {...screen}><Message mark="✕" title={t[dead]} text={t[`${dead}More`]} /></Shell>;
   if (!page) return <Shell {...screen}><Message mark="…" title={offline ? t.noNet : t.loading} /></Shell>;
   if (page.state === 'expired') return <Shell {...screen}><Message mark="✕" title={t.dead} text={t.deadMore} /></Shell>;
@@ -215,7 +229,7 @@ export default function GuestDriver({ token }) {
     </Shell>
   );
   if (!sharing) return (
-    <Shell {...screen}><Message mark="!" title={t.elsewhere}>{problem}<button className="go-button" onClick={goOn} disabled={busy}>{busy ? t.finding : t.here}</button></Message></Shell>
+    <Shell {...screen}>{office}<Message mark="!" title={t.elsewhere}>{problem}<button className="go-button" onClick={goOn} disabled={busy}>{busy ? t.finding : t.here}</button></Message></Shell>
   );
 
   const { live, to } = page, at = fix && [fix.lat, fix.lng], mapped = to?.lat != null;
@@ -224,6 +238,7 @@ export default function GuestDriver({ token }) {
   const told = (key, icon, on, press) => <button key={key} className="go-tell" aria-pressed={on} disabled={busy} onClick={press}><span aria-hidden="true">{icon}</span>{t[key]}</button>;
   return (
     <Shell {...screen}>
+      {office}
       <div className="go">
         <div className={`go-state ${state}`} role="status"><strong>{t[state]}</strong>{t[`${state}More`] && <span>{t[`${state}More`]}</span>}</div>
         {to && <p className="go-to">{t.goTo}: <strong>{to.name}</strong></p>}

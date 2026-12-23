@@ -6,12 +6,13 @@ import BusMap from './BusMap.jsx';
 import { useLiveBuses } from './useLiveBuses.jsx';
 import { useOrg } from './brand.js';
 import { isGoodFix, speedBetween, smoothParked, MAX_ERROR_M } from './accuracy.js';
-import { HEARTBEAT_MS, shouldResend } from './heartbeat.js';
+import { HEARTBEAT_MS, ROUGH_MS, shouldResend } from './heartbeat.js';
 import { pathOf } from './line.js';
 import DriverPassengers from './DriverPassengers.jsx';
 import DriverParcels, { useMyParcels } from './DriverParcels.jsx';
 import { useLang, numberIn, distanceIn, clockIn, plainDigits } from './guestWords.js';
 import { DRIVER_WORDS, troubleOf, say } from './driverWords.js';
+import OfficeMessage from './OfficeMessage.jsx';
 import Tester from './Tester.jsx';
 import { tester, useTester } from './tester.js';
 
@@ -27,7 +28,7 @@ export default function Driver({ focus }) {
   const [tab, setTab] = useState(null); // people or parcels; until one is chosen, the first that the trip has
   const [onMap, setOnMap] = useState(false); // on a phone the map is a tab of its own
   const [asking, setAsking] = useState(false); // "End the trip?" is on the screen
-  const { lines, lineOf, list, connected, socket, version } = useLiveBuses();
+  const { lines, lineOf, list, connected, socket, version, messages, confirm } = useLiveBuses();
   const tt = useTester(), { costs } = useOrg();
   const watch = useRef(null);
   const wake = useRef(null);
@@ -36,6 +37,7 @@ export default function Driver({ focus }) {
   const hasTrip = useRef(false);
   const [finished, setFinished] = useState(false);
   const rough = useRef(null); // { since, count } while the GPS only gives rough readings
+  const noPlace = useRef(false); // the phone does not know where it is, or may not say it
   const [weak, setWeak] = useState(null); // error radius (m) while there is no good position
 
   useEffect(() => { api('/me').then(setMe).catch((e) => setStatus(troubleOf(e))); }, [version]);
@@ -53,16 +55,23 @@ export default function Driver({ focus }) {
     return () => document.removeEventListener('visibilitychange', relock);
   }, []);
 
+  /** The office is told once, when it begins. The next good position says that it is over. */
+  function lost(now) {
+    if (now && !noPlace.current) socket.current?.volatile.emit('driver:gps_lost');
+    noPlace.current = now;
+  }
+
   // New position from the GPS.
   function onFix(raw, send) {
     const prev = last.current;
     if (raw.accuracy > MAX_ERROR_M) {
       rough.current = { since: rough.current?.since ?? Date.now(), count: (rough.current?.count ?? 0) + 1 };
-      if (!prev || Date.now() - rough.current.since > 20_000) setWeak(raw.accuracy); // one bad reading is nothing to worry a driver with
+      if (!prev || Date.now() - rough.current.since > ROUGH_MS) { setWeak(raw.accuracy); lost(true); } // one bad reading is nothing to worry a driver with
       return;
     }
     rough.current = null;
     setWeak(null);
+    lost(false);
     if (!isGoodFix(raw, prev)) return;
     const speed = raw.speed ?? speedBetween(raw, prev);
     const f = smoothParked({ ...raw, speed }, prev);
@@ -78,7 +87,7 @@ export default function Driver({ focus }) {
       if (!l || Date.now() - l.sentAt < HEARTBEAT_MS - 500 || !shouldResend(Date.now() - l.at)) return;
       // Rough readings for a while: the bus may have moved, so do not keep repeating the old spot.
       const r = rough.current;
-      if (r && r.count >= 3 && Date.now() - r.since > 30_000) return;
+      if (noPlace.current || (r && r.count >= 3 && Date.now() - r.since > ROUGH_MS)) return;
       l.sentAt = Date.now();
       send({ ...l.fix, speed: 0 }); // no new position means the bus has not moved
     }, HEARTBEAT_MS);
@@ -128,7 +137,8 @@ export default function Driver({ focus }) {
 
   // Send the current position again as soon as the connection is back.
   useEffect(() => {
-    if (connected && !native && last.current) sendWeb(last.current.fix);
+    if (!connected || native) return;
+    if (noPlace.current) socket.current?.emit('driver:gps_lost'); else if (last.current) sendWeb(last.current.fix);
   }, [connected]); // eslint-disable-line
 
   async function startWeb() {
@@ -140,8 +150,8 @@ export default function Driver({ focus }) {
       (err) => {
         // A timeout after a good position only means "nothing new", which is normal when parked.
         if (err.code === 3 && last.current) return;
-        if (err.code === 1) { stop(false); setStatus('denied'); return; }
-        if (!last.current || Date.now() - last.current.at > 60_000) { last.current = null; setWeak(MAX_ERROR_M); }
+        if (err.code === 1) { stop(false); setStatus('denied'); lost(true); return; }
+        if (!last.current || Date.now() - last.current.at > 60_000) { last.current = null; setWeak(MAX_ERROR_M); lost(true); }
       },
       { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 },
     );
@@ -167,6 +177,7 @@ export default function Driver({ focus }) {
     clearInterval(beat.current);
     last.current = null;
     rough.current = null;
+    noPlace.current = false;
     setWeak(null);
     tester.run(false);
     if (watch.current != null) {
@@ -226,6 +237,7 @@ export default function Driver({ focus }) {
   return (
     <div className={`split drive${onMap ? ' on-map' : ''}`}>
       <aside className="panel go">
+        <OfficeMessage list={messages.filter((m) => m.trip === tripId)} t={t} onRead={confirm} />
         <div className={`go-state ${{ live: 'live', over: 'live', noTrip: 'finding', ready: 'finding', finding: 'finding' }[state] ?? ''}`} role="status"><strong>{t[state]}</strong>{more && <span>{more}</span>}</div>
         {(tabs.length > 0 || trip) && <div className={`dr-tabs${tabs.length < 2 ? ' phone-only' : ''}`} role="tablist">
           {(tabs.length ? tabs : [['people', '🚐', null]]).map(([k, icon, count]) => <button key={k} role="tab" aria-selected={!onMap && (k === shown || !tabs.length)} onClick={() => { setTab(k); setOnMap(false); }}>{icon} {tabs.length ? t[k] : t[type]}{count > 0 && <b>{n(count)}</b>}</button>)}

@@ -12,12 +12,19 @@ export function StatusPill({ bus }) {
   return s ? <span className={`pill ${s[0]}`}>{s[1]}</span> : null;
 }
 
-export const tripStatus = (b) => (b.status === 'broken' ? 'Stopped' : b.paused ? 'Paused by the driver' : b.waiting ? 'Waiting for driver' : !b.online ? 'No signal' : b.offRoute ? 'Off route' : fmtDelay(b.delaySec) ?? 'On the way');
+/** What is wrong with the contact to the driver. */
+export const LINK = { net: 'Disconnected', gps: 'No location' };
+const minutesOf = (b) => Math.floor((Date.now() - b.lostAt) / 60_000);
+export const linkText = (b) => `${LINK[b.link.kind]}${minutesOf(b) ? ` · ${minutesOf(b)} min` : ''}`;
+/** The office cannot see where this vehicle is now. */
+export const isLost = (b) => !b.waiting && !b.paused && (!!b.link || !b.online);
+
+export const tripStatus = (b) => (b.status === 'broken' ? 'Stopped' : b.paused ? 'Paused by the driver' : b.waiting ? 'Waiting for driver' : b.link ? linkText(b) : !b.online ? 'No signal' : b.offRoute ? 'Off route' : fmtDelay(b.delaySec) ?? 'On the way');
 
 const LATE_SEC = 120;
-export const isLate = (b) => b.online && !b.paused && !b.waiting && b.delaySec > LATE_SEC;
+export const isLate = (b) => b.online && !b.link && !b.paused && !b.waiting && b.delaySec > LATE_SEC;
 /** The colour that goes with tripStatus. */
-export const tripTone = (b) => (b.status === 'broken' ? 'done' : b.waiting || b.paused ? 'wait' : !b.online ? 'bad' : b.offRoute || isLate(b) ? 'wait' : 'ok');
+export const tripTone = (b) => (b.status === 'broken' ? 'done' : b.waiting || b.paused ? 'wait' : isLost(b) ? 'bad' : b.offRoute || isLate(b) ? 'wait' : 'ok');
 
 /** One active trip. `route` is its line from useLiveBuses: the stops this trip really has, in travel order. */
 export default function TripCard({ bus, route, aside, children }) {

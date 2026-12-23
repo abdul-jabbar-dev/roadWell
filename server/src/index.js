@@ -22,6 +22,7 @@ import { fleetApi, fillKm } from './fleet.js';
 import { relationsApi } from './relations.js';
 import { placesApi } from './places.js';
 import { instantApi, guestApi, endForgotten } from './instant.js';
+import { contactApi, greet, lookForSilence, SWEEP_MS } from './contact.js';
 import { forgetActivity } from './activity.js';
 import { allOrgs } from './orgs.js';
 import { billingOf } from './billing.js';
@@ -108,6 +109,7 @@ app.use('/api', relationsApi);
 app.use('/api/guest', guestApi); // the only thing an instant link opens
 app.use('/api', placesApi);
 app.use('/api', instantApi);
+app.use('/api', contactApi);
 app.use('/api', api);
 app.use('/api', (err, req, res, _next) => {
   addLog({ source: 'api', level: 'error', message: err.message, detail: err.stack ?? '', route: `${req.method} ${req.originalUrl}` });
@@ -141,9 +143,11 @@ startPlanner();
 endForgotten();
 setInterval(endForgotten, 600_000).unref();
 setInterval(() => fillKm().catch((e) => console.error('[fleet]', e.message)), 3_600_000).unref();
+setInterval(lookForSilence, SWEEP_MS).unref();
 setInterval(() => riders.prune(everyBus()), 10_000).unref();
 io.on('connection', (socket) => {
   welcome(socket);
+  if (socket.data.user.role === 'driver') greet(socket);
   let last = 0;
   socket.on('driver:location', (fix, ack) => {
     if (socket.data.user.role !== 'driver') return ack?.({ error: 'forbidden' });
@@ -153,6 +157,7 @@ io.on('connection', (socket) => {
     if (!validFix(fix)) return ack?.({ error: 'invalid' });
     const bus = busForDriver(socket.data.user.id);
     if (!bus) return ack?.({ error: 'no bus assigned' });
+    socket.data.drives = true;
     busUpdate(ingest(bus.id, fix));
     ack?.({ ok: true });
   });

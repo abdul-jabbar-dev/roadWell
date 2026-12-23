@@ -92,6 +92,14 @@ A new endpoint needs `req.user.orgId` in its query and a line in that test.
 
 **Vendors.** A company that rents out buses can have its own login: role `admin` with the level `vendor`. It has no permission and no branch, so every `/admin` route refuses it or gives it nothing. It uses only `/vendor`, where each query asks for its own `vendor_id`. A driver that a vendor writes down waits until the office lets them in.
 
+**Contact with a driver on the road** (`contact.js`). From the first position to the end of the trip the office knows if the phone is there. It is all in memory: no table, no query, and a message goes out only when something changes.
+
+- `link` of a bus is `null`, `net` (disconnected) or `gps` (the phone does not know where it is). It comes with `bus:update`. The next good position clears it. A trip that has not started, a break and the end of a trip are never an alarm.
+- A page that is closed is noticed after 3 seconds (so that loading it again is no alarm), a phone that loses its internet after 8 to 15 seconds (the ping of Socket.IO), and one without a socket (the phone app, an instant link) after 25 to 30 seconds of silence. Only rough positions for 20 seconds, or location switched off, is told by the phone itself.
+- "Disconnected" cannot say why: no internet, a closed page and an empty battery look the same from here.
+- `POST /admin/trips/:id/messages` with a text, or without one to ring the phone. For those who may start and end trips, in their own branch. The driver gets it over the socket, or with the answer to `/guest/sync`, and presses OK. Until then it is sent again after each new connection. Everybody else only hears the id of the trip (`messages`).
+- Messages are gone when the trip ends or the server restarts. With more than one server process, both this and the positions need a shared store.
+
 **Instant trips: a link instead of an account** (`instant.js`, table `instant_trips`). For a hired vehicle, an unknown driver and an unknown way. The office gives a transport type and gets a link; the driver opens it, writes a phone number (nothing if the office wrote it), and presses Start. Many drivers read little, so their page is in Bangla (or English), with one thing to press at a time; its words are in `web/src/guestWords.js`. A name or plate the office did not write shows as "Driver" and `INSTANT-<id>`.
 
 - The link holds 24 random bytes. The server keeps only their SHA-256, so a lost link is replaced, not shown again, and the old one stops working at once.

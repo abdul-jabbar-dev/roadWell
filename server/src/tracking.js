@@ -25,6 +25,9 @@ const CLOSE_GRACE_MS = 15_000; // positions still in flight after the end must n
 const unfinished = new Map(); // dispatch id -> its trip, kept in case the driver goes on with it
 const PAUSE_GRACE_MS = 5_000;
 const ended = new Set();        // buses whose driver pressed "End trip"
+const links = new Map();        // busId -> { kind, since }: 'net' when the phone is away, 'gps' when it has no position. In memory only
+const heard = new Map();        // busId -> when its driver's phone last sent anything
+const BOOT = Date.now();
 const reports = new Map();      // busId -> { kind, at }: what the driver says is happening. In memory only
 const REPORT_MS = 20 * 60_000;
 
@@ -164,6 +167,7 @@ const look = (stops) => JSON.stringify(stops.map((s) => [s.id, s.name, s.lat, s.
 export const isCustom = (routeId, direction, stops) => look(stops) !== look(stopsFor(routeId, direction));
 
 export const activeTrip = (busId) => active.get(busId);
+export const activeById = (tripId) => [...active.values()].find((d) => d.id === tripId);
 export const hasStop = (id, orgId) => [...stopsByRoute].some(([routeId, list]) => orgOfRoute.get(routeId) === orgId && list.some((s) => s.id === id));
 export const branchOfStop = (id) => { for (const [routeId, list] of stopsByRoute) if (list.some((s) => s.id === id)) return branchOfRoute.get(routeId) ?? null; return null; };
 export const orgOfBus = (busId) => buses.find((b) => b.id === busId)?.org_id ?? null;
@@ -191,6 +195,21 @@ export function setReport(busId, kind) {
   if (kind) reports.set(busId, { kind, at: Date.now() }); else reports.delete(busId);
   return view(bus, lastFix.get(busId) || null);
 }
+
+const underWay = (busId, d) => !!d && !d.paused_at && !ended.has(busId) && (lastFix.get(busId)?.ts ?? 0) >= d.created_at;
+/** The trips that should be sending: started, not over, no break. */
+export const onRoad = () => [...active].filter(([busId, d]) => underWay(busId, d))
+  .map(([busId, d]) => ({ busId, driverId: d.driver_id, heardAt: Math.max(BOOT, heard.get(busId) ?? 0, lastFix.get(busId).ts) }));
+
+/** The contact with the driver is worse than it was. A new position makes it good again. Returns the view to broadcast, or null when that is no news. */
+export function setLink(busId, kind, since = Date.now()) {
+  const bus = buses.find((b) => b.id === busId);
+  if (!bus || !underWay(busId, active.get(busId)) || links.get(busId)?.kind === kind) return null;
+  links.set(busId, { kind, since });
+  return view(bus, lastFix.get(busId) || null);
+}
+/** The phone sent something, even if it was no position. */
+export const hear = (busId) => { heard.set(busId, Date.now()); };
 
 /** The driver takes a break, or goes on. A new position also ends the break. Returns the view to broadcast. */
 export async function setPaused(busId, paused, at = Date.now()) {
@@ -247,6 +266,7 @@ export function handOver(oldBusId, next) {
   if (busId !== oldBusId) {
     active.delete(oldBusId);
     reports.delete(oldBusId);
+    links.delete(oldBusId);
     closedAt.set(oldBusId, now); // positions still in flight belong to no new trip
     resetBus(busId);
   }
@@ -280,6 +300,7 @@ export function closeTrip(busId, by = 'admin', at = Date.now()) {
     closed.add(d.id);
     closedAt.set(busId, Date.now());
     reports.delete(busId);
+    links.delete(busId);
     background(run('UPDATE dispatches SET ended_at = ?, end_reason = ? WHERE id = ?', at, reason, d.id));
   }
   // Everyone has got off, so "full" no longer holds. A broken bus stays broken until someone says otherwise.
@@ -404,6 +425,7 @@ function view(bus, lastKnown, now = Date.now()) {
     ageMs: fix ? now - fix.ts : null,
     paused: !!d?.paused_at,
     report: d && now - (reports.get(bus.id)?.at ?? 0) < REPORT_MS ? reports.get(bus.id) : null,
+    link: underWay(bus.id, d) && links.has(bus.id) ? { ...links.get(bus.id), ms: now - links.get(bus.id).since } : null,
     icon: bus.icon ?? null,
     audience: bus.audience ?? 'all',
     branchId: bus.branch_id ?? null,
@@ -455,6 +477,8 @@ export function ingest(busId, raw, at, { showOnly = false } = {}) {
   if (paused && ts - paused < PAUSE_GRACE_MS) return view(bus, lastFix.get(busId) || null, now); // sent before the break
   if (paused) background(setPaused(busId, false));
   ended.delete(busId);
+  links.delete(busId);
+  hear(busId);
   const fix = {
     lat: raw.lat, lng: raw.lng,
     speed: Number.isFinite(raw.speed) && raw.speed >= 0 ? raw.speed : null,
