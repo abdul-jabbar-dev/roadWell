@@ -138,7 +138,7 @@ export const auth = {
 
 export function connectSocket() {
   // A function, so every reconnect sends a current token.
-  const socket = io(SERVER || undefined, { auth: (cb) => token().then((t) => cb({ token: t })), transports: ['websocket', 'polling'] });
+  const socket = io(SERVER || undefined, { auth: (cb) => token().then((t) => cb({ token: t, batch: 1 })), transports: ['websocket', 'polling'] });
   let retry;
   const close = socket.close.bind(socket);
   socket.close = () => { clearTimeout(retry); return close(); };

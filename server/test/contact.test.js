@@ -28,6 +28,14 @@ const listen = (token, ack = true) => new Promise((resolve, reject) => {
   s.on('connect', () => resolve({ s, heard, of: (e) => heard.filter(([x]) => x === e).map(([, d]) => d) }));
   s.on('connect_error', reject);
 });
+/** A connection that asks for the updates of vehicles together, as the web page does. */
+const batched = (token) => new Promise((resolve, reject) => {
+  const s = io(BASE, { auth: { token, batch: 1 }, transports: ['websocket'], reconnection: false, forceNew: true }), heard = [];
+  open.push(s);
+  s.onAny((e, d, reply) => { heard.push([e, d]); reply?.(); });
+  s.on('connect', () => resolve({ s, heard, of: (e) => heard.filter(([x]) => x === e).map(([, d]) => d) }));
+  s.on('connect_error', reject);
+});
 const drive = (s, lat = 23.9) => new Promise((r) => { s.emit('driver:location', { lat, lng: 90.4, accuracy: 5, speed: 5, ts: Date.now() }, r); });
 const linkOf = async (bus, token = T.boss) => (await ok('GET', '/buses', token)).find((b) => b.busId === bus)?.link?.kind ?? null;
 const linksHeard = (l, bus) => l.of('bus:update').filter((b) => b.busId === bus).map((b) => b.link?.kind ?? null);
@@ -183,7 +191,7 @@ test('a driver from outside: the same, with every answer to the phone', async ()
   assert.equal(m.text, 'Turn on the location');
   assert.deepEqual((await sync({ seen: [m.id] }, at())).messages, []);
   assert.ok((await ok('GET', `/admin/trips/${trip}/messages`, T.desk))[0].seenAt);
-  assert.equal(linksHeard(desk, bus).at(-1), null);
+  await until('location again', () => linksHeard(desk, bus).at(-1) === null, 1000); // the socket may be a moment behind the answer
   await until('silent', () => linksHeard(desk, bus).at(-1) === 'net', SILENT + 2000);
   await sync();
   assert.equal(await linkOf(bus), 'gps', 'the phone is there again, but its position is not');
@@ -215,4 +223,23 @@ test('a trip that is over is not missed', async () => {
   await wait(SILENT + 1000);
   assert.ok(!linksHeard(desk, S.bus1).includes('net'));
   await no(404, 'POST', `/admin/trips/${S.trip1}/messages`, T.desk, {});
+});
+
+test('a page that asks for it gets the movements of all vehicles together, each vehicle once with its newest state', async () => {
+  const office = await batched(T.boss), branch = await batched(T.desk), stranger = await batched(T.other), plain = await listen(T.boss);
+  const one = await batched(T.driver1), two = await listen(T.driver2);
+  await wait(1200);
+  for (const l of [office, branch, stranger, plain, one]) l.heard.length = 0;
+  await drive(one.s, 23.9001); await drive(two.s, 23.9002);
+  await until('batch', () => office.of('bus:updates').flat().some((b) => b.busId === S.bus2), 2000);
+  await wait(700);
+  const got = office.of('bus:updates').flat();
+  assert.equal(office.of('bus:update').length, 0, 'nothing one by one');
+  assert.ok(office.of('bus:updates').length <= 2, `in ${office.of('bus:updates').length} messages`);
+  // The same state as a page that is told one by one. (The GPS filter may smooth a few metres away.)
+  for (const bus of [S.bus1, S.bus2]) assert.equal(got.filter((b) => b.busId === bus).at(-1).lat, plain.of('bus:update').filter((b) => b.busId === bus).at(-1).lat);
+  assert.ok(branch.of('bus:updates').flat().some((b) => b.busId === S.bus1), 'a branch gets its own vehicles the same way');
+  assert.equal(stranger.of('bus:updates').length + stranger.of('bus:update').length, 0, 'another organization hears nothing');
+  assert.ok(plain.of('bus:update').length >= 2 && !plain.of('bus:updates').length, 'the phone app is told as before');
+  assert.equal(one.of('bus:update').at(-1).busId, S.bus1, 'a driver hears of their own vehicle at once');
 });

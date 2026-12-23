@@ -83,14 +83,16 @@ export function LiveProvider({ children }) {
       else setMessages((l) => [...l.filter((x) => x.id !== m.id && (m.kind === 'text' || x.kind === 'text')), m]);
     });
     // With many vehicles there are many messages in a second: drawn together, or a slow phone does nothing else.
-    s.on('bus:update', (b) => {
-      fresh.push(b);
+    const moved = (some) => {
+      fresh.push(...some);
       drawing ??= setTimeout(() => {
         const list = fresh;
         fresh = []; drawing = undefined;
         setBuses((prev) => { const all = { ...prev }; for (const x of list) all[x.busId] = merge(all[x.busId], x); return all; });
       }, DRAW_MS);
-    });
+    };
+    s.on('bus:update', (b) => moved([b]));
+    s.on('bus:updates', moved); // many vehicles, told together
     return () => { clearTimeout(drawing); clearTimeout(again); window.removeEventListener('missed', missed); s.close(); };
   }, []);
 
