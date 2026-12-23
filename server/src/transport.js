@@ -23,8 +23,9 @@ export const parse = (schema, body, res) => {
   res.status(400).json({ error: 'Invalid input', details: r.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`) });
   return null;
 };
-export const no = (status, error) => ({ status, error });
-export const answer = (res, r) => (r?.error ? res.status(r.status).json({ error: r.error }) : res.status(r?.status ?? 200).json(r?.data ?? { ok: true }));
+/** `code`: a short name for the screens that say it in their own words. */
+export const no = (status, error, code) => ({ status, error, code });
+export const answer = (res, r) => (r?.error ? res.status(r.status).json({ error: r.error, code: r.code }) : res.status(r?.status ?? 200).json(r?.data ?? { ok: true }));
 export const idOf = (v) => { const n = Number(v); return Number.isSafeInteger(n) && n > 0 ? n : 0; };
 
 // "Is there still room?" and "take it" must not be interrupted by the same question from someone else.
@@ -433,9 +434,11 @@ transportApi.post('/admin/parcels/:id/deliver', need('trips'), async (req, res) 
 });
 
 // A trip ends by itself on arrival, and parcels are handed over after that: so the driver of the trip may still do it then.
+// What was delivered today stays in the list, so that the driver knows how much cash they hold.
+const SHIFT_MS = 12 * 3_600_000;
 transportApi.get('/driver/parcels', driver, async (req, res) => {
   const running = [...await all('SELECT id FROM dispatches WHERE driver_id = ? AND ended_at IS NULL', req.user.id)].map((d) => d.id);
-  const rows = await all(`${JOINED} WHERE d.driver_id = ? AND p.org_id = ? AND (p.status IN ('on_trip','failed') OR d.ended_at IS NULL) ORDER BY p.id`, req.user.id, req.user.orgId);
+  const rows = await all(`${JOINED} WHERE d.driver_id = ? AND p.org_id = ? AND (p.status IN ('on_trip','failed') OR d.ended_at IS NULL OR p.done_at > ?) ORDER BY p.id`, req.user.id, req.user.orgId, Date.now() - SHIFT_MS);
   res.json(rows.map((p) => ({ ...forDriver(p), now: running.includes(p.trip_id) })));
 });
 const withMine = (req, res, work) => inTurn(`parcel${idOf(req.params.id)}`, async () => {
@@ -450,10 +453,10 @@ transportApi.post('/driver/parcels/:id/deliver', driver, async (req, res) => {
     if (filesOn && needsOf(p).includes('photo') && !p.proof_photo) return no(409, 'Take a photo of the parcel first');
     if (filesOn && needsOf(p).includes('sign') && !p.proof_sign) return no(409, 'Let the receiver sign first');
     if (needsOf(p).includes('code')) {
-      if (p.code_tries >= MAX_TRIES) return no(409, 'Too many wrong codes. Call the office.');
+      if (p.code_tries >= MAX_TRIES) return no(409, 'Too many wrong codes. Call the office.', 'locked');
       if (b.code !== p.code) {
         await run('UPDATE parcels SET code_tries = code_tries + 1 WHERE id = ?', p.id);
-        return no(409, 'Wrong code. Ask the receiver again.');
+        return no(409, 'Wrong code. Ask the receiver again.', 'wrong_code');
       }
     }
     return deliver(req.user, p, b);

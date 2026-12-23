@@ -4,7 +4,7 @@
   --ok-bg:#136b3e; --ok-fg:#fff; --warn-bg:#f5b31b; --warn-fg:#1a1a1a; --bad:#b02a20; --bad-bg:#fdecec; --bad-line:#f3b4b4; --bad-fg:#8e1c1c;
   --plan-bg:#e3e7fa; --plan-fg:#34407a; --done-bg:#ececec; --done-fg:#5c5c5c; --note-bg:#fff8e1; --note-line:#f1dfa6;
 }
-/* Everyone who is logged in works on a dark screen; the public pages and paper are light. */
+/* Everyone who is logged in works on a dark screen, except drivers, who read in the sun; the public pages and paper are light too. */
 :root[data-role=rider], :root[data-role=driver] { --brand:#f5b31b; --on-brand:#1a1a1a; }
 :root[data-theme=app] {
   color-scheme: dark;
@@ -240,13 +240,7 @@ button.sort { background: none; color: var(--text); width: 100%; text-align: lef
 .waiting-list { display: grid; gap: 4px; background: var(--note-bg); border: 1px solid var(--note-line); border-radius: 12px; padding: 10px 12px; }
 .waiting-list div { display: flex; justify-content: space-between; gap: 8px; } .waiting-list em { color: var(--muted); font-style: normal; font-size: 12px; }
 
-/* The driver's next station */
-.next-stop { display: grid; gap: 8px; border: 1px solid var(--line); border-radius: 16px; padding: 12px; background: var(--card); box-shadow: 0 4px 16px #0f172a14; flex: none; }
-.next-main { display: flex; justify-content: space-between; align-items: center; gap: 10px; } .next-main strong { font-size: 19px; line-height: 1.2; }
-.waiting-badge { min-width: 70px; text-align: center; border-radius: 12px; padding: 6px 10px; background: var(--done-bg); color: var(--muted); } .waiting-badge b { display: block; font-size: 24px; line-height: 1; } .waiting-badge span { font-size: 11px; }
-.waiting-badge.on { background: var(--warn-bg); color: var(--warn-fg); }
-.next-row { display: grid; grid-template-columns: 1fr auto 46px; gap: 8px; border-top: 1px solid var(--line); padding-top: 6px; } .next-row b { text-align: right; }
-.report-row { display: flex; gap: 6px; } .report-row button { flex: 1; min-width: 0; padding: 8px 4px; font-size: 12px; }
+/* What a driver reported */
 .report-note { background: var(--bad-bg); color: var(--bad-fg); border-radius: 8px; padding: 6px 10px; font-weight: 600; font-size: 13px; }
 
 /* Routes around the rider */
@@ -503,3 +497,26 @@ fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; } legend {
 .go-start { gap: 18px; padding-top: 28px; } .go-start h1 { font-size: 34px; line-height: 1.25; overflow-wrap: anywhere; } .go-start h1 span { display: block; font-size: 18px; font-weight: 400; color: var(--muted); } .go-start label { display: grid; gap: 6px; } .go-start input { font-size: 26px; padding: 14px; border: 2px solid var(--muted); }
 .go-message { align-items: center; text-align: center; padding-top: 48px; } .go-message h1 { font-size: 28px; line-height: 1.3; } .go-mark { width: 96px; height: 96px; border-radius: 50%; display: grid; place-items: center; font-size: 52px; font-weight: 700; background: var(--warn-bg); color: var(--warn-fg); } .go-mark.good { background: var(--ok-bg); color: var(--ok-fg); } .go-again { width: 100%; margin-top: 28px; display: grid; gap: 8px; }
 @media (max-width: 760px) { .path-map { height: 260px; } }
+
+/* The driver with an account: the same large parts as above, and only what the trip needs. */
+.phone-only { display: none !important; }
+.drive > .panel.go { width: auto; margin: 0; min-height: 0; padding-bottom: 0; } .dr-body { display: flex; flex-direction: column; gap: 12px; flex: 1 0 auto; } .drive h2, .drive h3, .dr-steps h2 { margin: 0; color: var(--text); text-transform: none; letter-spacing: 0; }
+.dr-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; } .dr-tabs button { background: var(--card); color: var(--text); border: 2px solid var(--line); border-radius: 12px; padding: 10px 4px; font-size: 17px; } .dr-tabs [aria-selected=true] { background: var(--text); color: var(--bg); border-color: var(--text); } .dr-tabs b { margin-left: 6px; padding: 1px 8px; border-radius: 20px; background: var(--go); color: var(--on-go); }
+.dr-label { font-size: 16px; color: var(--muted); } .dr-label mark { margin-left: 8px; padding: 2px 8px; border-radius: 20px; background: var(--go); color: var(--on-go); } .dr-trip { display: grid; gap: 2px; } .dr-trip h2, .dr-parcel h2, .dr-next h2 { font-size: 26px; line-height: 1.25; overflow-wrap: anywhere; }
+.dr-card { display: grid; gap: 10px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; flex: none; } .dr-next { gap: 4px; border: 2px solid var(--text); } .dr-later { color: var(--muted); font-size: 16px; }
+.dr-count { display: flex; align-items: center; justify-content: space-between; gap: 10px; } .dr-count div { display: grid; text-align: center; font-size: 16px; color: var(--muted); } .dr-count strong { font-size: 48px; line-height: 1.1; color: var(--text); } .dr-round { width: 76px; height: 76px; padding: 0; border-radius: 50%; font-size: 38px; line-height: 1; background: var(--card); color: var(--text); border: 2px solid var(--text); }
+.dr-stop h3 { font-size: 18px; } .dr-stop h3 span { color: var(--muted); } .dr-stop.now { background: var(--note-bg); border-radius: 10px; padding: 10px; margin: 0 -8px; } .dr-people { list-style: none; margin: 0; padding: 0; } .dr-people li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--line); } .dr-people li:last-child { border: 0; } .dr-people li > span { flex: 1 1 110px; min-width: 0; display: grid; overflow-wrap: anywhere; } .dr-people small, .dr-row small { color: var(--muted); font-size: 14px; }
+.dr-seat { min-width: 42px; padding: 6px; border-radius: 8px; text-align: center; background: var(--soft); } .dr-yes { background: var(--ok-bg); color: var(--ok-fg); font-size: 17px; padding: 12px 14px; } .dr-no { background: var(--card); color: var(--text); border: 2px solid var(--line); font-size: 17px; padding: 12px; } .dr-people li:has(.dr-yes) > span { flex-basis: calc(100% - 60px); } .dr-people .dr-yes { flex: 2 1 50%; } .dr-people .dr-yes + .dr-no { flex: 1 1 25%; } .dr-card summary { padding: 10px 0; cursor: pointer; font-weight: 600; }
+.dr-cash { display: flex; align-items: center; justify-content: space-between; background: var(--note-bg); border-color: var(--note-line); } .dr-cash small { display: block; color: var(--muted); font-size: 15px; } .dr-cash strong { font-size: 28px; } .dr-progress progress { width: 100%; display: block; margin-top: 4px; accent-color: var(--ok-bg); } .dr-empty { text-align: center; padding: 28px 14px; } .dr-empty strong { font-size: 22px; } .dr-empty.good strong { color: var(--ok-bg); }
+.dr-row { display: flex; align-items: center; text-align: left; font-weight: 400; color: var(--text); font-size: 18px; } .dr-row span { flex: 1; min-width: 0; display: grid; overflow-wrap: anywhere; } .dr-row em { font-style: normal; font-weight: 700; } .dr-row i { font-size: 26px; color: var(--muted); }
+.dr-parcel { border: 2px solid var(--text); } .dr-asks { display: flex; flex-wrap: wrap; gap: 8px; } .dr-asks span { padding: 4px 12px; border-radius: 20px; background: var(--soft); font-weight: 700; } .dr-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .dr-two a { padding: 14px 6px; border-radius: 12px; border: 2px solid var(--line); text-align: center; color: var(--text); text-decoration: none; font-weight: 700; font-size: 19px; }
+.dr-why { display: grid; gap: 10px; } .dr-reasons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .dr-other { display: grid; grid-template-columns: 1fr auto; gap: 8px; } .dr-other input { font-size: 18px; }
+.dr-end { position: sticky; bottom: 0; margin: 0 -14px; padding: 10px 14px 14px; background: var(--bg); border-top: 1px solid var(--line); z-index: 1; } .go-button small { display: block; font-size: 16px; font-weight: 400; }
+.dr-steps { display: grid; gap: 14px; font-size: 18px; } .dr-steps > div:not(.dr-dots) { display: grid; gap: 12px; } .dr-steps h2 { font-size: 24px; line-height: 1.3; } .dr-steps p { margin: 0; } .dr-steps .code { width: 100%; font-size: 40px; text-align: center; letter-spacing: .4em; padding: 12px; } .dr-money { font-size: 52px; font-weight: 700; text-align: center; } .dr-dots { display: flex; gap: 6px; } .dr-dots i { flex: 1; height: 6px; border-radius: 6px; background: var(--line); } .dr-dots .on { background: var(--ok-bg); } .dr-steps .shoot { min-height: 150px; } .dr-steps .shoot b { display: block; font-size: 44px; text-align: center; }
+.dr-who { display: grid; gap: 10px; } .dr-who button { background: var(--card); color: var(--text); border: 2px solid var(--line); padding: 16px; font-size: 20px; text-align: left; } .dr-who [aria-pressed=true] { border-color: var(--ok-bg); box-shadow: inset 0 0 0 1px var(--ok-bg); } .dr-steps label:not(.shoot), .dr-fuel label { display: grid; gap: 4px; } .dr-steps label input, .dr-fuel input { font-size: 22px; padding: 12px; }
+@media (max-width: 760px) {
+  .phone-only { display: revert !important; } .dr-tabs.phone-only { display: grid !important; }
+  .split.drive { position: relative; grid-template-rows: minmax(0, 1fr); } .drive > .panel { border: 0; }
+  .drive > .mapwrap { position: absolute; inset: 0; visibility: hidden; } /* it keeps its size, so the map is right when it is opened */
+  .split.drive.on-map { grid-template-rows: auto minmax(0, 1fr); } .drive.on-map > .mapwrap { position: relative; inset: auto; visibility: visible; order: 0; } .drive.on-map > .panel { padding-bottom: 12px; } .drive.on-map .dr-body, .drive.on-map .dr-end { display: none; }
+}

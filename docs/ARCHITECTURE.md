@@ -162,6 +162,8 @@ routes 1--* parcels                 a parcel may wait for a trip of one route
 
 **What a trip carries.** A trip is `passenger`, `parcel`, `mixed` or `charter`, and the type of the vehicle must suit it (`kindOf` in `transport.js`). The trip copies its seats and weight limit when it starts, so editing a type does not change a running trip. Free seats are not stored: they are the seats offered, minus those booked or boarded, minus the people the driver counted without a booking. Booking a seat and loading a parcel wait in a queue per trip (`inTurn`), so two people cannot take the last seat or go over the limit together. For seats a unique index guards this too; the weight limit relies on there being one server.
 
+**The driver's page follows the trip** (`web/src/Driver.jsx`). Riders (`DriverPassengers.jsx`), parcels (`DriverParcels.jsx`), both as tabs, or neither for a charter: this comes from the trip type, and the steps of a hand-over from the needs of the transport type. Like the page for drivers from outside, it is light and in Bangla first (`driverWords.js`). Server errors that the driver can solve carry a `code`, so the page can say them in its own words. `/driver/parcels` also gives what was delivered in the last 12 hours, for the cash the driver holds.
+
 A parcel can be delivered after its trip has ended, because a trip ends by itself on arrival. After five wrong receiver codes only the office can finish it.
 
 **Trips that repeat** (`planner.js`). Every minute the server looks at the plans:

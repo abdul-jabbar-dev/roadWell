@@ -12,6 +12,8 @@ import { FromEmail, ChangePassword } from './Password.jsx';
 import Icon, { Mark } from './icons.jsx';
 import { MyFace, Pic } from './media.jsx';
 import { LiveProvider } from './useLiveBuses.jsx';
+import { useLang } from './guestWords.js';
+import { DRIVER_WORDS } from './driverWords.js';
 
 // Riders and drivers never need the admin code, so it is downloaded only when used.
 const AdminApp = lazy(() => import('./AdminApp.jsx'));
@@ -34,6 +36,7 @@ export default function App() {
   const [link, setLink] = useState(!!auth.link); // opened from an email
   const [trial, setTrial] = useState(false); // came to start an organization, not to join one
   const [open, setOpen] = useState(() => window.innerWidth > 760);
+  const [lang, otherLang] = useLang(), words = user?.role === 'driver' ? DRIVER_WORDS[lang] : null; // only drivers read Bangla here
 
   // What was saved at login can be old: the role, the organization and whether it is paid are asked again.
   const signedIn = !!user && !link;
@@ -84,6 +87,7 @@ export default function App() {
         <button className="ghost burger" onClick={() => setOpen(!open)} aria-label="Menu" aria-expanded={open}><Icon name="menu" /></button>
         <span className="mark"><Pic id={user.logo} alt=""><Mark /></Pic></span>
         <div className="brand"><strong>{user.org.name}</strong><span>{PRODUCT}</span></div>
+        {words && <button className="ghost go-lang" onClick={otherLang}>{words.other}</button>}
         <div className="user">
           <MyFace user={user} refresh={refresh} />
           <div><strong>{user.name}</strong><span>{user.role}</span></div>
@@ -94,11 +98,11 @@ export default function App() {
           <nav className="sidebar">
             {menu.map(([id, icon, label]) => (
               <button key={id} className={current === id ? 'item active' : 'item'} onClick={() => go(id)}>
-                <Icon name={icon} /> {label}
+                <Icon name={icon} /> {words?.menu[id] ?? label}
               </button>
             ))}
             <ChangePassword />
-            <button className="item" onClick={logout}><Icon name="logout" /> Logout</button>
+            <button className="item" onClick={logout}><Icon name="logout" /> {words?.menu.logout ?? 'Logout'}</button>
           </nav>
         )}
         <main>

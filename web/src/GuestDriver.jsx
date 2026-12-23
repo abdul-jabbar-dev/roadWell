@@ -7,7 +7,7 @@ import { tileProps, Resize } from './BusMap.jsx';
 import { isGoodFix, speedBetween, smoothParked, MAX_ERROR_M } from './accuracy.js';
 import { HEARTBEAT_MS, shouldResend } from './heartbeat.js';
 import { PRODUCT, wear } from './brand.js';
-import { WORDS, savedLang, saveLang, distanceIn, clockIn, plainDigits } from './guestWords.js';
+import { WORDS, useLang, distanceIn, clockIn, plainDigits } from './guestWords.js';
 import { Mark } from './icons.jsx';
 
 const EVERY_MS = 3000;        // one position in this time is enough for a smooth map
@@ -62,8 +62,7 @@ export default function GuestDriver({ token }) {
   const [left, setLeft] = useState(0); // items not sent yet
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false); // "End the trip?" is on the screen
-  const [lang, setLang] = useState(savedLang), t = WORDS[lang];
-  const other = () => { const next = lang === 'bn' ? 'en' : 'bn'; saveLang(next); setLang(next); };
+  const [lang, other] = useLang(), t = WORDS[lang];
   const queue = useRef([]), trip = useRef(null), id = useRef(null);
   const sending = useRef(false), watch = useRef(null), wake = useRef(null);
   const last = useRef(null), queued = useRef(0), rough = useRef(null);

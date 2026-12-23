@@ -4,7 +4,7 @@ import { api, picture } from './api.js';
 import { shrink } from './media.jsx';
 import Modal from './Modal.jsx';
 
-function SignPad({ onDraw }) {
+function SignPad({ onDraw, t }) {
   const ref = useRef(null);
   const last = useRef(null);
   const [drawn, setDrawn] = useState(false);
@@ -22,14 +22,14 @@ function SignPad({ onDraw }) {
   const clear = () => { const c = ref.current; c.getContext('2d').clearRect(0, 0, c.width, c.height); setDrawn(false); onDraw(null); };
   return (
     <div className="sign">
-      <canvas ref={ref} width={600} height={200} aria-label="Sign here" onPointerDown={begin} onPointerMove={move} onPointerUp={end} onPointerCancel={end} />
-      {drawn ? <button type="button" className="ghost small" onClick={clear}>Clear</button> : <span className="muted small">Sign here with a finger</span>}
+      <canvas ref={ref} width={600} height={200} aria-label={t.signHere} onPointerDown={begin} onPointerMove={move} onPointerUp={end} onPointerCancel={end} />
+      {drawn ? <button type="button" className="ghost small" onClick={clear}>{t.clear}</button> : <span className="muted">{t.signHere}</span>}
     </div>
   );
 }
 
-/** The photo and signature of one hand-over. `send()` uploads what is new; what arrived is not sent again after a wrong code. */
-export function useProof(p) {
+/** For the driver: the photo and signature of one hand-over. `t`: the words. `send()` uploads what is new; what arrived is not sent again after a wrong code. */
+export function useProof(p, t) {
   const [photo, setPhoto] = useState(null); // { blob, url }
   const [error, setError] = useState('');
   const [signed, setSigned] = useState(p.sign);
@@ -41,27 +41,23 @@ export function useProof(p) {
     e.target.value = ''; // the same picture can be chosen again
     if (!file) return;
     setError('');
-    try { const blob = await shrink(file); setPhoto({ blob, url: URL.createObjectURL(blob) }); sent.current.photo = false; } catch (e2) { setError(e2.message); }
+    try { const blob = await shrink(file); setPhoto({ blob, url: URL.createObjectURL(blob) }); sent.current.photo = false; } catch { setError('failed'); }
   };
   const put = async (kind, body) => { await api(`/driver/parcels/${p.id}/proof/${kind}`, { method: 'PUT', body }); sent.current[kind] = true; };
   const send = async () => {
-    if (p.needsPhoto && !photo && !p.photo) throw new Error('Take a photo of the parcel first');
-    if (p.needsSign && !signed) throw new Error('Let the receiver sign first');
     if (photo && !sent.current.photo) await put('photo', photo.blob);
     if (pad.current && !sent.current.sign) await put('sign', await new Promise((done) => pad.current.toBlob(done, 'image/png')));
   };
-  const fields = (
-    <>
-      <div className="proof">
-        <label className="shoot">{photo ? <img src={photo.url} alt="The parcel" /> : <span>📷 {p.photo ? 'Photo is saved. Take another?' : 'Take a photo'}{!p.needsPhoto && !p.photo && ' (optional)'}</span>}
-          <input type="file" accept="image/*" capture="environment" onChange={take} aria-label="Photo of the parcel" /></label>
-        {photo && <span className="muted small">Tap the picture to take it again</span>}
-        {error && <div className="error" role="alert">{error}</div>}
-      </div>
-      {p.needsSign && <div className="proof"><strong className="small">Signature of the receiver</strong><SignPad onDraw={(c) => { pad.current = c; sent.current.sign = false; setSigned(!!c || p.sign); }} />{p.sign && !pad.current && <span className="muted small">A signature is saved already</span>}</div>}
-    </>
+  const photoBox = (
+    <div className="proof">
+      <label className="shoot">{photo ? <img src={photo.url} alt="" /> : <span><b aria-hidden="true">📷</b>{p.photo ? t.photoSaved : t.photo}{!p.needsPhoto && !p.photo && ` (${t.optional})`}</span>}
+        <input type="file" accept="image/*" capture="environment" onChange={take} aria-label={t.photo} /></label>
+      {photo && <span className="muted">{t.photoAgain}</span>}
+      {error && <p className="go-error" role="alert">{t[error]}</p>}
+    </div>
   );
-  return { fields, send };
+  const signBox = <div className="proof"><SignPad t={t} onDraw={(c) => { pad.current = c; sent.current.sign = false; setSigned(!!c || p.sign); }} />{p.sign && !pad.current && <span className="muted">{t.signSaved}</span>}</div>;
+  return { photoBox, signBox, hasPhoto: !!photo || p.photo, signed, send };
 }
 
 /** For the office. */

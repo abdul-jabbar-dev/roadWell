@@ -234,12 +234,16 @@ test('parcels: weight limit, cash, receiver code, delivered after arrival', asyn
   const { code } = await row(a);
   const give = { received_by: 'Rahim', code, cash_taken: true };
   await no(404, 'POST', `/driver/parcels/${a}/deliver`, T.driver2, give);
-  await no(409, 'POST', `/driver/parcels/${a}/deliver`, T.driver1, { ...give, code: '0000' === code ? '1111' : '0000' });
+  assert.equal((await no(409, 'POST', `/driver/parcels/${a}/deliver`, T.driver1, { ...give, code: '0000' === code ? '1111' : '0000' })).code, 'wrong_code', 'the phone can say it in the language of the driver');
   await no(409, 'POST', `/driver/parcels/${a}/deliver`, T.driver1, { ...give, cash_taken: false });
   await ok('POST', `/driver/parcels/${a}/deliver`, T.driver1, give);
   await no(409, 'POST', `/driver/parcels/${a}/deliver`, T.driver1, give);
   const done = await row(a);
   assert.deepEqual([done.status, done.receivedBy, done.cashTaken], ['delivered', 'Rahim', 500]);
+
+  const later = await ok('GET', '/driver/parcels', T.driver1);
+  assert.deepEqual(later.filter((p) => p.status === 'delivered').map((p) => [p.id, p.cashTaken, p.now]), [[a, 500, false]], 'after the trip the driver still sees the cash they hold');
+  assert.deepEqual((await ok('GET', '/driver/parcels', T.driver2)), []);
 
   const second = mine.find((p) => p.id !== a).id;
   await ok('POST', `/driver/parcels/${second}/failed`, T.driver1, { reason: 'Nobody home' });

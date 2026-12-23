@@ -1,15 +1,17 @@
+// The page of a driver with an account. It looks at the trip and shows only what that trip needs: riders, parcels, both or neither.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Capacitor, registerPlugin } from '@capacitor/core';
-import { api, auth, SERVER, fmtDelay, BUS_STATUS } from './api.js';
+import { api, auth, SERVER } from './api.js';
 import BusMap from './BusMap.jsx';
-import NextStops from './NextStops.jsx';
-import TripCard from './TripCard.jsx';
 import { useLiveBuses } from './useLiveBuses.jsx';
 import { useOrg } from './brand.js';
 import { isGoodFix, speedBetween, smoothParked, MAX_ERROR_M } from './accuracy.js';
 import { HEARTBEAT_MS, shouldResend } from './heartbeat.js';
 import { pathOf } from './line.js';
-import { OnBoard, MyParcels } from './DriverLoad.jsx';
+import DriverPassengers from './DriverPassengers.jsx';
+import DriverParcels, { useMyParcels } from './DriverParcels.jsx';
+import { useLang, numberIn, distanceIn, clockIn, plainDigits } from './guestWords.js';
+import { DRIVER_WORDS, troubleOf, say } from './driverWords.js';
 import Tester from './Tester.jsx';
 import { tester, useTester } from './tester.js';
 
@@ -21,7 +23,10 @@ export default function Driver({ focus }) {
   const [sharing, setSharing] = useState(false);
   const [status, setStatus] = useState('');
   const [fix, setFix] = useState(null);
-  const [sent, setSent] = useState(0);
+  const [lang] = useLang(), t = DRIVER_WORDS[lang];
+  const [tab, setTab] = useState(null); // people or parcels; until one is chosen, the first that the trip has
+  const [onMap, setOnMap] = useState(false); // on a phone the map is a tab of its own
+  const [asking, setAsking] = useState(false); // "End the trip?" is on the screen
   const { lines, lineOf, list, connected, socket, version } = useLiveBuses();
   const tt = useTester(), { costs } = useOrg();
   const watch = useRef(null);
@@ -31,9 +36,11 @@ export default function Driver({ focus }) {
   const hasTrip = useRef(false);
   const [finished, setFinished] = useState(false);
   const rough = useRef(null); // { since, count } while the GPS only gives rough readings
-  const [weak, setWeak] = useState(null); // error radius (m) of the latest rejected reading
+  const [weak, setWeak] = useState(null); // error radius (m) while there is no good position
 
-  useEffect(() => { api('/me').then(setMe).catch((e) => setStatus(e.message)); }, [version]);
+  useEffect(() => { api('/me').then(setMe).catch((e) => setStatus(troubleOf(e))); }, [version]);
+  useEffect(() => { document.documentElement.lang = lang; }, [lang]);
+  useEffect(() => { if (focus) setOnMap(true); }, [focus]);
   useEffect(() => () => stop(!hasTrip.current), []); // eslint-disable-line
 
   // The browser drops the wake lock whenever the tab is hidden, so take it again on return.
@@ -51,7 +58,7 @@ export default function Driver({ focus }) {
     const prev = last.current;
     if (raw.accuracy > MAX_ERROR_M) {
       rough.current = { since: rough.current?.since ?? Date.now(), count: (rough.current?.count ?? 0) + 1 };
-      setWeak(raw.accuracy);
+      if (!prev || Date.now() - rough.current.since > 20_000) setWeak(raw.accuracy); // one bad reading is nothing to worry a driver with
       return;
     }
     rough.current = null;
@@ -86,9 +93,9 @@ export default function Driver({ focus }) {
         headers: { 'content-type': 'application/json', authorization: `Bearer ${await auth.token()}` },
         body: JSON.stringify(f),
       });
-      if (res.ok) { setSent((n) => n + 1); setStatus(''); }
+      if (res.ok) { setStatus(''); }
       else if (res.status !== 429) setStatus((await res.json().catch(() => ({}))).error || `Server error ${res.status}`);
-    } catch { setStatus('No internet. Will keep trying.'); }
+    } catch { setStatus('offline'); }
   }
 
   async function startNative() {
@@ -104,7 +111,7 @@ export default function Driver({ focus }) {
       (loc, error) => {
         if (error) {
           last.current = null;
-          if (error.code === 'NOT_AUTHORIZED') setStatus('Location permission needed. Choose "Allow all the time" in Settings.');
+          if (error.code === 'NOT_AUTHORIZED') setStatus('denied');
           else setStatus(error.message || 'GPS error');
           return;
         }
@@ -115,7 +122,7 @@ export default function Driver({ focus }) {
 
   // volatile: while offline, drop fixes instead of queueing a burst of old ones.
   const sendWeb = (f) => socket.current?.volatile.emit('driver:location', f, (r) => {
-    if (r?.ok) { setSent((n) => n + 1); setStatus(''); }
+    if (r?.ok) { setStatus(''); }
     else if (r?.error && r.error !== 'too fast') setStatus(r.error);
   });
 
@@ -125,7 +132,7 @@ export default function Driver({ focus }) {
   }, [connected]); // eslint-disable-line
 
   async function startWeb() {
-    if (!navigator.geolocation) return setStatus('This device has no GPS support.');
+    if (!navigator.geolocation) return setStatus('failed');
     startHeartbeat(sendWeb);
     try { wake.current = await navigator.wakeLock?.request('screen'); } catch { /* optional */ }
     watch.current = navigator.geolocation.watchPosition(
@@ -133,8 +140,8 @@ export default function Driver({ focus }) {
       (err) => {
         // A timeout after a good position only means "nothing new", which is normal when parked.
         if (err.code === 3 && last.current) return;
-        last.current = null;
-        setStatus(err.code === 1 ? 'Location permission denied. Allow it in browser settings.' : `GPS error: ${err.message}`);
+        if (err.code === 1) { stop(false); setStatus('denied'); return; }
+        if (!last.current || Date.now() - last.current.at > 60_000) { last.current = null; setWeak(MAX_ERROR_M); }
       },
       { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 },
     );
@@ -151,8 +158,8 @@ export default function Driver({ focus }) {
   async function start() {
     setStatus('');
     setFinished(false);
-    try { await (tt.on && me?.developer ? startFake() : native ? startNative() : startWeb()); setSharing(true); }
-    catch (e) { setStatus(e.message || 'Could not start tracking'); }
+    try { setSharing(true); await (tt.on && me?.developer ? startFake() : native ? startNative() : startWeb()); }
+    catch (e) { setSharing(false); setStatus(troubleOf(e)); }
   }
 
   // `tell` ends the trip on the server too. Leaving the screen must not end a trip the admin started.
@@ -163,7 +170,7 @@ export default function Driver({ focus }) {
     setWeak(null);
     tester.run(false);
     if (watch.current != null) {
-      if (tell) api('/driver/stop', { method: 'POST' }).then(() => api('/me')).then(setMe).catch((e) => setStatus(`Could not end the trip: ${e.message}`));
+      if (tell) api('/driver/stop', { method: 'POST' }).then(() => api('/me')).then(setMe).catch((e) => setStatus(troubleOf(e)));
       if (watch.current === 'fake') { /* nothing to release */ }
       else if (native) BackgroundGeolocation.removeWatcher({ id: watch.current });
       else navigator.geolocation.clearWatch(watch.current);
@@ -171,6 +178,7 @@ export default function Driver({ focus }) {
     watch.current = null;
     wake.current?.release?.();
     setSharing(false);
+    setAsking(false);
     setFix(null);
   }
 
@@ -194,66 +202,68 @@ export default function Driver({ focus }) {
     hasTrip.current = tripId != null;
   }, [tripId]); // eslint-disable-line
 
-  async function setBusStatus(value) {
-    if (value === 'broken' && !confirm('Tell everyone that this bus is broken?')) return;
-    try { await api('/driver/status', { method: 'POST', body: { status: value } }); setStatus(''); } catch (e) { setStatus(e.message); }
-  }
-  async function resumeTrip() {
-    try { await api('/driver/resume', { method: 'POST' }); setMe(await api('/me')); await start(); } catch (e) { setStatus(e.message); }
-  }
-  const endTrip = () => { if (!tripId || confirm('End this trip for everyone?')) stop(); };
-  const others = buses.filter((b) => b.busId !== myBusId);
+  const attempt = async (fn) => { setStatus(''); try { await fn(); } catch (e) { setStatus(troubleOf(e)); } };
+  const setBusStatus = (value) => attempt(() => api('/driver/status', { method: 'POST', body: { status: value } }));
+  const report = (kind) => attempt(() => api('/driver/report', { method: 'POST', body: { kind: mine.report?.kind === kind ? null : kind } }));
+  const resumeTrip = () => attempt(async () => { await api('/driver/resume', { method: 'POST' }); setMe(await api('/me')); await start(); });
+
+  const line = lineOf(mine), trip = mine?.trip, type = trip?.type ?? 'passenger';
   const tripLine = useMemo(() => pathOf(lineOf(mine)) ?? [], [lineOf(mine)?.key ?? mine?.trip?.id, version]); // eslint-disable-line
-  const tripStops = lineOf(mine)?.stops;
-  const delay = fmtDelay(mine?.delaySec);
+  const stops = (trip && line?.stops) || [], next = mine?.waiting ? null : mine?.etas?.[0], end = mine?.waiting ? null : mine?.etas?.at(-1);
+  const parcels = useMyParcels(tripId, stops), toGive = parcels.left.length;
+  // Parcels stay on the page as long as the driver has any, or their money, whatever they drive now.
+  const tabs = [
+    trip && ['passenger', 'mixed'].includes(type) && ['people', '🧍', trip.seats ? trip.seats.aboard : null],
+    ((trip && ['parcel', 'mixed'].includes(type)) || toGive + parcels.failed.length > 0 || parcels.cash > 0) && ['parcels', '📦', toGive],
+  ].filter(Boolean);
+  const shown = tabs.some(([k]) => k === tab) ? tab : tabs[0]?.[0];
+  const n = (x) => numberIn(lang, x);
+  const state = !sharing ? (trip ? 'ready' : finished ? 'over' : 'noTrip') : !connected ? 'noNet' : weak != null ? 'noGps' : fix ? 'live' : 'finding';
+  const more = state === 'noGps' && weak > 1000 ? t.precise : t[`${state}More`];
+  const tell = (key, icon, on, press) => <button key={key} className="go-tell" aria-pressed={on} onClick={press}><span aria-hidden="true">{icon}</span>{t[key]}</button>;
+  const broken = mine?.status === 'broken', minutes = next?.seconds == null ? null : Math.round(next.seconds / 60);
 
   return (
-    <div className="split">
-      <aside className="panel">
-        <div className={`pill ${connected ? 'ok' : 'bad'}`}>{connected ? 'Live' : 'Reconnecting…'}</div>
-        <h2 className="wide-only">Driver</h2>
-        {me?.developer && <Tester line={tripLine} stops={tripStops} buses={list} tripId={tripId} onStarted={() => api('/me').then(setMe).catch(() => {})} />}
-        {me && !me.bus && !me.developer && <div className="error">No ride is assigned to you. Choose one in the Routewell Driver app, or ask the admin.</div>}
-        {me?.bus && <p className="wide-only">Bus: <strong>{me.bus.name}</strong> <span className="muted">({me.bus.plate})</span></p>}
-        {tripId && <NextStops bus={mine} />}
-        {tripId && <TripCard bus={mine} route={lineOf(mine)} />}
-        {tripId && <OnBoard key={tripId} trip={mine.trip} />}
-        <MyParcels tripId={tripId} />
-        {(sharing || tripId) && mine && (
-          <div className="status-pick" role="group" aria-label="Bus status">
-            {Object.entries(BUS_STATUS).map(([key, [tone, text]]) => (
-              <button key={key} className={`ghost ${mine.status === key ? `pill ${tone}` : ''}`} aria-pressed={mine.status === key} onClick={() => setBusStatus(mine.status === key ? null : key)}>{text}</button>
-            ))}
-          </div>
-        )}
-        {costs && me?.bus && <Fuel bus={me.bus} />}
-        {!tripId && me?.resume && <button className="big" onClick={resumeTrip}>↻ Go on with {me.resume.routeName}</button>}
-        {finished && <div className="summary">✓ Trip finished. Location sharing is off.</div>}
-        <button className={sharing ? 'danger big' : 'big'} disabled={!me?.bus} onClick={sharing ? endTrip : start}>
-          {sharing ? '■ End trip' : tripId ? '▶ Start this trip' : '▶ Start trip'}
-        </button>
-        {sharing && (
-          <div className="muted">
-            <p>{sent ? `● Sharing live location · ${sent} updates sent` : 'Waiting for the first GPS position…'}</p>
-            {delay && !tripId && <p><strong>Timetable: {delay}</strong></p>}
-            {fix && <p className="small">{fix.lat.toFixed(5)}, {fix.lng.toFixed(5)} · {Math.round((fix.speed ?? 0) * 3.6)} km/h{fix.accuracy != null && ` · ±${Math.round(fix.accuracy)} m`}</p>}
-            {weak != null && (weak > 1000
-              ? <p className="error"><strong>Your bus is not live yet.</strong> The browser only gives an approximate place (±{Math.round(weak / 1000)} km), so nothing is sent.
-                {' '}On a phone: allow <strong>Precise</strong> location for this browser (Android: Settings → Apps → Chrome → Permissions → Location → turn on “Use precise location”), and in the browser’s site settings for this page. A laptop has no GPS: use the Routewell Driver app on a phone.</p>
-              : <p className="error"><strong>Your bus is not live yet.</strong> Position is ±{Math.round(weak)} m, need {MAX_ERROR_M} m or better. Turn on GPS and go outside.</p>)}
-            {!native && <p className="small">Keep this screen open: browsers stop tracking when the screen turns off. Use the Android app for background tracking.</p>}
-          </div>
-        )}
-        {status && <div className="error">{status}</div>}
+    <div className={`split drive${onMap ? ' on-map' : ''}`}>
+      <aside className="panel go">
+        <div className={`go-state ${{ live: 'live', over: 'live', noTrip: 'finding', ready: 'finding', finding: 'finding' }[state] ?? ''}`} role="status"><strong>{t[state]}</strong>{more && <span>{more}</span>}</div>
+        {(tabs.length > 0 || trip) && <div className={`dr-tabs${tabs.length < 2 ? ' phone-only' : ''}`} role="tablist">
+          {(tabs.length ? tabs : [['people', '🚐', null]]).map(([k, icon, count]) => <button key={k} role="tab" aria-selected={!onMap && (k === shown || !tabs.length)} onClick={() => { setTab(k); setOnMap(false); }}>{icon} {tabs.length ? t[k] : t[type]}{count > 0 && <b>{n(count)}</b>}</button>)}
+          <button role="tab" className="phone-only" aria-selected={onMap} onClick={() => setOnMap(true)}>🗺️ {t.map}</button>
+        </div>}
 
-        <h3>Other buses</h3>
-        {others.length === 0 && <p className="muted">No other buses yet.</p>}
-        {others.map((b) => (
-          <div key={b.busId} className="bus-row">
-            <div><strong>{b.name}</strong> <span className="muted small">{b.plate}</span></div>
-            <span className="muted small">{b.waiting ? 'Waiting for driver' : b.online ? `${Math.round((b.speed ?? 0) * 3.6)} km/h` : 'Offline'}</span>
-          </div>
-        ))}
+        <div className="dr-body">
+          {me?.developer && <Tester line={tripLine} stops={stops} buses={list} tripId={tripId} onStarted={() => api('/me').then(setMe).catch(() => {})} />}
+          {trip && <section className="dr-trip">
+            <span className="dr-label">{t[type]} · {mine.name}</span>
+            <h2>{line?.name ?? trip.title}</h2>
+            {!sharing && <p>{t.startsAt}: <strong>{clockIn(lang, trip.startAt)}</strong></p>}
+            {line?.note && <p className="go-note">{line.note}</p>}
+          </section>}
+          {!sharing && me?.bus && (trip || !(finished || me.resume)) && <button className="go-button" onClick={start}>{trip && !mine.waiting ? t.resume : t.start}</button>}
+          {!sharing && !trip && me?.resume && <button className="go-button plain" onClick={resumeTrip}>↻ {t.goOn}<small>{me.resume.routeName}</small></button>}
+          {status && <p className="go-error" role="alert">{say(t, lang, status)}</p>}
+
+          {trip && end && <div className="go-figures">
+            <div><span>{shown === 'people' && next ? next.name : t.left}</span><strong>{shown === 'people' && next ? (minutes == null ? distanceIn(lang, next.meters) : minutes < 1 ? t.nearly : `${n(minutes)} ${t.minutes}`) : distanceIn(lang, end.meters)}</strong></div>
+            {trip.arrival && <div><span>{t.arrives}</span><strong>{clockIn(lang, trip.arrival)}</strong></div>}
+          </div>}
+          {trip && sharing && <div className="go-tells" role="group">
+            {tell('jam', '🚦', mine.report?.kind === 'jam', () => report('jam'))}
+            {tell('broken', '🔧', broken, () => setBusStatus(broken ? null : 'broken'))}
+            {tell('accident', '⚠️', mine.report?.kind === 'accident', () => report('accident'))}
+          </div>}
+          {trip && sharing && (broken || ['jam', 'accident'].includes(mine.report?.kind)) && <p className="go-hint">{t.told}</p>}
+
+          {trip && shown === 'people' && <DriverPassengers key={tripId} bus={mine} stops={stops} t={t} lang={lang} onSpace={setBusStatus} />}
+          {shown === 'parcels' && <DriverParcels mine={parcels} stops={stops} next={next} t={t} lang={lang} />}
+          {costs && me?.bus && <Fuel t={t} lang={lang} />}
+          {sharing && !native && <p className="go-hint">{t.screen}</p>}
+        </div>
+
+        {sharing && <div className="dr-end">{asking
+          ? <div className="go-sure" role="group" aria-label={t.sure}><strong>{t.sure}</strong>{toGive > 0 && <p className="go-hint">📦 {n(toGive)} {t.leftParcels}</p>}<div><button className="go-button stop" onClick={() => stop()}>{t.yes}</button><button className="go-button plain" autoFocus onClick={() => setAsking(false)}>{t.no}</button></div></div>
+          : <button className="go-button stop" onClick={() => setAsking(true)}>{t.end}</button>}</div>}
       </aside>
 
       <BusMap lines={lines} lineOf={lineOf} buses={buses} focus={focus} mainRoute={mine?.routeId} myBusId={myBusId} autoFollow={sharing ? myBusId : null} labels
@@ -263,28 +273,29 @@ export default function Driver({ focus }) {
 }
 
 /** The driver writes down what went into the tank. */
-function Fuel({ bus }) {
+function Fuel({ t, lang }) {
   const [open, setOpen] = useState(false);
   const [f, setF] = useState({ litres: '', cost: '', odometer: '' });
   const [text, setText] = useState('');
+  const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const field = (k) => ({ inputMode: 'decimal', autoComplete: 'off', value: f[k], onChange: (e) => setF({ ...f, [k]: plainDigits(e.target.value).replace(/[^\d.]/g, '') }) });
   async function submit(e) {
-    e.preventDefault(); setBusy(true); setText('');
+    e.preventDefault(); setBusy(true); setError('');
     try {
       await api('/driver/fuel', { method: 'POST', body: { litres: Number(f.litres), cost: Number(f.cost), odometer: f.odometer ? Number(f.odometer) : null } });
-      setText(`✓ ${f.litres} litres written down for ${bus.name}.`); setF({ litres: '', cost: '', odometer: '' }); setOpen(false);
-    } catch (e2) { setText(e2.message); }
+      setText(`✓ ${t.saved}: ${numberIn(lang, f.litres)}`); setF({ litres: '', cost: '', odometer: '' }); setOpen(false);
+    } catch (e2) { setError(troubleOf(e2)); }
     setBusy(false);
   }
   return (
     <>
-      {!open && <button className="ghost" onClick={() => { setText(''); setOpen(true); }}>Write down fuel</button>}
-      {open && <form className="summary builder" onSubmit={submit}><strong>Fuel for {bus.name}</strong>
-        <div className="pair"><label>Litres<input type="number" inputMode="decimal" step="0.1" min="0.1" max="2000" value={f.litres} onChange={set('litres')} required /></label><label>Paid (৳)<input type="number" inputMode="numeric" min="0" value={f.cost} onChange={set('cost')} required /></label></div>
-        <label>Odometer, km (optional)<input type="number" inputMode="numeric" min="0" value={f.odometer} onChange={set('odometer')} /></label>
-        <div className="row end"><button type="button" className="ghost" onClick={() => setOpen(false)}>Cancel</button><button disabled={busy}>{busy ? 'Saving…' : 'Save'}</button></div></form>}
-      {text && <p className="small" role="status">{text}</p>}
+      {!open && <button className="dr-no" onClick={() => { setText(''); setOpen(true); }}>⛽ {t.fuel}</button>}
+      {open && <form className="dr-card dr-fuel" noValidate onSubmit={submit}>
+        <label>{t.litres}<input {...field('litres')} /></label><label>{t.paid}<input {...field('cost')} /></label><label>{t.odometer}<input {...field('odometer')} /></label>
+        {error && <p className="go-error" role="alert">{say(t, lang, error)}</p>}
+        <button className="go-button" disabled={busy || !(Number(f.litres) > 0) || f.cost === ''}>{busy ? t.saving : t.save}</button><button type="button" className="dr-no" onClick={() => setOpen(false)}>{t.back}</button></form>}
+      {text && <p className="go-hint" role="status">{text}</p>}
     </>
   );
 }

@@ -9,7 +9,7 @@ import Table from './Table.jsx';
 import Modal from './Modal.jsx';
 import ConfirmModal from './ConfirmModal.jsx';
 import { kilo, taka } from './load.jsx';
-import { useProof, ProofModal } from './proof.jsx';
+import { ProofModal } from './proof.jsx';
 import { To } from './links.jsx';
 
 const STATUS = { waiting: ['plan', 'Waiting'], on_trip: ['wait', 'On a trip'], failed: ['bad', 'Not delivered'], delivered: ['ok', 'Delivered'] };
@@ -54,7 +54,7 @@ export default function Parcels() {
         ]} />}
       {dialog?.kind === 'form' && <ParcelForm parcel={dialog.parcel} place={place} routes={routes} onClose={close} onDone={done} />}
       {dialog?.kind === 'load' && <LoadForm parcel={dialog.parcel} onClose={close} onDone={done} />}
-      {dialog?.kind === 'deliver' && <HandOver parcel={dialog.parcel} office onClose={close} onDone={done} />}
+      {dialog?.kind === 'deliver' && <HandOver parcel={dialog.parcel} onClose={close} onDone={done} />}
       {dialog?.kind === 'proof' && <ProofModal parcel={dialog.parcel} onClose={close} />}
       {dialog?.kind === 'delete' && <ConfirmModal open message={`Delete parcel #${dialog.parcel.id}, ${dialog.parcel.item}?`} onCancel={close} onConfirm={async () => { await act(() => api(`/admin/parcels/${dialog.parcel.id}`, { method: 'DELETE' })); close(); }} />}
     </div>
@@ -121,25 +121,22 @@ function LoadForm({ parcel: p, onClose, onDone }) {
 }
 
 /** The parcel changes hands: by its driver, or written down by the office. */
-export function HandOver({ parcel: p, office, onClose, onDone }) {
+/** The office finishes one by hand. The driver does it step by step, in DriverParcels.jsx. */
+function HandOver({ parcel: p, onClose, onDone }) {
   const [name, setName] = useState(p.receiverName);
-  const [code, setCode] = useState('');
   const [cash, setCash] = useState(false);
-  const proof = useProof(p);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   async function submit(e) {
     e.preventDefault();
     setBusy(true); setError('');
-    try { if (!office && p.proof) await proof.send(); await api(`/${office ? 'admin' : 'driver'}/parcels/${p.id}/deliver`, { method: 'POST', body: { received_by: name, cash_taken: cash, ...(code && { code }) } }); await onDone(); } catch (e2) { setError(e2.message); setBusy(false); }
+    try { await api(`/admin/parcels/${p.id}/deliver`, { method: 'POST', body: { received_by: name, cash_taken: cash } }); await onDone(); } catch (e2) { setError(e2.message); setBusy(false); }
   }
   return (
     <Modal title={`Deliver #${p.id}`} onClose={onClose}>
       <form className="builder" onSubmit={submit}>
         <p className="muted">{p.item}, {kilo(p.weightKg)}, for {p.receiverName}</p>
         <label>Who received it?<input value={name} onChange={(e) => setName(e.target.value)} required maxLength={80} /></label>
-        {!office && p.needsCode && <label>Code from the receiver<input className="code" inputMode="numeric" autoComplete="off" value={code} onChange={(e) => setCode(e.target.value)} required maxLength={4} /></label>}
-        {!office && p.proof && proof.fields}
         {p.cod > 0 && <label className="check"><input type="checkbox" checked={cash} onChange={(e) => setCash(e.target.checked)} required />{taka(p.cod)} was taken in cash</label>}
         {error && <div className="error" role="alert">{error}</div>}
         <div className="row end"><button type="button" className="ghost" onClick={onClose}>Cancel</button><button disabled={busy}>{busy ? 'Saving…' : 'Delivered'}</button></div>

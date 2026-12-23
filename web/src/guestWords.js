@@ -1,7 +1,18 @@
 // The words of the page for a driver from outside. Short and spoken, because many drivers read little. Bangla first.
+import { useSyncExternalStore } from 'react';
+
 const KEY = 'routewell.go.lang';
-export const savedLang = () => { try { return localStorage.getItem(KEY) === 'en' ? 'en' : 'bn'; } catch { return 'bn'; } };
-export const saveLang = (lang) => { try { localStorage.setItem(KEY, lang); } catch { /* it stays for this visit */ } };
+const read = () => { try { return localStorage.getItem(KEY) === 'en' ? 'en' : 'bn'; } catch { return 'bn'; } };
+let lang = read();
+const heard = new Set();
+const listen = (fn) => { heard.add(fn); return () => heard.delete(fn); };
+const change = () => {
+  lang = lang === 'bn' ? 'en' : 'bn';
+  try { localStorage.setItem(KEY, lang); } catch { /* it stays for this visit */ }
+  heard.forEach((fn) => fn());
+};
+/** [language, change to the other one]. The same for every part of the page. */
+export const useLang = () => [useSyncExternalStore(listen, () => lang), change];
 
 export const WORDS = {
   bn: {
@@ -33,6 +44,8 @@ export const WORDS = {
 };
 const locale = { bn: 'bn-BD', en: 'en-US' };
 export const distanceIn = (lang, m) => (m < 1000 ? `${Math.round(m).toLocaleString(locale[lang])} ${WORDS[lang].m}` : `${(m / 1000).toLocaleString(locale[lang], { maximumFractionDigits: 1 })} ${WORDS[lang].km}`);
+export const numberIn = (lang, n) => Number(n).toLocaleString(locale[lang], { maximumFractionDigits: 1 });
+export const takaIn = (lang, n) => `৳${numberIn(lang, n)}`;
 /** Hours and minutes only: "am" and "pm" are more to read, and here they are never in doubt. */
 export const clockIn = (lang, ms) => new Intl.DateTimeFormat(locale[lang], { hour: 'numeric', minute: '2-digit', hour12: true }).formatToParts(ms).filter((p) => p.type !== 'dayPeriod').map((p) => p.value).join('').trim();
 /** ০১৭… typed on a Bangla keyboard is the same number. */

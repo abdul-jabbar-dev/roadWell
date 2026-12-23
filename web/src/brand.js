@@ -7,8 +7,8 @@ export const MOTTO = 'No hardware. No hassle. Low cost.';
 export const OrgContext = createContext(null);
 export const useOrg = () => useContext(OrgContext);
 
-/** The public pages are light; whoever is logged in works on a dark screen. Riders and drivers get amber buttons. */
+/** The public pages are light, and so is the driver's, to be read in the sun. Everyone else who is logged in works on a dark screen. */
 export const wear = (role) => {
-  document.documentElement.dataset.theme = role ? 'app' : '';
+  document.documentElement.dataset.theme = role && role !== 'driver' ? 'app' : '';
   document.documentElement.dataset.role = role ?? '';
 };

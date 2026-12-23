@@ -67,7 +67,7 @@ export async function api(path, options) {
         body: JSON.stringify({ source: 'web', level: 'error', message: msg || `HTTP ${res.status}`, route: path }),
       }).catch(() => {});
     }
-    throw new Error(msg || `Request failed (${res.status})`);
+    throw Object.assign(new Error(msg || `Request failed (${res.status})`), { status: res.status, code: data?.code });
   }
   return data;
 }
