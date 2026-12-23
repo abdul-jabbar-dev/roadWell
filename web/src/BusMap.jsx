@@ -6,6 +6,7 @@ import { fmtEta, fmtDelay, fmtTime, BUS_STATUS } from './api.js';
 import AnimatedMarker from './AnimatedMarker.jsx';
 import { useLiveBuses } from './useLiveBuses.jsx';
 import { iconOf, isPriority } from './busIcons.js';
+import './tileGuard.js';
 import TripCard, { StatusPill, LINK } from './TripCard.jsx';
 import { waypoints } from './EditablePath.jsx';
 import { darker, summary } from './line.js';

@@ -1,8 +1,7 @@
 // The page of a driver with an account. It looks at the trip and shows only what that trip needs: riders, parcels, both or neither.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { api, auth, SERVER } from './api.js';
-import BusMap from './BusMap.jsx';
 import { useLiveBuses } from './useLiveBuses.jsx';
 import { useOrg } from './brand.js';
 import { isGoodFix, speedBetween, smoothParked, MAX_ERROR_M } from './accuracy.js';
@@ -16,6 +15,14 @@ import OfficeMessage from './OfficeMessage.jsx';
 import Tester from './Tester.jsx';
 import { tester, useTester } from './tester.js';
 
+const BusMap = lazy(() => import('./BusMap.jsx')); // big, and a trip can start without it
+const EVERY_MS = 2000;  // one position in this time is enough for a smooth map
+const BATCH = 200;      // what the server takes at once
+const MOST = 3000;      // positions kept while there is no internet
+// The trip this phone drives, and what is not sent yet: a phone that closed the page goes on by itself.
+const KEY = 'routewell.drives';
+const saved = () => { try { return JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { return {}; } };
+const save = (trip, box = []) => { try { if (trip) localStorage.setItem(KEY, JSON.stringify({ trip, box })); else localStorage.removeItem(KEY); } catch { /* full or forbidden: it stays in memory */ } };
 const native = Capacitor.isNativePlatform();
 const BackgroundGeolocation = native ? registerPlugin('BackgroundGeolocation') : null;
 
@@ -35,6 +42,11 @@ export default function Driver({ focus }) {
   const last = useRef(null); // { fix, at, sentAt }
   const beat = useRef(null);
   const hasTrip = useRef(false);
+  const box = useRef([]); // positions the server has not confirmed yet, and the end of the trip
+  const behind = useRef(false); // the connection was gone: what is in the box goes first, in its order
+  const sending = useRef(false);
+  const tripNow = useRef(null);
+  const [ending, setEnding] = useState(false); // ended here, and the server does not know yet
   const [finished, setFinished] = useState(false);
   const rough = useRef(null); // { since, count } while the GPS only gives rough readings
   const noPlace = useRef(false); // the phone does not know where it is, or may not say it
@@ -43,7 +55,11 @@ export default function Driver({ focus }) {
   useEffect(() => { api('/me').then(setMe).catch((e) => setStatus(troubleOf(e))); }, [version]);
   useEffect(() => { document.documentElement.lang = lang; }, [lang]);
   useEffect(() => { if (focus) setOnMap(true); }, [focus]);
-  useEffect(() => () => stop(!hasTrip.current), []); // eslint-disable-line
+  useEffect(() => {
+    const { box: left = [] } = saved();
+    if (left.length) { box.current = left; behind.current = true; setEnding(left.some((x) => x.k === 'end')); }
+    return () => stop(!hasTrip.current);
+  }, []); // eslint-disable-line
 
   // The browser drops the wake lock whenever the tab is hidden, so take it again on return.
   useEffect(() => {
@@ -75,9 +91,10 @@ export default function Driver({ focus }) {
     if (!isGoodFix(raw, prev)) return;
     const speed = raw.speed ?? speedBetween(raw, prev);
     const f = smoothParked({ ...raw, speed }, prev);
-    last.current = { fix: f, at: Date.now(), sentAt: Date.now() };
+    const now = Date.now(), due = now - (prev?.sentAt ?? 0) >= EVERY_MS - 200;
+    last.current = { fix: f, at: now, sentAt: due ? now : prev.sentAt };
     setFix(f);
-    send(f);
+    if (due) send(f);
   }
 
   function startHeartbeat(send) {
@@ -130,15 +147,60 @@ export default function Driver({ focus }) {
   }
 
   // volatile: while offline, drop fixes instead of queueing a burst of old ones.
-  const sendWeb = (f) => socket.current?.volatile.emit('driver:location', f, (r) => {
-    if (r?.ok) { setStatus(''); }
-    else if (r?.error && r.error !== 'too fast') setStatus(r.error);
-  });
+  function sendWeb(f) {
+    const { lat, lng, speed, heading, accuracy } = f, item = { k: 'fix', trip: tripNow.current, ts: Date.now(), lat, lng, speed, heading, accuracy };
+    if (item.trip) box.current.push(item);
+    if (box.current.length > MOST) box.current = box.current.filter((x, i) => x.k !== 'fix' || i % 2); // a rougher line is better than a missing part
+    if (behind.current) { save(tripNow.current, box.current); return void catchUp(); }
+    socket.current?.volatile.emit('driver:location', { ...f, ts: item.ts }, (r) => {
+      if (!behind.current) box.current = box.current.filter((x) => x.ts > item.ts || x.k !== 'fix');
+      if (r?.ok) { setStatus(''); }
+      else if (r?.error && r.error !== 'too fast') setStatus(r.error);
+    });
+  }
+
+  /** After a time without internet: what was driven meanwhile, so that the stops and their times are right. */
+  async function catchUp() {
+    if (sending.current || !socket.current?.connected) return;
+    sending.current = true;
+    try {
+      while (box.current.length) {
+        const batch = box.current.slice(0, BATCH), gone = new Set(batch);
+        await api('/driver/sync', { method: 'POST', body: { sentAt: Date.now(), items: batch } });
+        box.current = box.current.filter((x) => !gone.has(x));
+        if (batch.some((x) => x.k === 'end')) { setEnding(false); setMe(await api('/me')); }
+      }
+      behind.current = false;
+      save(watch.current != null && tripNow.current);
+    } catch { /* the next position, or the clock below, tries again */ }
+    sending.current = false;
+  }
+  useEffect(() => {
+    if (!ending) return undefined;
+    const again = setInterval(catchUp, 5000);
+    return () => clearInterval(again);
+  }, [ending]); // eslint-disable-line
+
+  /** Ends the trip on the server, now or as soon as there is internet. */
+  async function finish() {
+    save(null);
+    setEnding(!!tripNow.current);
+    if (!behind.current) {
+      try { await api('/driver/stop', { method: 'POST' }); setMe(await api('/me')); return; }
+      catch (e) { if (!(e instanceof TypeError) || !tripNow.current) { setEnding(false); return setStatus(troubleOf(e)); } }
+    }
+    box.current.push({ k: 'end', trip: tripNow.current, ts: Date.now() });
+    behind.current = true;
+    save(tripNow.current, box.current);
+    catchUp();
+  }
 
   // Send the current position again as soon as the connection is back.
   useEffect(() => {
-    if (!connected || native) return;
-    if (noPlace.current) socket.current?.emit('driver:gps_lost'); else if (last.current) sendWeb(last.current.fix);
+    if (native) return;
+    if (!connected) { behind.current = box.current.length > 0 || watch.current != null; return; }
+    if (behind.current) catchUp();
+    if (noPlace.current) socket.current?.emit('driver:gps_lost'); else if (last.current && !behind.current) sendWeb(last.current.fix);
   }, [connected]); // eslint-disable-line
 
   async function startWeb() {
@@ -168,6 +230,7 @@ export default function Driver({ focus }) {
   async function start() {
     setStatus('');
     setFinished(false);
+    save(tripNow.current, box.current);
     try { setSharing(true); await (tt.on && me?.developer ? startFake() : native ? startNative() : startWeb()); }
     catch (e) { setSharing(false); setStatus(troubleOf(e)); }
   }
@@ -181,7 +244,7 @@ export default function Driver({ focus }) {
     setWeak(null);
     tester.run(false);
     if (watch.current != null) {
-      if (tell) api('/driver/stop', { method: 'POST' }).then(() => api('/me')).then(setMe).catch((e) => setStatus(troubleOf(e)));
+      if (tell) finish();
       if (watch.current === 'fake') { /* nothing to release */ }
       else if (native) BackgroundGeolocation.removeWatcher({ id: watch.current });
       else navigator.geolocation.clearWatch(watch.current);
@@ -203,12 +266,19 @@ export default function Driver({ focus }) {
 
   // The server ends a trip on arrival, or the admin does: then stop sharing as well.
   const lastTrip = useRef(null);
+  tripNow.current = tripId;
   useEffect(() => {
     if (lastTrip.current && !tripId) {
+      box.current = [];
+      setEnding(false);
+      save(null);
       if (watch.current != null) stop(false);
       setStatus('');
       setFinished(true);
-    } else if (tripId) setFinished(false);
+    } else if (tripId) {
+      setFinished(false);
+      if (!native && watch.current == null && !tt.on && saved().trip === tripId && !box.current.some((x) => x.k === 'end')) start();
+    }
     lastTrip.current = tripId;
     hasTrip.current = tripId != null;
   }, [tripId]); // eslint-disable-line
@@ -229,8 +299,9 @@ export default function Driver({ focus }) {
   ].filter(Boolean);
   const shown = tabs.some(([k]) => k === tab) ? tab : tabs[0]?.[0];
   const n = (x) => numberIn(lang, x);
-  const state = !sharing ? (trip ? 'ready' : finished ? 'over' : 'noTrip') : !connected ? 'noNet' : weak != null ? 'noGps' : fix ? 'live' : 'finding';
-  const more = state === 'noGps' && weak > 1000 ? t.precise : t[`${state}More`];
+  const state = ending ? 'sending' : !sharing ? (trip ? 'ready' : finished ? 'over' : connected ? 'noTrip' : navigator.onLine ? 'finding' : 'noNet') : !connected ? 'noNet' : weak != null ? 'noGps' : fix ? 'live' : 'finding';
+  const title = state === 'sending' ? t.over : t[state];
+  const more = state === 'sending' ? t.sending : state === 'noGps' && weak > 1000 ? t.precise : t[`${state}More`];
   const tell = (key, icon, on, press) => <button key={key} className="go-tell" aria-pressed={on} onClick={press}><span aria-hidden="true">{icon}</span>{t[key]}</button>;
   const broken = mine?.status === 'broken', minutes = next?.seconds == null ? null : Math.round(next.seconds / 60);
 
@@ -238,7 +309,7 @@ export default function Driver({ focus }) {
     <div className={`split drive${onMap ? ' on-map' : ''}`}>
       <aside className="panel go">
         <OfficeMessage list={messages.filter((m) => m.trip === tripId)} t={t} onRead={confirm} />
-        <div className={`go-state ${{ live: 'live', over: 'live', noTrip: 'finding', ready: 'finding', finding: 'finding' }[state] ?? ''}`} role="status"><strong>{t[state]}</strong>{more && <span>{more}</span>}</div>
+        <div className={`go-state ${{ live: 'live', over: 'live', noTrip: 'finding', ready: 'finding', finding: 'finding' }[state] ?? ''}`} role="status"><strong>{title}</strong>{more && <span>{more}</span>}</div>
         {(tabs.length > 0 || trip) && <div className={`dr-tabs${tabs.length < 2 ? ' phone-only' : ''}`} role="tablist">
           {(tabs.length ? tabs : [['people', '🚐', null]]).map(([k, icon, count]) => <button key={k} role="tab" aria-selected={!onMap && (k === shown || !tabs.length)} onClick={() => { setTab(k); setOnMap(false); }}>{icon} {tabs.length ? t[k] : t[type]}{count > 0 && <b>{n(count)}</b>}</button>)}
           <button role="tab" className="phone-only" aria-selected={onMap} onClick={() => setOnMap(true)}>🗺️ {t.map}</button>
@@ -252,7 +323,7 @@ export default function Driver({ focus }) {
             {!sharing && <p>{t.startsAt}: <strong>{clockIn(lang, trip.startAt)}</strong></p>}
             {line?.note && <p className="go-note">{line.note}</p>}
           </section>}
-          {!sharing && me?.bus && (trip || !(finished || me.resume)) && <button className="go-button" onClick={start}>{trip && !mine.waiting ? t.resume : t.start}</button>}
+          {!sharing && !ending && me?.bus && (trip || !(finished || me.resume)) && <button className="go-button" onClick={start}>{trip && !mine.waiting ? t.resume : t.start}</button>}
           {!sharing && !trip && me?.resume && <button className="go-button plain" onClick={resumeTrip}>↻ {t.goOn}<small>{me.resume.routeName}</small></button>}
           {status && <p className="go-error" role="alert">{say(t, lang, status)}</p>}
 
@@ -278,8 +349,8 @@ export default function Driver({ focus }) {
           : <button className="go-button stop" onClick={() => setAsking(true)}>{t.end}</button>}</div>}
       </aside>
 
-      <BusMap lines={lines} lineOf={lineOf} buses={buses} focus={focus} mainRoute={mine?.routeId} myBusId={myBusId} autoFollow={sharing ? myBusId : null} labels
-        draw={me?.developer && tt.on && tt.mode === 'drawn' ? { on: tt.drawing, points: tt.drawn.points, onAdd: tester.addPoint } : null} />
+      <Suspense fallback={<div className="mapwrap" />}><BusMap lines={lines} lineOf={lineOf} buses={buses} focus={focus} mainRoute={mine?.routeId} myBusId={myBusId} autoFollow={sharing ? myBusId : null} labels
+        draw={me?.developer && tt.on && tt.mode === 'drawn' ? { on: tt.drawing, points: tt.drawn.points, onAdd: tester.addPoint } : null} /></Suspense>
     </div>
   );
 }

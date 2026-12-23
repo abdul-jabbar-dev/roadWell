@@ -28,6 +28,16 @@ function worthKeeping(x, memory) {
   return true;
 }
 
+/** The same record for a position that came in live, by the web page or an old app. A few rows per kilometre. */
+export function keepLive(trip, busId, fix) {
+  if (!trip) return;
+  const at = Date.now(), id = Number(trip.id), x = { trip: id, at, lat: fix.lat, lng: fix.lng, speed: fix.speed };
+  if (!trips.has(id)) trips.set(id, { seen: 0, kept: null, top: 0 });
+  if (!worthKeeping(x, trips)) return;
+  insertNew('trip_path', ['trip_id', 'bus_id', 'phone_ts', 'ts', 'lat', 'lng', 'speed'], [{ trip_id: id, bus_id: busId, phone_ts: Number.isSafeInteger(fix.ts) ? fix.ts : at, ts: at, lat: fix.lat, lng: fix.lng, speed: num(fix.speed) }])
+    .catch((e) => console.error('[sync]', e.message));
+}
+
 /** Insert in one statement; rows already there (sent twice) are skipped. */
 async function insertNew(table, columns, rows) {
   if (!rows.length) return;

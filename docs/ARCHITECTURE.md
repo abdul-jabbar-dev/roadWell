@@ -65,6 +65,10 @@ It is one program, not several services. One developer can run it, and nothing i
 
 **Driving without internet:** the phone stores each position. When the connection is back it sends the newest one through `/driver/live`, so the map is right at once, and the rest in batches through `/driver/sync`. The server answers "ok" only after everything is in the database, and the phone deletes only then. A batch that arrives twice is stored once. Stops passed while offline are added to the history.
 
+**Who gets which position:** a driver's own page gets every position of its vehicle. Riders get a position of a vehicle at most every 2.5 seconds, other drivers every 9.5 seconds. Any other change (status, connection, seats, trip) goes to everybody at once. After a reconnect the server sends `config:now` with a version; the page loads its lists again only if that version changed.
+
+**Driving without internet on the web page:** the page keeps positions the server has not confirmed, also in the browser's storage, and sends them through `/driver/sync` when the connection is back. The driver can end the trip without internet; the end is sent later with its true time. After the page is loaded again it goes on by itself. A browser stops the page when the screen is off, so a long trip needs the screen on until the phone app does this.
+
 **Joining:** register -> enter the join code -> `pending` -> an admin lets the person in -> the app opens by itself. The code alone gives no access, so a code that leaks shows nobody a bus.
 
 **A new customer:** register -> "Start your own organization" -> name, mobile number and main location -> `POST /orgs` makes the organization with a 30 day trial and turns the person into its first admin. One mobile number starts one trial; a unique index decides this, so two requests at once cannot both pass. The number is not verified by SMS yet. A superadmin can still create a customer by hand.
@@ -248,7 +252,18 @@ A person who may not enter gets 403 with a `code`: `join_required`, `pending`, `
 
 ## 8. Load
 
-An estimate from assumptions, not a measurement.
+Measured on 2026-12-23 on the developer's PC, one server process, a position every 2 seconds per vehicle, a local database. Not measured on a hosted server. 100% CPU is one core.
+
+| Vehicles | Customers | Viewers | CPU | Delay to the office, p50 / p95 |
+|---|---|---|---|---|
+| 100 | 1 | 60 | 31% | 4 / 22 ms |
+| 300 | 10 | 100 | 31% | 1 / 7 ms |
+| 600 | 20 | 200 | 41% | 1 / 8 ms |
+| 300 | 1 | 100 | 111% | 1160 / 3336 ms |
+
+The work grows with vehicles x viewers inside one customer, so many small customers are cheap and one very large one is not. About 100 vehicles in one customer is comfortable. Before a customer with about 300, send each viewer only the vehicles in view or of their branch.
+
+The estimate below was made before the measurement, from assumptions.
 
 Assumed: 50 customers with 10 buses each, half of them driving at the same time, one position every 5 seconds, 100 people watching per customer.
 

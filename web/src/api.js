@@ -41,11 +41,13 @@ async function token() {
 }
 
 async function send(path, { method = 'GET', body } = {}, bearer) {
+  // On a bad connection an answer may never come. A picture may take longer than words.
   const res = await fetch(`${SERVER}/api${path}`, {
+    signal: AbortSignal.timeout?.(body instanceof Blob ? 120_000 : 30_000),
     method,
     headers: { 'content-type': body instanceof Blob ? body.type : 'application/json', ...(bearer ? { authorization: `Bearer ${bearer}` } : {}) },
     body: body instanceof Blob ? body : body ? JSON.stringify(body) : undefined,
-  });
+  }).catch((e) => { throw e.name === 'TimeoutError' ? new TypeError('The server did not answer. Look if it was saved, then try again.') : e; }); // a TypeError, like every other failure of the network
   if (res.status === 204) return { res, data: null };
   return { res, data: await res.json().catch(() => ({})) };
 }
@@ -55,7 +57,10 @@ const membershipChanged = () => window.dispatchEvent(new Event('membership'));
 
 export async function api(path, options) {
   const signedIn = !!session.get();
-  const { res, data } = await send(path, options, await token());
+  const { res, data } = await send(path, options, await token()).catch((e) => {
+    if (!options?.method) window.dispatchEvent(new Event('missed')); // a page lacks something: useLiveBuses.jsx has it loaded again
+    throw e;
+  });
   if (res.status === 401 && signedIn) { await auth.logout(); location.reload(); }
   if (res.status === 403 && data?.code) membershipChanged();
   if (!res.ok) {

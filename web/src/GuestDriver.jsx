@@ -1,9 +1,7 @@
 // The page of a driver from outside, opened with a private link. No account: the link is good for this one trip.
 // It is made for someone who reads little: few words, Bangla first, one thing to press, and a colour that says if all is well.
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { MapContainer, TileLayer, Polyline, CircleMarker, Tooltip, useMap, useMapEvents } from 'react-leaflet';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { ask } from './guestLink.js';
-import { tileProps, Resize } from './BusMap.jsx';
 import { isGoodFix, speedBetween, smoothParked, MAX_ERROR_M } from './accuracy.js';
 import OfficeMessage from './OfficeMessage.jsx';
 import { HEARTBEAT_MS, ROUGH_MS, shouldResend } from './heartbeat.js';
@@ -11,6 +9,7 @@ import { PRODUCT, wear } from './brand.js';
 import { WORDS, useLang, distanceIn, clockIn, plainDigits } from './guestWords.js';
 import { Mark } from './icons.jsx';
 
+const GuestMap = lazy(() => import('./GuestMap.jsx').catch(() => ({ default: () => null }))); // big, and the trip can start without it
 const EVERY_MS = 3000;        // one position in this time is enough for a smooth map
 const PRESENT_MS = 4000;      // a parked vehicle still asks this often if the office wants something
 const SLOWER_MS = 10_000;     // with a long backlog
@@ -29,18 +28,6 @@ const positionNow = () => new Promise((resolve, reject) => {
   if (!navigator.geolocation) return reject(trouble('failed'));
   navigator.geolocation.getCurrentPosition((p) => resolve(p.coords), (e) => reject(trouble(e.code === 1 ? 'denied' : 'noGpsMore')), { enableHighAccuracy: true, timeout: 20_000, maximumAge: 10_000 });
 });
-
-/** Keeps the driver in the middle until they move the map themselves. */
-function Follow({ at }) {
-  const map = useMap(), free = useRef(false), first = useRef(true);
-  useMapEvents({ dragstart: () => { free.current = true; } });
-  useEffect(() => {
-    if (!at || free.current) return;
-    if (first.current) map.setView(at, 15, { animate: false }); else map.panTo(at);
-    first.current = false;
-  }, [at, map]);
-  return null;
-}
 
 function Shell({ org, lang, onLang, children }) {
   return (
@@ -244,12 +231,7 @@ export default function GuestDriver({ token }) {
         {to && <p className="go-to">{t.goTo}: <strong>{to.name}</strong></p>}
         {page.note && <p className="go-note">{page.note}</p>}
         {mapped && <div className="go-map">
-          <MapContainer center={at ?? page.trip.path?.[0] ?? [to.lat, to.lng]} zoom={13} className="map">
-            <TileLayer {...tileProps} /><Resize /><Follow at={at} />
-            {page.trip.path && <Polyline positions={page.trip.path} interactive={false} pathOptions={{ color: '#5666b0', weight: 6, opacity: 0.85 }} />}
-            <CircleMarker center={[to.lat, to.lng]} radius={9} pathOptions={{ color: '#fff', weight: 2, fillColor: '#b02a20', fillOpacity: 1 }}><Tooltip permanent direction="top">{to.name}</Tooltip></CircleMarker>
-            {at && <CircleMarker center={at} radius={9} interactive={false} pathOptions={{ color: '#fff', weight: 3, fillColor: '#2563eb', fillOpacity: 1 }} />}
-          </MapContainer>
+          <Suspense fallback={null}><GuestMap at={at} to={to} path={page.trip.path} /></Suspense>
         </div>}
         {mapped && live?.meters != null && <div className="go-figures">
           <div><span>{t.left}</span><strong>{distanceIn(lang, live.meters)}</strong></div>

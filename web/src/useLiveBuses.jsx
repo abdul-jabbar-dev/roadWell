@@ -3,6 +3,8 @@ import { api, connectSocket } from './api.js';
 import { usePlace } from './place.jsx';
 
 const TRAIL_POINTS = 100;
+const DRAW_MS = 200;
+const RETRY_MS = 10_000; // something could not be loaded
 
 // Compass direction (degrees) from a to b.
 const bearing = (a, b) =>
@@ -61,11 +63,17 @@ export function LiveProvider({ children }) {
   useEffect(() => {
     const s = connectSocket();
     socket.current = s;
-    // Reload after a reconnect too: changes may have happened while we were away.
-    s.on('connect', () => { setConnected(true); setVersion((v) => v + 1); });
-    s.on('config:changed', () => setVersion((v) => v + 1));
+    let known; // what this page has loaded. After a reconnect it loads again only if something changed while we were away.
+    let again;
+    const missed = () => { known = undefined; again ??= setTimeout(() => { again = undefined; if (s.connected && known === undefined) setVersion((v) => v + 1); }, RETRY_MS); };
+    window.addEventListener('missed', missed);
+    const loaded = (now) => { if (now === known) return; known = now; setVersion((v) => v + 1); };
+    s.on('connect', () => setConnected(true));
+    s.on('config:now', loaded);
+    s.on('config:changed', loaded);
     s.on('disconnect', () => setConnected(false));
-    s.on('buses:snapshot', (list) => setBuses((prev) => Object.fromEntries(list.map((b) => [b.busId, merge(prev[b.busId], b)]))));
+    let fresh = [], drawing;
+    s.on('buses:snapshot', (list) => { fresh = []; setBuses((prev) => Object.fromEntries(list.map((b) => [b.busId, merge(prev[b.busId], b)]))); });
     s.on('waiting', setWaiting);
     s.on('parcels', ({ trips }) => setCargo((c) => ({ ...c, ...Object.fromEntries(trips.map((id) => [id, (c[id] ?? 0) + 1])) })));
     s.on('messages', ({ trip }) => setTalk((c) => ({ ...c, [trip]: (c[trip] ?? 0) + 1 })));
@@ -74,8 +82,16 @@ export function LiveProvider({ children }) {
       if (read.current.has(m.id)) s.emit('driver:seen', m.id);
       else setMessages((l) => [...l.filter((x) => x.id !== m.id && (m.kind === 'text' || x.kind === 'text')), m]);
     });
-    s.on('bus:update', (b) => setBuses((prev) => ({ ...prev, [b.busId]: merge(prev[b.busId], b) })));
-    return () => s.close();
+    // With many vehicles there are many messages in a second: drawn together, or a slow phone does nothing else.
+    s.on('bus:update', (b) => {
+      fresh.push(b);
+      drawing ??= setTimeout(() => {
+        const list = fresh;
+        fresh = []; drawing = undefined;
+        setBuses((prev) => { const all = { ...prev }; for (const x of list) all[x.busId] = merge(all[x.busId], x); return all; });
+      }, DRAW_MS);
+    });
+    return () => { clearTimeout(drawing); clearTimeout(again); window.removeEventListener('missed', missed); s.close(); };
   }, []);
 
   const confirm = (m) => { read.current.add(m.id); setMessages((l) => l.filter((x) => x.id !== m.id)); socket.current?.emit('driver:seen', m.id); };

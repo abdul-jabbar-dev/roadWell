@@ -5,6 +5,7 @@ const metres = (a, b) =>
 
 export const MAX_ERROR_M = 50; // never use a position whose error radius is larger than this
 const MAX_SPEED = 40;         // m/s (144 km/h): anything faster is a GPS jump
+const AGREE = 3;              // readings in a row at another place that make it the right one
 const TRUST_PREV_MS = 30_000; // after this long, stop comparing with the old position
 
 /**
@@ -18,11 +19,14 @@ const TRUST_PREV_MS = 30_000; // after this long, stop comparing with the old po
 export function isGoodFix(fix, prev, now = Date.now()) {
   if (fix.accuracy > MAX_ERROR_M) return false;
   if (!prev || now - prev.at > TRUST_PREV_MS) return true;
-  const acc = fix.accuracy ?? 0;
-  const prevAcc = prev.fix.accuracy ?? 0;
-  const seconds = Math.max(1, (now - prev.at) / 1000);
-  return metres(prev.fix, fix) - acc - prevAcc <= MAX_SPEED * seconds;
+  if (reachable(prev, fix, now)) return true;
+  // Perhaps the old one was the jump. Several in a row that agree with each other are believed.
+  const other = prev.other;
+  prev.other = { fix, at: now, count: other && reachable(other, fix, now) ? other.count + 1 : 1 };
+  return prev.other.count >= AGREE;
 }
+const reachable = (from, fix, now) =>
+  metres(from.fix, fix) - (fix.accuracy ?? 0) - (from.fix.accuracy ?? 0) <= MAX_SPEED * Math.max(1, (now - from.at) / 1000);
 
 /**
  * A parked bus's GPS wanders by a few metres. While stopped, average the readings (the more

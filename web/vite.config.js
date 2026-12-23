@@ -24,7 +24,13 @@ export default defineConfig(({ mode }) => ({
           { src: 'maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
-      workbox: { navigateFallbackDenylist: [/^\/api/, /^\/socket\.io/] },
+      // Only what every page needs is fetched beforehand; the rest when it is opened. A driver on 2G must not download the pages of the office.
+      workbox: {
+        globPatterns: ['index.html', 'registerSW.js', 'assets/index-*.{js,css}'],
+        navigateFallbackDenylist: [/^\/api/, /^\/socket\.io/],
+        runtimeCaching: [{ urlPattern: /\/assets\//, handler: 'CacheFirst', options: { cacheName: 'assets', expiration: { maxEntries: 80 } } }],
+      },
+      includeManifestIcons: false,
     }),
   ],
   server: {

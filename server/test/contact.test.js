@@ -191,6 +191,22 @@ test('a driver from outside: the same, with every answer to the phone', async ()
   await no(404, 'GET', `/admin/trips/${trip}/messages`, T.desk);
 });
 
+test('other drivers and riders hear a movement now and then, and anything else at once; the way driven is kept', async () => {
+  await drive(S.d1.s); // so that an alarm of before is over
+  await wait(950);
+  const boss = await listen(T.boss), rider = await listen(T.rider), other = await listen(T.driver2), own = await listen(T.driver1);
+  for (let i = 0; i < 5; i++) { await drive(S.d1.s, 23.9 - i * 0.002); await wait(950); }
+  const count = (l) => linksHeard(l, S.bus1).length;
+  assert.equal(count(boss), 5);
+  assert.equal(count(own), 5, 'their own vehicle');
+  assert.ok(count(rider) >= 2 && count(rider) <= 3, `rider heard ${count(rider)}`);
+  assert.equal(count(other), 1);
+  await ok('POST', '/driver/report', T.driver1, { kind: 'jam' });
+  await until('told', () => [rider, other].every((l) => l.of('bus:update').at(-1).report?.kind === 'jam'), 500);
+  const path = await ok('GET', `/admin/trips/${S.trip1}/path`, T.boss);
+  assert.ok(path.points.length >= 5, `${path.points.length} points`);
+});
+
 test('a trip that is over is not missed', async () => {
   const desk = await listen(T.desk);
   await drive(S.d1.s);

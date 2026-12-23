@@ -11,7 +11,7 @@ export async function ask(token, path = '', body) {
     method: body ? 'POST' : 'GET',
     headers: { 'content-type': 'application/json', authorization: `Bearer ${encodeURIComponent(token)}` },
     body: body && JSON.stringify(body),
-    signal: AbortSignal.timeout(20_000),
+    signal: AbortSignal.timeout?.(20_000),
   });
   if (res.status === 204) return null;
   const data = await res.json().catch(() => null);

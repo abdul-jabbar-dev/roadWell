@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Marker } from 'react-leaflet';
 import { measure, motion } from './line.js';
 
+const FRAME_MS = 45; // about 20 pictures a second look smooth at the speed of a map, and leave a slow phone time for the rest
+
 /**
  * A vehicle that drives to each new position, along `path` where it can, and turns smoothly.
  * Each drive lasts as long as the gap between positions, so it never stops and starts.
@@ -28,10 +30,19 @@ export default function AnimatedMarker({ position, heading = 0, path, icon, chil
     const duration = Math.min(2500, Math.max(600, began - last.current));
     last.current = began;
     if (road.current.path !== path) road.current = { path, line: path ?? [], cum: path ? measure(path) : [] };
+    // One that nobody sees does not have to drive.
+    if (!m._map?.getBounds().pad(0.2).contains([lat, lng])) {
+      shown.current = { lat, lng, heading };
+      m.setLatLng([lat, lng]);
+      turn();
+      return;
+    }
     const at = motion(shown.current, { lat, lng, heading }, road.current.line, road.current.cum);
-    let frame;
+    let frame, drawn = 0;
     const step = (now) => {
       const k = Math.max(0, Math.min(1, (now - began) / duration));
+      if (k < 1 && now - drawn < FRAME_MS) { frame = requestAnimationFrame(step); return; }
+      drawn = now;
       shown.current = at(k);
       m.setLatLng([shown.current.lat, shown.current.lng]);
       turn();

@@ -23,6 +23,7 @@ import { relationsApi } from './relations.js';
 import { placesApi } from './places.js';
 import { instantApi, guestApi, endForgotten } from './instant.js';
 import { contactApi, greet, lookForSilence, SWEEP_MS } from './contact.js';
+import { keepLive } from './sync.js';
 import { forgetActivity } from './activity.js';
 import { allOrgs } from './orgs.js';
 import { billingOf } from './billing.js';
@@ -86,6 +87,7 @@ app.post('/api/driver/location', requireAuth(['driver']), rateLimit({ windowMs: 
   const bus = busFor(req.user, req.headers['x-bus-id']);
   if (!bus) return res.status(409).json({ error: 'No bus assigned to this driver' });
   if (!validFix(req.body)) return res.status(400).json({ error: 'Invalid location' });
+  keepLive(activeTrip(bus.id), bus.id, req.body);
   const v = ingest(bus.id, req.body);
   busUpdate(v);
   res.json({ ok: true, trip: v.trip?.id ?? null }); // null after arrival: the app then stops sharing
@@ -158,6 +160,7 @@ io.on('connection', (socket) => {
     const bus = busForDriver(socket.data.user.id);
     if (!bus) return ack?.({ error: 'no bus assigned' });
     socket.data.drives = true;
+    keepLive(activeTrip(bus.id), bus.id, fix);
     busUpdate(ingest(bus.id, fix));
     ack?.({ ok: true });
   });
