@@ -1,6 +1,6 @@
 // One point on a small map: click it, search for it, or take a saved place.
-import { MapContainer, TileLayer, CircleMarker, useMapEvents } from 'react-leaflet';
-import { tileProps, Resize } from './BusMap.jsx';
+import { CircleMarker, useMapEvents } from 'react-leaflet';
+import MapView from './OneMap.jsx';
 import PlaceSearch from './PlaceSearch.jsx';
 
 function Click({ onPick }) {
@@ -12,13 +12,11 @@ function Click({ onPick }) {
 export default function PointPicker({ at, onPick, center = [23.7808, 90.4071], zoom = 11, height = 320, saved }) {
   return (
     <div style={{ height }}>
-      <MapContainer center={at ?? center} zoom={at ? 15 : zoom} className="map">
-        <TileLayer {...tileProps} />
-        <Resize />
+      <MapView center={at ?? center} zoom={at ? 15 : zoom} borrow>
         <Click onPick={onPick} />
         <PlaceSearch onPick={onPick} saved={saved} />
         {at && <CircleMarker center={at} radius={9} interactive={false} pathOptions={{ color: '#fff', weight: 2, fillColor: '#5666b0', fillOpacity: 1 }} />}
-      </MapContainer>
+      </MapView>
     </div>
   );
 }

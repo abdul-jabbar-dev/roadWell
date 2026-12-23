@@ -11,7 +11,7 @@ import { around, walkMinutes } from './near.js';
 import { useLiveBuses } from './useLiveBuses.jsx';
 import { useMyRoute } from './myRoute.js';
 
-export default function RiderMap({ focus, onSchedule }) {
+export default function RiderMap({ focus, onSchedule, covered }) {
   const photos = useFiles('bus');
   const { routes, lines, lineOf, list: buses, connected, board, waiting } = useLiveBuses();
   const [myRoute, setMyRoute] = useMyRoute();
@@ -94,7 +94,7 @@ export default function RiderMap({ focus, onSchedule }) {
         ))}
       </aside>
 
-      <BusMap lines={lines} lineOf={lineOf} buses={all} focus={focus} onlyRoute={myRoute} mainRoute={chosen?.routeId} myStop={myStop} onPickStop={pickStop}
+      <BusMap asleep={covered} lines={lines} lineOf={lineOf} buses={all} focus={focus} onlyRoute={myRoute} mainRoute={chosen?.routeId} myStop={myStop} onPickStop={pickStop}
         here={where.here} walkTo={walkTo} onHere={where.picking ? where.pick : undefined} />
     </div>
   );

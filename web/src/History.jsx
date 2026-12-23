@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { api, fmtDelay, fmtTime } from './api.js';
 import Table from './Table.jsx';
-import { TRIP_TYPE, DRIVER_TYPE } from './load.jsx';
+import { TRIP_TYPE, DRIVER_TYPE, taka, kilo } from './load.jsx';
+import { To } from './links.jsx';
 import { csv, download } from './csv.js';
 import { usePlace } from './place.jsx';
 import DayPicker, { dayOf, dayTitle } from './DayPicker.jsx';
@@ -35,6 +36,19 @@ const Activity = ({ trip }) => (trip.topSpeed == null && !trip.events?.length ? 
   </>
 ));
 
+const sum = (list, value) => list.reduce((n, x) => n + (value(x) ?? 0), 0);
+const PAID = { fuel: 'fuel', toll: 'toll', case: 'traffic case', maintenance: 'repair', allowance: 'allowance', other: 'other' };
+/** What the trip carried, in words. */
+const Carried = ({ trip: { riders: r, parcels: p, spent: s, trip_id: id, went_on: on }, isAdmin }) => (
+  <>
+    {on && <p className="muted small">Another vehicle or driver went on with this trip. What it carried is in the row of the last one.</p>}
+    {r && <p>Passengers: <strong>{r.carried}</strong> carried{r.gotOff > 0 && `, ${r.gotOff} got off on the way`}{r.absent > 0 && `, ${r.absent} did not come`}{r.seats != null && `. ${r.seats} seats offered`}.</p>}
+    {p && <p>Parcels: <strong>{p.delivered}</strong> of {p.total} delivered{p.failed > 0 && `, ${p.failed} not delivered`}{p.open > 0 && `, ${p.open} still to hand over`}. {kilo(p.kg)}{p.cash > 0 && `, ${taka(p.cash)} taken in cash`}.{p.differ > 0 && <> <span className="changed">The count of {p.differ === 1 ? 'one parcel' : `${p.differ} parcels`} differs</span></>}</p>}
+    {s && <p>Paid on the way: <strong>{taka(s.total)}</strong> ({Object.entries(PAID).filter(([k]) => s[k]).map(([k, name]) => `${name} ${taka(s[k])}`).join(', ')}).</p>}
+    {isAdmin && id && <p><To kind="trip" id={id}>Open the trip: who and what was on it</To></p>}
+  </>
+);
+
 export default function History({ isAdmin }) {
   const [date, setDate] = useState(() => dayOf(Date.now()));
   const { inPlace } = usePlace();
@@ -55,23 +69,27 @@ export default function History({ isAdmin }) {
     return () => { current = false; clearInterval(timer); };
   }, [date]);
 
+  const people = trips?.filter((t) => t.riders) ?? [], cargo = trips?.filter((t) => t.parcels) ?? [], paid = trips?.filter((t) => t.spent) ?? [];
   const end = (t) => t.ended ?? t.last_seen;
   const bus = { key: 'bus', label: 'Bus', value: (t) => `${t.bus_name} ${t.plate}`, cell: (t) => <><strong>{t.bus_name}</strong> <span className="muted small">{t.plate}</span></> };
   const columns = [
     { key: 'started', label: 'Started', cell: (t) => <strong>{fmtTime(t.started)}</strong> },
-    { key: 'end', label: 'Ended', value: end, cell: (t) => (t.ended ? fmtTime(t.ended) : <>{fmtTime(t.last_seen)} <span className="muted small">last seen</span></>) },
-    { key: 'took', label: 'Time taken', value: (t) => end(t) - t.started, cell: (t) => minutes(end(t) - t.started) },
+    { key: 'end', label: 'Ended', value: end, cell: (t) => (t.ended ? fmtTime(t.ended) : t.no_gps ? <span className="muted small">not ended</span> : <>{fmtTime(t.last_seen)} <span className="muted small">last seen</span></>) },
+    { key: 'took', label: 'Time taken', value: (t) => end(t) - t.started, cell: (t) => <>{t.no_gps && !t.ended ? '—' : minutes(end(t) - t.started)}{t.no_gps && <span className="block small low">No GPS came</span>}</> },
     { key: 'route_name', label: 'Route' },
     bus,
     { key: 'type', label: 'Kind', value: (t) => TRIP_TYPE[t.trip_type]?.[0] ?? '—' },
     ...(isAdmin ? [{ key: 'driver_name', label: 'Driver' }] : []),
+    { key: 'riders', label: 'Passengers', value: (t) => t.riders?.carried ?? -1, cell: (t) => (t.riders ? <strong>{t.riders.carried}</strong> : '—') },
+    { key: 'parcels', label: 'Parcels', value: (t) => t.parcels?.delivered ?? -1, cell: (t) => (t.parcels ? <><strong>{t.parcels.delivered}</strong> of {t.parcels.total}{t.parcels.cash > 0 && <span className="block muted small">{taka(t.parcels.cash)}</span>}{t.parcels.differ > 0 && <span className="block small low">Count differs</span>}</> : '—') },
+    ...(paid.length ? [{ key: 'spent', label: 'Paid', value: (t) => t.spent?.total ?? -1, cell: (t) => (t.spent ? taka(t.spent.total) : '—') }] : []),
     { key: 'stops', label: 'Stops passed', value: (t) => t.stops.length },
     { key: 'topSpeed', label: 'Top speed', value: (t) => t.topSpeed ?? -1, cell: (t) => kmh(t.topSpeed) },
     { key: 'delay', label: 'Timetable', value: (t) => t.stops.at(-1)?.delay_sec, cell: (t) => <Delay sec={t.stops.at(-1)?.delay_sec} /> },
   ];
   const save = () => download(`trips-${date}.csv`, csv([
-    ['Started', 'Ended', 'Minutes', 'Kind', 'Route', 'Bus', 'Plate', 'Driver', 'Driver type', 'Stops passed', 'Top speed km/h', 'Late at the last stop (min)'],
-    ...trips.map((t) => [fmtTime(t.started), t.ended ? fmtTime(t.ended) : '', Math.round((end(t) - t.started) / 60_000), TRIP_TYPE[t.trip_type]?.[0], t.route_name, t.bus_name, t.plate, t.driver_name, DRIVER_TYPE[t.driver_type], t.stops.length, t.topSpeed == null ? '' : Math.round(t.topSpeed * 3.6), t.stops.at(-1)?.delay_sec == null ? '' : Math.round(t.stops.at(-1).delay_sec / 60)]),
+    ['Started', 'Ended', 'Minutes', 'Kind', 'Route', 'Bus', 'Plate', 'Driver', 'Driver type', 'Passengers', 'Got off on the way', 'Did not come', 'Seats offered', 'Parcels', 'Delivered', 'Not delivered', 'Kilos', 'Cash taken (BDT)', 'Parcels with another count', ...Object.values(PAID).map((name) => `Paid: ${name} (BDT)`), 'Stops passed', 'Top speed km/h', 'Late at the last stop (min)'],
+    ...trips.map((t) => [fmtTime(t.started), t.ended ? fmtTime(t.ended) : '', Math.round((end(t) - t.started) / 60_000), TRIP_TYPE[t.trip_type]?.[0], t.route_name, t.bus_name, t.plate, t.driver_name, DRIVER_TYPE[t.driver_type], t.riders?.carried ?? '', t.riders?.gotOff ?? '', t.riders?.absent ?? '', t.riders?.seats ?? '', t.parcels?.total ?? '', t.parcels?.delivered ?? '', t.parcels ? t.parcels.failed + t.parcels.open : '', t.parcels?.kg ?? '', t.parcels?.cash ?? '', t.parcels?.differ ?? '', ...Object.keys(PAID).map((k) => t.spent?.[k] ?? ''), t.stops.length, t.topSpeed == null ? '' : Math.round(t.topSpeed * 3.6), t.stops.at(-1)?.delay_sec == null ? '' : Math.round(t.stops.at(-1).delay_sec / 60)]),
   ]));
   // One row for every time a bus passed the chosen stop.
   const atStop = (trips ?? []).flatMap((t) => t.stops.filter((s) => s.stop_name === stop).map((s) => ({ ...t, at: s.ts, delay: s.delay_sec, id: `${t.bus_id}-${s.ts}` })));
@@ -83,11 +101,18 @@ export default function History({ isAdmin }) {
       <h3 className="day-title">{dayTitle(date)}</h3>
       {error && <div className="error">{error}</div>}
       {!trips && !error && <p className="muted">Loading…</p>}
+      {trips?.length > 0 && !stop && (people.length > 0 || cargo.length > 0 || paid.length > 0) && <div className="figures">
+        <div><span>Trips</span><strong>{trips.filter((t) => !t.went_on).length}</strong></div>
+        {people.length > 0 && <div><span>Passengers</span><strong>{sum(people, (t) => t.riders.carried)}</strong><small>on {people.length} {people.length === 1 ? 'trip' : 'trips'}</small></div>}
+        {cargo.length > 0 && <div><span>Parcels delivered</span><strong>{sum(cargo, (t) => t.parcels.delivered)} of {sum(cargo, (t) => t.parcels.total)}</strong><small>{kilo(sum(cargo, (t) => t.parcels.kg))}</small></div>}
+        {cargo.length > 0 && <div><span>Cash taken</span><strong>{taka(sum(cargo, (t) => t.parcels.cash))}</strong><small>for parcels</small></div>}
+        {paid.length > 0 && <div><span>Paid on the way</span><strong>{taka(sum(paid, (t) => t.spent.total))}</strong><small>{sum(paid, (t) => t.spent.case) > 0 ? `${taka(sum(paid, (t) => t.spent.case))} for traffic cases` : 'fuel, tolls and more'}</small></div>}
+      </div>}
       {trips && (
         <Table key={stop ? 'stop' : 'trips'} rows={stop ? atStop : trips} rowKey={(t) => t.id ?? `${t.bus_id}-${t.started}`} search="Search route, bus or driver" empty="No trips on this date."
           sort={{ key: stop ? 'at' : 'started', down: !stop }}
           columns={stop ? [{ key: 'at', label: `Time at ${stop}`, cell: (t) => <strong>{fmtTime(t.at)}</strong> }, { key: 'route_name', label: 'Route' }, bus, { key: 'driver_name', label: 'Driver' }, { key: 'delay', label: 'Timetable', cell: (t) => <Delay sec={t.delay} /> }] : columns}
-          detail={stop ? undefined : (t) => <><StopTable stops={t.stops} /><Activity trip={t} /></>}
+          detail={stop ? undefined : (t) => <><Carried trip={t} isAdmin={isAdmin} /><StopTable stops={t.stops} /><Activity trip={t} /></>}
           tools={(<>
             <select value={stop} onChange={(e) => setStop(e.target.value)} aria-label="Stop">
               <option value="">All stops</option>

@@ -26,6 +26,7 @@ export default defineConfig(({ mode }) => ({
       },
       // Only what every page needs is fetched beforehand; the rest when it is opened. A driver on 2G must not download the pages of the office.
       workbox: {
+        importScripts: ['ride-notice.js'],
         globPatterns: ['index.html', 'registerSW.js', 'assets/index-*.{js,css}'],
         navigateFallbackDenylist: [/^\/api/, /^\/socket\.io/],
         runtimeCaching: [{ urlPattern: /\/assets\//, handler: 'CacheFirst', options: { cacheName: 'assets', expiration: { maxEntries: 80 } } }],

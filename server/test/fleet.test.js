@@ -255,6 +255,63 @@ test('costs are split by distance, or equally when one is not known', async () =
   assert.deepEqual(JSON.parse(out.split('OUT')[1]), [[300, 100], [200, 200], 70, 'unset', 'ok']);
 });
 
+test('a driver writes down fuel, tolls and traffic cases with a picture; the office sees them, nobody else does', async () => {
+  const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(500, 7)]);
+  const raw = async (method, p, token, body) => { const r = await fetch(`${BASE}/api${p}`, { method, headers: { authorization: `Bearer ${token}`, ...(body && { 'content-type': 'image/jpeg' }) }, body }); return { status: r.status, bytes: Buffer.from(await r.arrayBuffer()) }; };
+  const pictures = () => db.prepare("SELECT COUNT(*) AS n FROM files WHERE kind = 'cost'").get().n;
+  await person('payer', 'driver', { branch_id: S.north });
+  await no(403, 'POST', '/driver/costs', T.payer, { kind: 'toll', amount: 50 }); // the company does not work with costs
+  await ok('PATCH', '/admin/org', T.boss, { costs: true });
+  await no(409, 'POST', '/driver/costs', T.payer, { kind: 'toll', amount: 50 }); // no vehicle yet
+  const van = (await ok('POST', '/admin/buses', T.boss, { name: 'Bus paid', plate: 'P-paid', branch_id: S.north })).id;
+  const { id: trip } = await ok('POST', '/admin/trips', T.boss, { route_id: S.route, bus_id: van, driver_id: U.payer });
+
+  const toll = await ok('POST', '/driver/costs', T.payer, { kind: 'toll', amount: 50 });
+  assert.equal((await ok('POST', '/driver/costs', T.payer, { kind: 'toll', amount: 50 })).key, toll.key, 'sent twice on a bad connection is one toll');
+  await wait(5);
+  const fine = await ok('POST', '/driver/costs', T.payer, { kind: 'case', amount: 2000, note: 'Wrong side, Mohakhali' });
+  await wait(5);
+  const fuel = await ok('POST', '/driver/costs', T.payer, { kind: 'fuel', amount: 1500, litres: 12.5, odometer: 45100 });
+  const slip = await ok('POST', '/driver/costs', T.payer, { kind: 'other', amount: 5 });
+  await no(400, 'POST', '/driver/costs', T.payer, { kind: 'fuel', amount: 1500 }); // how many litres?
+  await no(400, 'POST', '/driver/costs', T.payer, { kind: 'allowance', amount: 1500 }); // the office pays that
+  await no(400, 'POST', '/driver/costs', T.payer, { kind: 'toll', amount: 0 });
+  await no(403, 'POST', '/driver/costs', T.rider, { kind: 'toll', amount: 50 });
+  await no(404, 'DELETE', `/driver/costs/${slip.key}`, T.driver1);
+  await ok('DELETE', `/driver/costs/${slip.key}`, T.payer);
+
+  assert.equal((await raw('POST', `/driver/costs/${fine.key}/photo`, T.payer, Buffer.from('no picture'))).status, 400);
+  assert.equal((await raw('POST', `/driver/costs/${fine.key}/photo`, T.driver1, JPEG)).status, 404);
+  assert.equal((await raw('POST', `/driver/costs/${fine.key}/photo`, T.payer, JPEG)).status, 201);
+  assert.equal((await raw('POST', `/driver/costs/${fine.key}/photo`, T.payer, JPEG)).status, 201);
+  assert.equal(pictures(), 1, 'a better picture takes the place of the first');
+  assert.equal((await raw('POST', `/driver/costs/${fuel.key}/photo`, T.payer, JPEG)).status, 201);
+  assert.deepEqual((await ok('GET', '/driver/costs', T.payer)).map((c) => [c.kind, c.amount, c.photo]), [['fuel', 1500, true], ['case', 2000, true], ['toll', 50, false]]);
+  assert.deepEqual(await ok('GET', '/driver/costs', T.driver1), []);
+
+  const cost = await ok('GET', '/admin/reports/cost', T.chief), row = cost.costs.find((c) => c.kind === 'case');
+  assert.deepEqual([row.amount, row.note, row.by, row.bus, cost.kinds.case], [2000, 'Wrong side, Mohakhali', 'payer person', 'Bus paid', 2000]);
+  const seen = await raw('GET', `/files/${row.file}`, T.chief);
+  assert.deepEqual([seen.status, seen.bytes.equals(JPEG)], [200, true]);
+  assert.equal((await raw('GET', `/files/${row.file}`, T.payer)).status, 200, 'and the driver who took it');
+  for (const who of ['driver1', 'desk', 'rider', 'other']) assert.equal((await raw('GET', `/files/${row.file}`, T[who])).status, 404, who);
+  await no(404, 'DELETE', `/files/${row.file}`, T.driver1);
+  assert.ok((await ok('GET', '/admin/reports/fuel', T.chief)).logs.find((l) => l.bus === 'Bus paid').file);
+  const log = async (who) => (await ok('GET', `/history?date=${at(0).date}`, T[who])).find((t) => t.trip_id === trip);
+  assert.deepEqual((await log('chief')).spent, { total: 3550, fuel: 1500, toll: 50, case: 2000 });
+  assert.equal((await log('payer')).spent.total, 3550);
+  assert.equal((await log('desk')).spent, null, 'a dispatcher has no business with money');
+  assert.ok((await ok('GET', `/admin/links/trip/${trip}`, T.chief)).facts.some(([k, v]) => k === 'Spent' && v.includes('3550')));
+  assert.ok(!(await ok('GET', `/admin/links/trip/${trip}`, T.desk)).facts.some(([k]) => k === 'Spent'));
+  assert.ok((await ok('GET', '/admin/activity', T.boss)).some((a) => a.text.includes('traffic case')));
+
+  await ok('DELETE', `/admin/costs/${row.id}`, T.chief);
+  assert.equal(pictures(), 1, 'its picture goes with it');
+  await ok('PATCH', '/admin/org', T.boss, { costs: false });
+  assert.equal((await log('chief')).spent, null);
+  await ok('POST', `/admin/trips/${trip}/end`, T.boss);
+});
+
 test('what ends: newest paper of a name, services and access', async () => {
   const send = async (kind, owner, title, days) => { const r = await fetch(`${BASE}/api/files/${kind}/${owner}?title=${encodeURIComponent(title)}&until=${Date.now() + days * DAY}`, { method: 'POST', headers: { authorization: `Bearer ${T.chief}`, 'content-type': 'application/pdf' }, body: '%PDF-1.4 x' }); assert.equal(r.status, 201); };
   await send('bus_paper', bus.one, 'Fitness certificate', -3);

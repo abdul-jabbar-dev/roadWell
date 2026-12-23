@@ -232,6 +232,9 @@ CREATE TABLE IF NOT EXISTS dispatches (
   seats INTEGER,                              -- offered on this trip; NULL: not counted
   load_kg INTEGER,                            -- the most it may carry; NULL: no parcels
   walk_on INTEGER NOT NULL DEFAULT 0,         -- people on board without a booking, counted by the driver
+  got_off INTEGER NOT NULL DEFAULT 0,         -- people who left on the way: their seat is free again, the report still counts them
+  parcels_back INTEGER NOT NULL DEFAULT 0,    -- parcels it carried but did not deliver, and that are off it again
+  back_kg REAL NOT NULL DEFAULT 0,
   plan TEXT,                               -- what this trip really does: JSON {custom, note, audience, stops, title, capacity, needs}
   km REAL                                  -- driven; written after the trip, see fleet.js
 );
@@ -283,9 +286,28 @@ CREATE TABLE IF NOT EXISTS parcels (
   note TEXT NOT NULL DEFAULT '',           -- why it could not be delivered
   received_by TEXT,
   proof_photo TEXT, proof_sign TEXT,       -- names of private files, see files.js
+  instant_id INTEGER REFERENCES instant_trips(id) ON DELETE SET NULL, -- the link it was ordered with: it gets on when that trip starts
+  loaded_at INTEGER,                       -- when the driver counted the goods
+  load_note TEXT NOT NULL DEFAULT '', load_file INTEGER REFERENCES files(id) ON DELETE SET NULL, -- what the driver says when the count differs
+  got_note TEXT NOT NULL DEFAULT '', got_file INTEGER REFERENCES files(id) ON DELETE SET NULL,   -- the same at the hand-over
+  differs INTEGER NOT NULL DEFAULT 0,      -- 1: a count differs, 2: and the office has seen it
   done_at INTEGER,
   created_at INTEGER NOT NULL
 );
+-- The goods in a parcel, see goods.js.
+CREATE TABLE IF NOT EXISTS parcel_items (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  org_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  parcel_id INTEGER NOT NULL REFERENCES parcels(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  qty REAL NOT NULL CHECK (qty > 0),       -- ordered
+  unit TEXT NOT NULL DEFAULT 'piece',
+  loaded REAL,                             -- counted by the driver; NULL: not yet
+  received REAL,                           -- counted with the receiver
+  file_id INTEGER REFERENCES files(id) ON DELETE SET NULL -- what it looks like
+);
+CREATE INDEX IF NOT EXISTS idx_parcel_items_parcel ON parcel_items(parcel_id);
+CREATE INDEX IF NOT EXISTS idx_parcels_instant ON parcels(instant_id);
 CREATE INDEX IF NOT EXISTS idx_parcels_org ON parcels(org_id, status);
 CREATE INDEX IF NOT EXISTS idx_parcels_trip ON parcels(trip_id);
 CREATE INDEX IF NOT EXISTS idx_parcels_branch ON parcels(branch_id);
@@ -295,7 +317,7 @@ CREATE INDEX IF NOT EXISTS idx_parcels_branch ON parcels(branch_id);
 CREATE TABLE IF NOT EXISTS files (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   org_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
-  kind TEXT NOT NULL CHECK (kind IN ('logo','avatar','bus','bus_paper','person_paper','receipt')),
+  kind TEXT NOT NULL CHECK (kind IN ('logo','avatar','bus','bus_paper','person_paper','receipt','cost','goods')),
   bus_id INTEGER REFERENCES buses(id) ON DELETE SET NULL,
   user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
   name TEXT NOT NULL UNIQUE,
@@ -395,6 +417,8 @@ CREATE TABLE IF NOT EXISTS fuel_logs (
   litres REAL NOT NULL CHECK (litres > 0),
   cost INTEGER NOT NULL CHECK (cost >= 0),     -- BDT
   odometer INTEGER,
+  trip_id INTEGER REFERENCES dispatches(id) ON DELETE SET NULL, -- the trip on which the driver paid it
+  file_id INTEGER REFERENCES files(id) ON DELETE SET NULL,      -- a picture of the receipt
   at INTEGER NOT NULL,
   created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
   created_at INTEGER NOT NULL
@@ -405,15 +429,19 @@ CREATE TABLE IF NOT EXISTS trip_costs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   org_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
   bus_id INTEGER NOT NULL REFERENCES buses(id) ON DELETE CASCADE,
-  kind TEXT NOT NULL CHECK (kind IN ('allowance','toll','maintenance','other')),
+  kind TEXT NOT NULL CHECK (kind IN ('allowance','toll','case','maintenance','other')),
   amount INTEGER NOT NULL CHECK (amount > 0),  -- BDT
   note TEXT NOT NULL DEFAULT '',
+  trip_id INTEGER REFERENCES dispatches(id) ON DELETE SET NULL,
+  file_id INTEGER REFERENCES files(id) ON DELETE SET NULL,
   at INTEGER NOT NULL,
   created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_trip_costs_org ON trip_costs(org_id, at);
 CREATE INDEX IF NOT EXISTS idx_trip_costs_bus ON trip_costs(bus_id, at);
+CREATE INDEX IF NOT EXISTS idx_fuel_logs_trip ON fuel_logs(trip_id);
+CREATE INDEX IF NOT EXISTS idx_trip_costs_trip ON trip_costs(trip_id);
 
 -- How things belong together, and who changed it. See rules.js, relations.js and activity.js.
 CREATE INDEX IF NOT EXISTS idx_parcels_route ON parcels(route_id);

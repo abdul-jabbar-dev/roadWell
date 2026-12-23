@@ -13,7 +13,10 @@ const MORE = {
     call: 'কল', way: 'রাস্তা', give: 'দিয়ে দিন', problem: 'সমস্যা', take: 'নিন', kg: 'কেজি', failedOnes: 'দেওয়া যায়নি', locked: 'ভুল কোড বেশি হয়েছে। অফিসে ফোন করুন।', nearNext: 'পরের স্টপে',
     why: 'কী সমস্যা?', nobodyHome: 'কেউ নেই', noAnswer: 'ফোন ধরে না', noAddress: 'ঠিকানা পাইনি', refused: 'নেবে না', otherReason: 'অন্য কিছু', write: 'লিখুন', send: 'পাঠান', back: 'ফিরে যান',
     askCash: 'টাকা নিন', howMuch: 'কত টাকা নিলেন?', optional: 'না নিলে খালি রাখুন', lessPaid: 'কম নিচ্ছেন', askCode: 'যিনি নেবেন তার কাছ থেকে ৪ সংখ্যার কোড নিন', someoneElse: 'অন্য কেউ নিয়েছে', theirName: 'তার নাম', done: 'দিয়েছি', saving: 'একটু অপেক্ষা করুন…', wrongCode: 'কোড ভুল। আবার জিজ্ঞেস করুন।',
-    fuel: 'তেল নিয়েছি', litres: 'কত লিটার', paid: 'কত টাকা', odometer: 'মিটারে কত কিমি (না দিলেও চলে)', save: 'সেভ করুন', saved: 'লেখা হয়েছে',
+    costs: 'পথের খরচ', paidFor: { fuel: 'তেল', toll: 'টোল', case: 'মামলা', maintenance: 'মেরামত', other: 'অন্য' }, howMuchPaid: 'কত টাকা দিলেন?', litres: 'কত লিটার', litre: 'লিটার', odometer: 'মিটারে কত কিমি (না দিলেও চলে)', noteMaybe: 'কোথায়, কেন (না দিলেও চলে)', save: 'সেভ করুন',
+    addPhoto: 'রসিদের ছবি দিন (না দিলেও চলে)', otherPhoto: 'অন্য ছবি দিন', hasPhoto: 'ছবি আছে', badPhoto: 'এই ছবি নেওয়া যাচ্ছে না। আরেকটা দিন।', photoLeft: 'টাকা লেখা হয়েছে, ছবি যায়নি। আবার চাপুন।', withoutPhoto: 'ছবি ছাড়াই থাক', takeBack: 'মুছুন',
+    units: { piece: 'পিস', carton: 'কার্টন', sack: 'বস্তা', roll: 'রোল', dozen: 'ডজন', kg: 'কেজি' }, pickUp: 'তুলবেন', countGoods: 'মাল গুনে নিন', countAgain: 'আবার গুনুন', countTogether: 'যিনি নেবেন, তার সাথে গুনুন', countFirst: 'আগে মাল গুনে নিন।', fewer: 'কম', extra: 'বেশি', oneLess: 'একটা কমান', oneMore: 'একটা বাড়ান',
+    allRight: 'সব ঠিক আছে', saveOff: 'কম-বেশি লিখে রাখুন', whatHappened: 'কী হয়েছে (না লিখলেও চলে)', goodsPhoto: 'মালের ছবি দিন (না দিলেও চলে)', countPhotoLeft: 'হিসাব লেখা হয়েছে, ছবি যায়নি। আবার চাপুন।', sendPhoto: 'ছবি আবার পাঠান', seePhoto: 'ছবি দেখুন',
   },
   en: {
     menu: { map: 'My trip', home: 'Bus schedule', history: 'My history', timetable: 'Routes', logout: 'Logout' },
@@ -26,12 +29,15 @@ const MORE = {
     call: 'Call', way: 'Way', give: 'Hand over', problem: 'Problem', take: 'Take', kg: 'kg', failedOnes: 'Not delivered', locked: 'Too many wrong codes. Call the office.', nearNext: 'At the next stop',
     why: 'What is the problem?', nobodyHome: 'Nobody home', noAnswer: 'No answer', noAddress: 'Address not found', refused: 'Refused', otherReason: 'Something else', write: 'Write it', send: 'Send', back: 'Back',
     askCash: 'Take the money', howMuch: 'How much did you take?', optional: 'leave it empty if nothing', lessPaid: 'less than asked', askCode: 'Ask the receiver for the code of 4 digits', someoneElse: 'Someone else took it', theirName: 'Their name', done: 'Delivered', saving: 'Please wait…', wrongCode: 'Wrong code. Ask again.',
-    fuel: 'I took fuel', litres: 'Litres', paid: 'Paid (৳)', odometer: 'Odometer, km (optional)', save: 'Save', saved: 'Written down',
+    costs: 'Costs on the way', paidFor: { fuel: 'Fuel', toll: 'Toll', case: 'Case', maintenance: 'Repair', other: 'Other' }, howMuchPaid: 'How much did you pay?', litres: 'Litres', litre: 'litres', odometer: 'Odometer, km (optional)', noteMaybe: 'Where, why (optional)', save: 'Save',
+    addPhoto: 'Add a picture of the receipt (optional)', otherPhoto: 'Another picture', hasPhoto: 'picture', badPhoto: 'This picture cannot be used. Try another one.', photoLeft: 'The amount is saved, the picture is not. Press again.', withoutPhoto: 'Leave it without a picture', takeBack: 'Delete',
+    units: { piece: 'pcs', carton: 'cartons', sack: 'sacks', roll: 'rolls', dozen: 'dozen', kg: 'kg' }, pickUp: 'Pick up from', countGoods: 'Count the goods', countAgain: 'Count again', countTogether: 'Count together with the receiver', countFirst: 'Count the goods first.', fewer: 'less', extra: 'more', oneLess: 'one less', oneMore: 'one more',
+    allRight: 'All is right', saveOff: 'Write down the difference', whatHappened: 'What happened (optional)', goodsPhoto: 'Add a picture of the goods (optional)', countPhotoLeft: 'The count is saved, the picture is not. Press again.', sendPhoto: 'Send the picture again', seePhoto: 'see the picture',
   },
 };
 export const DRIVER_WORDS = { bn: { ...WORDS.bn, ...MORE.bn }, en: { ...WORDS.en, ...MORE.en } };
 
-const CODES = { wrong_code: 'wrongCode', locked: 'locked', full: 'noSeat' };
+const CODES = { wrong_code: 'wrongCode', locked: 'locked', full: 'noSeat', count: 'countFirst' };
 /** What to remember of an error: the key of our own words where there are some, or else the text of the server. */
 export const troubleOf = (e) => CODES[e.code] ?? (e instanceof TypeError ? 'offline' : e.message);
 /** The server speaks English; to someone who chose Bangla only the next step helps. */

@@ -1,20 +1,18 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import Presence from './Presence.jsx';
-import { MapContainer, TileLayer, Polyline, Circle, CircleMarker, Marker, Popup, ScaleControl, Tooltip, useMap, useMapEvents } from 'react-leaflet';
+import { Polyline, Circle, CircleMarker, Marker, Popup, ScaleControl, Tooltip, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import { SCALES, savedScale, saveScale } from './scales.js';
 import { fmtEta, fmtDelay, fmtTime, BUS_STATUS } from './api.js';
 import AnimatedMarker from './AnimatedMarker.jsx';
 import { useLiveBuses } from './useLiveBuses.jsx';
 import { iconOf, isPriority } from './busIcons.js';
-import './tileGuard.js';
+import MapView, { useStay } from './OneMap.jsx';
 import TripCard, { StatusPill, LINK } from './TripCard.jsx';
 import { waypoints } from './EditablePath.jsx';
 import { darker, summary } from './line.js';
 import { useOrg } from './brand.js';
 import { PLACE_KIND, placeIcon } from './placeKinds.js';
-
-export const tileProps = { attribution: '&copy; OpenStreetMap contributors', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', maxZoom: 19, className: 'soft-tiles' };
 
 // Top-down vehicle, nose pointing north. AnimatedMarker turns the <svg> to the direction of travel.
 const busIcon = (type, color, mine, selected, live, fc) => {
@@ -74,28 +72,18 @@ function stretch(line, [a, b]) {
   return i < j ? [a, ...line.slice(i + 1, j + 1), b] : [a, ...line.slice(j + 1, i + 1).reverse(), b];
 }
 
-/** Fits the map when there is something new to show: the first data, another route, or "Show all". */
-function Fit({ pointsOf, request, skip }) {
-  const map = useMap();
+/** Fits the map when there is something new to show: the first data, another route, or "Show all". `calm`: nothing is picked out, so a map that already shows the place stays as it is. */
+function Fit({ pointsOf, request, skip, calm }) {
+  const map = useMap(), stay = useStay();
   const done = useRef(null);
   useEffect(() => {
     if (done.current === request) return;
     const points = pointsOf(); // thousands of them: gathered only when the map is really fitted
     if (!points.length) return;
-    if (!skip || done.current != null) map.fitBounds(L.latLngBounds(points), { padding: [50, 50], maxZoom: 16, animate: done.current != null });
+    const good = stay(points) && calm && done.current == null;
+    if (!good && (!skip || done.current != null)) map.fitBounds(L.latLngBounds(points), { padding: [50, 50], maxZoom: 16, animate: done.current != null });
     done.current = request;
-  }, [pointsOf, request, skip, map]);
-  return null;
-}
-
-/** The map must know when its box changes size (menu opened, phone turned), or part of it stays grey. */
-export function Resize() {
-  const map = useMap();
-  useEffect(() => {
-    const seen = new ResizeObserver(() => map.invalidateSize({ animate: false }));
-    seen.observe(map.getContainer());
-    return () => seen.disconnect();
-  }, [map]);
+  }, [pointsOf, request, skip, calm, stay, map]);
   return null;
 }
 
@@ -264,7 +252,7 @@ function BusCard({ bus, route, me, following, onFollow, onClose }) {
  * lines / lineOf: from useLiveBuses. onlyRoute: hide the other routes. mainRoute: emphasise one.
  * preview: a trip being planned. children: an editor that takes the map over (no second map is made).
  */
-export default function BusMap({ lines, lineOf, buses: allBuses, focus, onlyRoute, mainRoute, preview, myStop, onPickStop, myBusId, autoFollow, labels, here, walkTo, onHere, draw, children }) {
+export default function BusMap({ lines, lineOf, buses: allBuses, focus, onlyRoute, mainRoute, preview, myStop, onPickStop, myBusId, autoFollow, labels, here, walkTo, onHere, draw, asleep, children }) {
   const { base } = useOrg();
   const { waiting, board, places } = useLiveBuses();
   // A trip the admin made is "running" for the server at once, but until its driver sends a first position it is only planned.
@@ -285,6 +273,7 @@ export default function BusMap({ lines, lineOf, buses: allBuses, focus, onlyRout
   const [view, setView] = useState(null); // what is on the screen
   const canvas = useMemo(() => L.canvas({ padding: 0.3 }), []); // many lines are far cheaper painted than as page elements
 
+  useEffect(() => () => canvas.remove(), [canvas]); // the map can outlive this page
   useEffect(() => { if (autoFollow) setFollowId(autoFollow); }, [autoFollow]);
   useEffect(() => () => { if (watch.current != null) navigator.geolocation.clearWatch(watch.current); }, []);
   useEffect(() => { // "Show on map" on the dashboard
@@ -356,14 +345,12 @@ export default function BusMap({ lines, lineOf, buses: allBuses, focus, onlyRout
 
   return (
     <div className={`mapwrap${onHere ? ' picking' : ''}${crowded ? ' crowded' : ''}`}>
-      <MapContainer center={[base.lat, base.lng]} zoom={SCALES[savedScale()].web} className="map" ref={setMap}>
-        <TileLayer {...tileProps} />
+      <MapView center={[base.lat, base.lng]} zoom={SCALES[savedScale()].web} asleep={asleep} onMap={setMap}>
         <ScaleControl imperial={false} position="bottomleft" />
-        <Resize />
         {draw && <DrawPath draw={draw} />}
         {editing ? children : <>
         <View onChange={setView} />
-        <Fit pointsOf={pointsOf} request={fitKey} skip={!!following} />
+        <Fit pointsOf={pointsOf} request={fitKey} skip={!!following} calm={main == null && !preview} />
         <Follow target={following} zoom={zoom} onStop={() => setFollowId(null)} />
         <PanTo point={panTo} zoom={zoom} />
         {onHere && <Tap onTap={onHere} />}
@@ -440,7 +427,7 @@ export default function BusMap({ lines, lineOf, buses: allBuses, focus, onlyRout
           );
         })}
         </>}
-      </MapContainer>
+      </MapView>
 
       {!editing && (
       <div className="map-tools">

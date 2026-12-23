@@ -145,7 +145,7 @@ function NewTrip({ prefill, routes, buses, drivers, base, onNewRoute, onEdit, on
   const chooseType = (type) => { setF({ ...f, type, bus: suits(type, kind) ? f.bus : '' }); if (type === 'passenger' || type === 'charter') setPicked([]); };
   const [parcels, setParcels] = useState([]); // waiting ones
   const [picked, setPicked] = useState([]);
-  useEffect(() => { if (cargo) api('/admin/parcels').then((l) => setParcels(l.filter((p) => p.status === 'waiting'))).catch((e) => setError(e.message)); }, [cargo]);
+  useEffect(() => { if (cargo) api('/admin/parcels').then((l) => setParcels(l.filter((p) => p.status === 'waiting' && !p.forLink))).catch((e) => setError(e.message)); }, [cargo]);
   const place = usePlace(), { places: saved } = useLiveBuses();
   const loadable = parcels.filter((p) => place.inPlace(p.branchId) || p.branchId == null);
   const kg = loadable.filter((p) => picked.includes(p.id)).reduce((n, p) => n + p.weightKg, 0), over = kind?.loadKg != null ? kg - kind.loadKg : 0;

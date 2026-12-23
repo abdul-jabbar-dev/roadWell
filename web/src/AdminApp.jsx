@@ -6,6 +6,7 @@ import { reminder } from './money.js';
 import { LiveProvider, useLiveBuses } from './useLiveBuses.jsx';
 import TellDriver, { LostDrivers } from './TellDriver.jsx';
 import { OnlineCount } from './Presence.jsx';
+import { OneMap } from './OneMap.jsx';
 import { PlaceContext, makePlace, usePlace } from './place.jsx';
 import { MyFace, Pic } from './media.jsx';
 import { ChangePassword } from './Password.jsx';
@@ -76,7 +77,7 @@ export default function AdminApp({ user, refresh, onLogout }) {
   return (
     <PlaceContext.Provider value={value}>
       <LiveProvider>
-        <Shell user={user} at={{ place, page, sub: at.sub }} reload={reload} refresh={refresh} onLogout={onLogout} />
+        <OneMap place={placeId}><Shell user={user} at={{ place, page, sub: at.sub }} reload={reload} refresh={refresh} onLogout={onLogout} /></OneMap>
       </LiveProvider>
     </PlaceContext.Provider>
   );

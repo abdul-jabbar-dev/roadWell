@@ -25,7 +25,7 @@ export function LoadLine({ trip }) {
   if (!seats && !load && trip.type !== 'charter') return null;
   return (
     <div className="small load-line">
-      {trip.type === 'charter' && <span>Hired as a whole</span>}
+      {trip.type === 'charter' && !seats && <span>Hired as a whole</span>}
       {seats && <span>Seats free <strong>{seats.free}</strong> of {seats.offered}</span>}
       {load && <span>Parcels <strong>{load.delivered}</strong> of {load.parcels} delivered · {kilo(load.kg)} of {kilo(load.limit)}</span>}
     </div>
@@ -55,14 +55,16 @@ export function SeatPlan({ seats, chosen, onPick, can = () => true, legend = ['b
 
 /**
  * The seat map of a trip from the server; loaded again when `rev` says that something on board changed, unless we have that one already.
+ * `send`: how to ask the server, for a driver without an account.
  * `change(guess, path, method, body)`: shows `guess(map)` at once, then sends it. Changes go one after the other, and each answer is the whole map.
  */
-export function useSeats(tripId, rev, tell = (e) => e.message) {
+export function useSeats(tripId, rev, tell = (e) => e.message, send = (path, options) => api(`/trips/${tripId}/${path}`, options)) {
   const [map, setMap] = useState(null);
   const [error, setError] = useState('');
-  const sure = useRef(null), newest = useRef(rev), open = useRef(0), queue = useRef(Promise.resolve()), words = useRef(tell);
+  const sure = useRef(null), newest = useRef(rev), open = useRef(0), queue = useRef(Promise.resolve()), words = useRef(tell), ask = useRef();
+  ask.current = send;
   const take = useCallback((m) => { sure.current = m; if (!open.current) setMap(m); }, []);
-  const load = useCallback(() => (tripId ? api(`/trips/${tripId}/seats`).then((m) => { take(m); setError(''); }) : Promise.resolve()).catch((e) => setError(words.current(e))), [tripId, take]);
+  const load = useCallback(() => (tripId ? ask.current('seats').then((m) => { take(m); setError(''); }) : Promise.resolve()).catch((e) => setError(words.current(e))), [tripId, take]);
   useEffect(() => {
     newest.current = rev;
     if (!open.current && (rev == null || sure.current?.rev !== rev)) load();
@@ -73,7 +75,7 @@ export function useSeats(tripId, rev, tell = (e) => e.message) {
     setMap((m) => (m && guess ? guess(m) : m));
     queue.current = queue.current.then(async () => {
       let failed = null;
-      try { sure.current = await api(`/trips/${tripId}/${path}`, { method, body }); } catch (e) { failed = e; }
+      try { sure.current = await ask.current(path, { method, body }); } catch (e) { failed = e; }
       open.current--;
       if (!open.current) setMap(sure.current);
       if (failed || (!open.current && newest.current > sure.current.rev)) await load(); // somebody else changed something meanwhile

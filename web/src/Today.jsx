@@ -9,6 +9,7 @@ import { StatusPill, tripStatus, tripTone, isLate, isLost, LINK } from './TripCa
 import Icon from './icons.jsx';
 import Modal from './Modal.jsx';
 import { useFiles, validity } from './media.jsx';
+import { GoodsModal, gapsOf } from './Goods.jsx';
 
 const many = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
 const isBroken = (b) => b.status === 'broken';
@@ -52,16 +53,20 @@ function Setup({ steps, go }) {
 
 export default function Today({ go, onTrip, onMap, onTell }) {
   const org = useOrg(), place = usePlace();
-  const { list, fleet, board, routes, lineOf, waiting, version, connected } = useLiveBuses();
+  const { list, fleet, board, routes, lineOf, waiting, version, connected, cargo } = useLiveBuses();
   const [people, setPeople] = useState(null);
   const [days, setDays] = useState(7);
   const [figures, setFigures] = useState(null);
   const [review, setReview] = useState(false);
+  const [goods, setGoods] = useState(null); // the parcel whose count is looked at
   const [error, setError] = useState('');
   const loadPeople = () => api('/admin/users').then(setPeople).catch((e) => setError(e.message));
   useEffect(() => { loadPeople(); }, [version]);
   const { id } = place;
   const runs = (useGet('/admin/planning', 60_000).data?.runs ?? []).filter((r) => place.inPlace(r.branchId));
+  const { data: differing, reload: loadDiffering } = useGet(place.can('trips') ? '/admin/parcels/differing' : null);
+  useEffect(() => { loadDiffering(); }, [cargo, loadDiffering]);
+  const wrong = (differing ?? []).filter((p) => place.inPlace(p.branchId));
   useEffect(() => {
     let current = true;
     api(`/admin/figures?days=${days}${id === 'all' ? '' : `&branch=${id}`}`).then((f) => current && setFigures(f)).catch((e) => current && setError(e.message));
@@ -101,6 +106,7 @@ export default function Today({ go, onTrip, onMap, onTell }) {
     }),
     ...lost.map((b) => ({ key: `l${b.busId}`, title: b.link ? `${b.name}: ${LINK[b.link.kind]}` : `${b.name} sends no position`, text: `Driver: ${b.trip.driverName}${b.trip.driverPhone ? `, ${b.trip.driverPhone}` : ''}`, button: place.can('trips') ? 'Tell the driver' : 'Show on map', run: () => (place.can('trips') ? onTell(b) : onMap(b)) })),
     ...reported.map((b) => ({ key: `r${b.busId}`, title: `${b.name}: ${REPORTS[b.report.kind]}`, text: `Reported by ${b.trip.driverName}`, button: 'Show on map', run: () => onMap(b) })),
+    ...wrong.map((p) => ({ key: `g${p.id}`, title: `Parcel #${p.id}: the count differs`, text: [gapsOf(p), p.busName].filter(Boolean).join(' · '), button: 'Look', run: () => setGoods(p) })),
     ...stuck.map((r) => ({ key: `s${r.id}`, title: r.state === 'missed' ? `${r.name} did not start` : `${r.name} has ${!r.busId ? 'no bus' : !r.driverId ? 'no driver' : 'a problem'}`, text: `${fmtTime(r.startAt)}${r.note ? ` · ${r.note}` : ''}`, button: 'Open schedules', run: () => go('schedules'), main: r.state === 'waiting' && r.startAt < now + 2 * 3_600_000 })),
     ...ending.map(({ f, page, name }) => ({ key: `f${f.id}`, title: `${f.title} of ${name}`, text: validity(f.until)[1], button: 'Open', run: () => go(page) })),
     ...(pending.length ? [{ key: 'join', title: `${many(pending.length, 'person wants', 'people want')} to join`, text: 'They see nothing until you let them in.', button: 'Review', run: () => setReview(true) }] : []),
@@ -163,6 +169,7 @@ export default function Today({ go, onTrip, onMap, onTell }) {
         <span><strong>{figures?.delaySec == null ? '—' : `${Math.round(figures.delaySec / 60)} min`}</strong> Average delay</span>
         <select aria-label="Period" value={days} onChange={(e) => setDays(Number(e.target.value))}><option value={7}>Last 7 days</option><option value={30}>Last 30 days</option></select>
       </div>
+      {goods && <GoodsModal parcel={goods} onSeen={async () => { await loadDiffering(); setGoods(null); }} onClose={() => setGoods(null)} />}
       {review && <Requests people={pending} act={act} onClose={() => setReview(false)} />}
     </div>
   );

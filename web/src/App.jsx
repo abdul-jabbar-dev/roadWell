@@ -106,8 +106,8 @@ export default function App() {
         <main>
           {/* The map stays mounted under the timetable, so a driver's trip keeps running. */}
           <Suspense fallback={<p className="muted page">Loading…</p>}>
-            {user.role === 'driver' && <Driver focus={focus} />}
-            {user.role === 'rider' && <RiderMap focus={focus} onSchedule={() => go('home')} />}
+            {user.role === 'driver' && <Driver focus={focus} covered={current !== 'map'} />}
+            {user.role === 'rider' && <RiderMap focus={focus} covered={current !== 'map'} onSchedule={() => go('home')} />}
           </Suspense>
           {current === 'home' && <div className="overlay"><Dashboard onMap={showOnMap} /></div>}
           {current === 'history' && <div className="overlay"><History /></div>}

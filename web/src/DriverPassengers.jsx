@@ -1,6 +1,5 @@
 // For the driver of a trip with riders: the next stop, who gets on there, how many are on board, and which seats they have.
 import { useEffect, useRef, useState } from 'react';
-import { useLiveBuses } from './useLiveBuses.jsx';
 import { SeatPlan, useSeats } from './load.jsx';
 import Modal from './Modal.jsx';
 import { numberIn } from './guestWords.js';
@@ -21,9 +20,10 @@ const marked = (b, state) => (m) => {
   return counted(m, { absent: state === 'absent' ? [...absent, now] : absent, seats: m.seats.map((s) => (s.seat !== b.seat ? s : state === 'absent' ? { seat: s.seat, state: 'free' } : { seat: s.seat, state, booking: now })) });
 };
 
-export default function DriverPassengers({ bus, stops, t, lang, onSpace }) {
-  const { waiting } = useLiveBuses(), { trip } = bus;
-  const { map, error, change } = useSeats(trip.seats ? trip.id : null, trip.rev, troubleOf);
+/** `waiting`: riders at each stop. `send`: for a driver without an account, see useSeats. */
+export default function DriverPassengers({ bus, stops, waiting, t, lang, onSpace, send }) {
+  const { trip } = bus;
+  const { map, error, change } = useSeats(trip.seats ? trip.id : null, trip.rev, troubleOf, send);
   const [asked, setAsked] = useState(null); // the seat of a booking that was tapped
   const n = (x) => numberIn(lang, x);
   const ahead = bus.etas ?? [], [next, ...later] = ahead;
@@ -74,8 +74,8 @@ export default function DriverPassengers({ bus, stops, t, lang, onSpace }) {
       {asked && <Modal title={`${t.seat} ${asked.seat}`} focus={false} onClose={() => setAsked(null)}><div className="dr-steps"><h2>👤 {asked.name}</h2>{(asked.memberId || asked.stop) && <p>{[asked.memberId, asked.stop && `📍 ${asked.stop}`].filter(Boolean).join(' · ')}</p>}
         {asked.state === 'reserved' ? <><button className="go-button" onClick={() => mark(asked, 'boarded')}>✓ {t.gotOn}</button><button className="dr-no" onClick={() => mark(asked, 'absent')}>{t.absent}</button></> : <button className="dr-no" onClick={() => mark(asked, 'reserved')}>{t.undo}</button>}</div></Modal>}
 
-      {map?.booking && <section className="dr-card">
-        {!open.length && <p className="go-hint">{t.noBookings}</p>}
+      {map && (map.booking || booked.length > 0 || map.absent?.length > 0) && <section className="dr-card">
+        {map.booking && !open.length && <p className="go-hint">{t.noBookings}</p>}
         {byStop(others, stops).map((g) => (
           <div key={g.name} className="dr-stop">
             <h3>📍 {g.name || t.noStop} <span>{n(g.people.length)}</span></h3>

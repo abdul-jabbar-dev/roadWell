@@ -11,17 +11,14 @@ import ConfirmModal from './ConfirmModal.jsx';
 import { kilo, taka } from './load.jsx';
 import { ProofModal } from './proof.jsx';
 import { To } from './links.jsx';
-import { digits, whatsapp, sms } from './phone.js';
+import { digits } from './phone.js';
+import { GoodsEditor, GoodsModal, TellReceiver, countOf, newLine, linesOut, sendPhotos, photosLeft } from './Goods.jsx';
 
 const STATUS = { waiting: ['plan', 'Waiting'], on_trip: ['wait', 'On a trip'], failed: ['bad', 'Not delivered'], delivered: ['ok', 'Delivered'] };
 const statusOf = (p) => (p.status === 'on_trip' && p.tripOver ? ['bad', 'Trip over, not handed over'] : STATUS[p.status]);
 const day = (ms) => new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 
-/** To the receiver, who may read only Bangla. */
-const codeText = (org, p) => `${org.name}: আপনার পার্সেল “${p.item}” (#${p.id}) নেওয়ার কোড ${p.code}।${p.cod > 0 ? ` টাকা দেবেন ${taka(p.cod)}।` : ''} পার্সেল হাতে পেয়ে তবেই ড্রাইভারকে কোড বলবেন।`;
-
 export default function Parcels() {
-  const org = useOrg();
   const { routes, cargo } = useLiveBuses();
   const place = usePlace();
   const [all, setAll] = useState(null);
@@ -47,17 +44,18 @@ export default function Parcels() {
         tools={<select value={show} onChange={(e) => setShow(e.target.value)} aria-label="Show"><option value="open">Not delivered yet</option><option value="waiting">Waiting for a trip</option><option value="delivered">Delivered</option></select>}
         columns={[
           { key: 'id', label: 'No.', cell: (p) => <><To kind="parcel" id={p.id}><strong>#{p.id}</strong></To> <span className="block muted small">{day(p.createdAt)}</span></> },
-          { key: 'item', label: 'Item', value: (p) => p.item, cell: (p) => <>{p.item}<span className="block muted small">{kilo(p.weightKg)}{p.cod > 0 && ` · take ${taka(p.cod)}`}</span></> },
+          { key: 'item', label: 'Item', value: (p) => p.item, cell: (p) => <>{p.item}<span className="block muted small">{kilo(p.weightKg)}{p.cod > 0 && ` · take ${taka(p.cod)}`}</span>{p.items.length > 0 && <button className="link small goods-link" aria-label={`Goods of parcel ${p.id}: ${countOf(p)[1]}`} onClick={() => open('goods', p)}><span className={`pill ${countOf(p)[0]}`}>{countOf(p)[1]}</span></button>}</> },
           { key: 'way', label: 'From and to', value: (p) => `${p.pickup} ${p.dropoff} ${p.routeName ?? ''}`, cell: (p) => <>{p.pickup} → {p.dropoff}<span className="block muted small">from {p.senderName}</span>{p.routeId && <span className="block small">Route <To kind="route" id={p.routeId}>{p.routeName}</To></span>}</> },
-          { key: 'receiver', label: 'Receiver', value: (p) => `${p.receiverName} ${p.receiverPhone}`, cell: (p) => <>{p.receiverName}<a className="block small" href={`tel:${digits(p.receiverPhone)}`}>{p.receiverPhone}</a></> },
-          { key: 'code', label: 'Code (OTP)', cell: (p) => (p.status === 'delivered' || !p.secure ? '—' : <><strong title="The driver asks the receiver for it.">{p.code}</strong><span className="block small">Send: <a target="_blank" rel="noreferrer" href={whatsapp(p.receiverPhone, codeText(org, p))}>WhatsApp</a> · <a href={sms(p.receiverPhone, codeText(org, p))}>SMS</a></span></>) },
-          { key: 'trip', label: 'Trip', value: (p) => p.busName, cell: (p) => (p.busName ? <><To kind="trip" id={p.tripId}>{p.busName}</To><span className="block muted small">{p.driverName}</span></> : '—') },
+          { key: 'receiver', label: 'Receiver', value: (p) => `${p.receiverName} ${p.receiverPhone}`, cell: (p) => <>{p.receiverName}{p.receiverPhone && <a className="block small" href={`tel:${digits(p.receiverPhone)}`}>{p.receiverPhone}</a>}</> },
+          { key: 'code', label: 'Code (OTP)', cell: (p) => (p.status === 'delivered' || !p.secure ? '—' : <><strong title="The driver asks the receiver for it.">{p.code}</strong>{p.receiverPhone && <span className="block small">Send: <TellReceiver p={p} /></span>}</>) },
+          { key: 'trip', label: 'Trip', value: (p) => p.busName, cell: (p) => (p.busName ? <><To kind="trip" id={p.tripId}>{p.busName}</To><span className="block muted small">{p.driverName}</span></> : p.forLink ? <span className="muted small">Gets on when the driver opens the instant link</span> : '—') },
           { key: 'status', label: 'Status', value: (p) => statusOf(p)[1], cell: (p) => <><span className={`pill ${statusOf(p)[0]}`}>{statusOf(p)[1]}</span>{p.locked && p.status !== 'delivered' && <span className="block small changed">Too many wrong codes</span>}{p.note && <span className="block small">{p.note}</span>}{p.status === 'delivered' && <span className="block muted small">{p.receivedBy}, {day(p.doneAt)} {fmtTime(p.doneAt)}{p.cashTaken != null && ` · ${taka(p.cashTaken)} taken`}</span>}{p.status === 'delivered' && p.cashTaken < p.cod && <span className="block small changed">{taka(p.cod - p.cashTaken)} less than asked</span>}{(p.photo || p.sign) && <button className="link small" onClick={() => open('proof', p)}>{p.photo && p.sign ? 'Photo and signature' : p.photo ? 'Photo' : 'Signature'}</button>}</> },
           { key: 'x', label: '', cell: (p) => (p.status === 'waiting'
             ? <span className="row wrap"><button className="small" onClick={() => open('load', p)}>Put on a trip</button><button className="ghost small" onClick={() => open('form', p)}>Edit</button><button className="ghost small" aria-label={`Delete parcel ${p.id}`} onClick={() => open('delete', p)}>✕</button></span>
             : p.status !== 'delivered' && <span className="row wrap"><button className="ghost small" onClick={() => open('deliver', p)}>Mark delivered</button><button className="ghost small" onClick={() => act(() => api(`/admin/parcels/${p.id}/unload`, { method: 'POST' }))}>Take off the trip</button></span>) },
         ]} />}
       {dialog?.kind === 'form' && <ParcelForm parcel={dialog.parcel} place={place} routes={routes} onClose={close} onDone={done} />}
+      {dialog?.kind === 'goods' && <GoodsModal parcel={(all ?? []).find((p) => p.id === dialog.parcel.id) ?? dialog.parcel} onSeen={done} onClose={close} />}
       {dialog?.kind === 'load' && <LoadForm parcel={dialog.parcel} onClose={close} onDone={done} />}
       {dialog?.kind === 'deliver' && <HandOver parcel={dialog.parcel} onClose={close} onDone={done} />}
       {dialog?.kind === 'proof' && <ProofModal parcel={dialog.parcel} onClose={close} />}
@@ -70,29 +68,39 @@ function ParcelForm({ parcel: p, place, routes, onClose, onDone }) {
   const { costs, secureParcels } = useOrg();
   const [f, setF] = useState({ secure: p?.secure ?? !!secureParcels, item: p?.item ?? '', weight_kg: p?.weightKg ?? '', sender_name: p?.senderName ?? '', sender_phone: p?.senderPhone ?? '', receiver_name: p?.receiverName ?? '', receiver_phone: p?.receiverPhone ?? '', pickup: p?.pickup ?? '', dropoff: p?.dropoff ?? '', cod_amount: p?.cod ?? 0, route_id: p?.routeId ?? '', direction: p?.direction ?? '' });
   const [branch, setBranch] = useState(() => homeBranch(place));
+  const [lines, setLines] = useState(() => (p?.items ?? []).map(newLine));
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState(false); // all but some pictures
   const field = (k, rest) => ({ value: f[k], onChange: (e) => setF({ ...f, [k]: e.target.value }), ...rest });
   async function submit(e) {
     e.preventDefault();
     setBusy(true); setError('');
-    const body = { ...f, weight_kg: Number(f.weight_kg), cod_amount: Number(f.cod_amount || 0), route_id: Number(f.route_id) || null, direction: f.direction || null };
-    try { await api(p ? `/admin/parcels/${p.id}` : '/admin/parcels', { method: p ? 'PATCH' : 'POST', body: p ? body : { ...body, branch_id: branch } }); await onDone(); } catch (e2) { setError(e2.message); setBusy(false); }
+    const body = { ...f, weight_kg: Number(f.weight_kg), cod_amount: Number(f.cod_amount || 0), route_id: Number(f.route_id) || null, direction: f.direction || null, items: linesOut(lines) };
+    try {
+      const made = await api(p ? `/admin/parcels/${p.id}` : '/admin/parcels', { method: p ? 'PATCH' : 'POST', body: p ? body : { ...body, branch_id: branch } });
+      if (lines.some((l) => l.photo)) {
+        const left = await sendPhotos(p?.id ?? made.id, lines, p ? (await api('/admin/parcels')).find((x) => x.id === p.id).items : made.items);
+        if (left.length) { setError(photosLeft(left)); return setSaved(true); }
+      }
+      await onDone();
+    } catch (e2) { setError(e2.message); setBusy(false); }
   }
   return (
     <Modal title={p ? `Edit parcel #${p.id}` : 'Add a parcel'} onClose={onClose} wide>
       <form className="builder" onSubmit={submit}>
-        <div className="pair"><label>What is it?<input {...field('item')} placeholder="3 cartons of thread" required maxLength={120} /></label><label>Weight (kg)<input type="number" min="0.1" step="0.1" max="100000" {...field('weight_kg')} required /></label></div>
+        <div className="pair"><label>What is it?<input {...field('item')} placeholder={lines.length ? 'From the list below' : '3 cartons of thread'} required={!lines.length} maxLength={120} /></label><label>Weight (kg)<input type="number" min="0.1" step="0.1" max="100000" {...field('weight_kg')} required /></label></div>
+        {lines.length ? <GoodsEditor lines={lines} setLines={setLines} parcelId={p?.id} /> : <div><button type="button" className="ghost small" onClick={() => setLines([newLine()])}>Write a list of goods (optional)</button><p className="muted small">With pictures if you like. The driver counts it when loading, and again with the receiver.</p></div>}
         <div className="pair"><label>Pick up from<input {...field('pickup')} required maxLength={120} /></label><label>Deliver to<input {...field('dropoff')} required maxLength={120} /></label></div>
         <div className="pair"><label>Sender<input {...field('sender_name')} required maxLength={80} /></label><label>Sender’s phone (optional)<input type="tel" {...field('sender_phone')} /></label></div>
-        <div className="pair"><label>Receiver<input {...field('receiver_name')} required maxLength={80} /></label><label>Receiver’s phone<input type="tel" {...field('receiver_phone')} required /></label></div>
+        <div className="pair"><label>Receiver<input {...field('receiver_name')} required maxLength={80} /></label><label>Receiver’s phone<input type="tel" {...field('receiver_phone')} required={!p || !!p.receiverPhone} /></label></div>
         {(costs || p?.cod > 0) && <label>Cash to take from the receiver (৳)<input type="number" min="0" step="1" {...field('cod_amount')} /></label>}
         <label className={`option${f.secure ? ' on' : ''}`}><input type="checkbox" checked={f.secure} onChange={(e) => setF({ ...f, secure: e.target.checked })} /><span><strong>Secure hand-over (OTP)</strong><small>The driver must type the code that you send to the receiver{costs || p?.cod > 0 ? ', and take the full amount' : ''}. Off: the driver just writes the amount.</small></span></label>
         <div className="pair"><label>Goes with the route (optional)<select {...field('route_id')}><option value="">Any trip</option>{routes.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></label><label>Direction<select {...field('direction')} disabled={!f.route_id}><option value="">Either way</option><option value="incoming">To the base</option><option value="outgoing">From the base</option></select></label></div>
         {f.route_id && <p className="muted small">{routes.find((r) => r.id === Number(f.route_id))?.rules?.auto_parcels ? 'It gets on the next trip of this route by itself.' : 'It is offered first for trips of this route. The rules of the route can make it get on by itself.'}</p>}
         {!p && <BranchSelect value={branch} onChange={setBranch} />}
         {error && <div className="error" role="alert">{error}</div>}
-        <div className="row end"><button type="button" className="ghost" onClick={onClose}>Cancel</button><button disabled={busy}>{busy ? 'Saving…' : p ? 'Save' : 'Add parcel'}</button></div>
+        <div className="row end">{saved ? <button type="button" onClick={onDone}>Close</button> : <><button type="button" className="ghost" onClick={onClose}>Cancel</button><button disabled={busy}>{busy ? 'Saving…' : p ? 'Save' : 'Add parcel'}</button></>}</div>
       </form>
     </Modal>
   );

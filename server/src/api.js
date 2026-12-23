@@ -1,5 +1,6 @@
 import express from 'express';
 import bcrypt from 'bcryptjs';
+import { carriedBetween } from './carried.js';
 import { z } from 'zod';
 import { rateLimit } from 'express-rate-limit';
 import { billingOf, paymentView, GRACE_DAYS, trialEnd, TRIAL_DAYS, PRICE_PER_BUS } from './billing.js';
@@ -326,17 +327,22 @@ api.get('/history', requireAuth(['admin', 'driver']), async (req, res) => {
   const kinds = await all("SELECT id, driver_type FROM users WHERE org_id = ? AND role = 'driver'", req.user.orgId);
   // Speed and positions from the phone's own record, and what happened on the way.
   const events = await all('SELECT bus_id, ts, type, value FROM trip_events WHERE org_id = ? AND ts >= ? AND ts < ? ORDER BY ts', req.user.orgId, range[0], range[1] + 86_400_000);
-  res.json(await Promise.all(trips.map(async (t) => {
+  const { of, unseen } = await carriedBetween(req.user.orgId, ...range, trips, !!orgOf(req.user.orgId).costs && (own || may(req.user, 'buses')));
+  // A trip whose phone never sent a position is a trip too.
+  const silent = unseen.filter((t) => (own ? t.driver_id === req.user.id : inScope(req.user, t.branch_id)));
+  res.json((await Promise.all([...trips, ...silent].map(async (t) => {
+    if (t.no_gps) return { ...t, driver_type: kinds.find((u) => u.id === t.driver_id)?.driver_type ?? null, stops: [], events: [], topSpeed: null };
     const until = (t.ended ?? t.last_seen) + 60_000;
     const speed = await get('SELECT MAX(speed) AS top FROM trip_path WHERE bus_id = ? AND ts BETWEEN ? AND ?', t.bus_id, t.started - 60_000, until);
     return {
       ...t,
+      ...of(t),
       driver_type: kinds.find((u) => u.id === t.driver_id)?.driver_type ?? null,
       stops: stops.filter((s) => s.bus_id === t.bus_id && s.started === t.started),
       events: events.filter((e) => e.bus_id === t.bus_id && e.ts >= t.started - 60_000 && e.ts <= until),
       topSpeed: speed.top,
     };
-  })));
+  }))).sort((a, b) => b.started - a.started));
 });
 
 // ---------- error reports from the apps (read by the superadmin, see super.js) ----------

@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { MapContainer, TileLayer, Polyline, CircleMarker, Tooltip } from 'react-leaflet';
+import { Polyline, CircleMarker, Tooltip } from 'react-leaflet';
 import { api, connectSocket, BUS_STATUS } from './api.js';
 import Trips from './Trips.jsx';
 import RouteBuilder from './RouteBuilder.jsx';
 import { waypoints } from './EditablePath.jsx';
-import { tileProps, Resize } from './BusMap.jsx';
+import MapView, { Reach } from './OneMap.jsx';
 import Table, { Cell } from './Table.jsx';
 import { routeColumns } from './Timetable.jsx';
 import { BUS_ICONS, BUS_TYPES, iconOf } from './busIcons.js';
@@ -103,14 +103,13 @@ function Routes({ d, run, building, setBuilding }) {
         </section>
       )}
 
-      <MapContainer center={[base.lat, base.lng]} zoom={12} className="map">
-        <TileLayer {...tileProps} />
-        <Resize />
+      <MapView center={[base.lat, base.lng]} zoom={12}>
         {open ? slot && (
           <RouteBuilder key={editing?.id ?? 'new'} panel={slot} base={d.base} depots={d.depots} count={d.routes.length} route={editing} branch={editing ? editing.branch_id ?? null : homeBranch(place)}
             onCancel={close} onDelete={remove}
             onDone={async () => { await d.load(); close(); }} />
         ) : <>
+          <Reach points={d.routes.flatMap((r) => r.stops.map((s) => [s.lat, s.lng]))} />
           {d.routes.map((r) => (
             <Polyline key={r.id} smoothFactor={0.3} positions={r.path ?? waypoints(r.stops).map((p) => [p.lat, p.lng])} pathOptions={{ color: r.color, weight: hover === r.id ? 8 : 5, opacity: !hover || hover === r.id ? 0.8 : 0.25 }} />
           ))}
@@ -120,7 +119,7 @@ function Routes({ d, run, building, setBuilding }) {
             </CircleMarker>
           ))}
         </>}
-      </MapContainer>
+      </MapView>
     </div>
   );
 }

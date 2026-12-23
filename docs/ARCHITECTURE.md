@@ -63,6 +63,8 @@ It is one program, not several services. One developer can run it, and nothing i
 
 **A live position:** phone -> `POST /api/driver/live` -> the server checks the login, the driver's trip and its organization -> updates the bus in memory -> sends `bus:update` to the room `org:<id>` only -> every open map of that customer moves.
 
+**One map:** a map service counts each map that is made and each tile that is fetched. So every page uses `MapView` (`web/src/OneMap.jsx`) and never `MapContainer`. The whole office has one Leaflet map: it moves to the page or window that shows a map, and that page only puts its own lines and marks on it. A window such as "Add a place" borrows it and gives it back as it was. Riders and drivers have one map on one page. While nobody can see it (another page over it, the map tab of a phone closed, the black screen) it fetches no tiles. A new page with a map, also for vendors: put `<OneMap>` around the pages and use `MapView`.
+
 **Driving without internet:** the phone stores each position. When the connection is back it sends the newest one through `/driver/live`, so the map is right at once, and the rest in batches through `/driver/sync`. The server answers "ok" only after everything is in the database, and the phone deletes only then. A batch that arrives twice is stored once. Stops passed while offline are added to the history.
 
 **Who gets which position:** a driver's own page gets every position of its vehicle. Riders get a position of a vehicle at most every 2.5 seconds, other drivers every 9.5 seconds. Any other change (status, connection, seats, trip) goes to everybody at once. After a reconnect the server sends `config:now` with a version; the page loads its lists again only if that version changed.
@@ -107,6 +109,12 @@ A new endpoint needs `req.user.orgId` in its query and a line in that test.
 - Messages are gone when the trip ends or the server restarts. With more than one server process, both this and the positions need a shared store.
 
 **Instant trips: a link instead of an account** (`instant.js`, table `instant_trips`). For a hired vehicle, an unknown driver and an unknown way. The office gives a transport type and gets a link; the driver opens it, writes a phone number (nothing if the office wrote it), and presses Start. Many drivers read little, so their page is in Bangla (or English), with one thing to press at a time; its words are in `web/src/guestWords.js`. A name or plate the office did not write shows as "Driver" and `INSTANT-<id>`.
+
+A vehicle whose transport type has seats keeps that number on its instant trip. The driver with the link counts people on the same seat map as a driver with an account (`/guest/seats`, `/guest/walk-on`; the work is `driverSeats` in `transport.js`), and `live.rev` in each answer to `/guest/sync` tells the page that something on board changed. Nobody books such a seat; the office may write a name on it.
+
+A type that carries parcels gives the trip its limit in the same way. The office then loads parcels as on any other trip, and the driver hands them over at `/guest/parcels` (`driverParcels` in `transport.js`), also after the end, because a trip ends by itself on arrival.
+
+With such a type the office may also write what the vehicle is going to carry (`order` in `POST /admin/instant`). That makes one ordinary parcel with a list of goods, tied to the link by `parcels.instant_id`. The driver sees it before the start, and it gets on the trip by itself when they press Start (`loadOrder` in `instant.js`).
 
 - The link holds 24 random bytes. The server keeps only their SHA-256, so a lost link is replaced, not shown again, and the old one stops working at once.
 - It is looked up only under `/api/guest`. It is no login: every other address and the socket refuse it. It is good for one trip, for 24 hours before the start.
@@ -168,6 +176,7 @@ organizations 1--* branches       optional; each has its own join code
 
 routes *--* users (route_riders)    regular riders, with their stop and direction
 routes 1--* parcels                 a parcel may wait for a trip of one route
+parcels 1--* parcel_items           what is in it, if the office wrote a list
 ```
 
 `payments`: amount in BDT, method, transaction id, and the period it buys.
@@ -181,6 +190,14 @@ routes 1--* parcels                 a parcel may wait for a trip of one route
 A parcel can be delivered after its trip has ended, because a trip ends by itself on arrival. After five wrong receiver codes only the office can finish it.
 
 **Handing over a parcel.** `parcels.secure` decides. Off: the driver writes the amount that was taken, and the office sees when it is less than asked. On: the full amount and the code of the receiver. `organizations.secure_parcels` is only what a new parcel starts with. The office sends the code by WhatsApp or SMS from the list of parcels; the server sends no messages itself.
+
+**Counting what a parcel holds** (`goods.js`, table `parcel_items`). A parcel may have a list: name, number, unit and a picture for each line. Three numbers are kept apart and never overwrite each other: `qty` (what the office ordered), `loaded` (what the driver counted when it got on) and `received` (what they counted with the receiver). `loaded` is compared with `qty`, and `received` with `loaded`, so it is visible where something went missing: before the road or on it. Rules:
+
+- A driver cannot hand over a parcel with a list before counting it twice; the answer is then 409 with code `count`. Every line must be in a count once, so nothing is left out by accident. The office may finish a parcel without a count.
+- A count that differs needs no permission and stops nobody. The driver can add a reason and a picture. `parcels.differs` becomes 1, the office gets it under "Needs you", and it becomes 2 when somebody there has looked.
+- A parcel that is taken off, or put on another trip, loses its counts: another driver has to count for themselves.
+- The office can send the list to the receiver by WhatsApp or SMS, so that they count from the same paper.
+- Its pictures (kind `goods` in `files`) go 90 days after the delivery.
 
 **Seats on the driver's page.** `PUT /trips/:id/seats/:seat {taken}` seats somebody without a booking or frees the seat. It says how the seat is, not what to change, so the same message twice does no harm. Such a person has no name in `trip_seats`; a seat that is booked is not changed this way. Only when no seat is free, people are counted in `walk_on` (they stand). All changes go through `inTrip` in `transport.js`: read the trip and its bookings at once, write once, answer from memory. That is because the database can be far away (180 ms for each question, measured on 2026-12-23), so questions that wait for each other are what makes an action slow. Every change answers with the whole map and its `rev`. The page (`useSeats` in `web/src/load.jsx`) shows a tap at once, sends one request, and does not ask for the map again when the live message carries the same `rev`.
 
@@ -205,6 +222,10 @@ A run is not a trip from the start, because a bus and a driver can have only one
 **Money is optional.** `organizations.costs` is off at first: the product is about transport and tracking. On shows trip costs, fuel, vendor prices and penalties, and cash on delivery. The switch only hides screens: the data and the API stay, and a parcel that already has cash to collect still says so.
 
 **What a trip cost** (`fleet.js`). Fuel and other costs are written down for a bus and a day, not for a trip, because that is how money is spent. A report divides them over the trips of that bus in that month, by distance. The distance comes from the phone's own track, or the length of the route if there is no track and the bus arrived. It is stored an hour after the trip, because tracks are deleted after 30 days. The fuel check compares litres with distance and only points at buses to look at: a full tank looks like too much over a few days. A vendor's penalty and bill are estimates.
+
+**What a driver paid** (`expenses.js`). When the company works with money, a driver writes down fuel, tolls, traffic cases and repairs, with an account (`/driver/costs`) or a link (`/guest/costs`). Such an entry knows its trip. The picture of the receipt comes in a second request, so the amount is safe when a big file does not get through; the same amount for the same thing within two minutes counts as sent twice. The picture is a file of the kind `cost`: the office that manages the vehicle sees it, and the driver who took it.
+
+**What a trip carried** (`carried.js`). `trip_seats` and `parcels` say what is on board now. What left on the way is counted on the trip itself (`got_off`, `parcels_back`, `back_kg`), so `/history` can say how many it carried in all. A boarded seat that is freed within 30 seconds was a slip of the finger and is not counted. A trip whose phone never sent a position has no `trip_log` row; the report shows it from `dispatches`, marked `no_gps`.
 
 All customers share one database and its tables. The other choice, a database per customer, isolates better, but every schema change and backup would have to run once per customer.
 
@@ -239,13 +260,13 @@ REST under `/api`, JSON, `Authorization: Bearer <token>`.
 | Reading | `GET /buses`, `/routes`, `/board`, `/history` | members (history: drivers and admins) |
 | Driving | `POST /driver/live`, `/driver/sync`, `/driver/status`, `/driver/sos` | drivers |
 | Managing | `/admin/users`, `/admin/routes`, `/admin/buses`, `/admin/trips`, `/admin/figures` | by role, in the person's branches |
-| Carrying | `/admin/types`, `/trips/:id/seats`, `/admin/parcels`, `/driver/parcels` | types: company admins; seats and parcels: the office and the trip's driver; `/trips/:id/seat`: riders, for themselves |
+| Carrying | `/admin/types`, `/trips/:id/seats`, `/admin/parcels`, `/admin/parcels/differing`, `/driver/parcels`, `/driver/parcels/:id/count` | types: company admins; seats and parcels: the office and the trip's driver; `/trips/:id/seat`: riders, for themselves |
 | Connections | `/admin/links/:kind/:id`, `/admin/trips/check`, `PATCH /admin/trips/:id`, `/admin/trips/:id/move`, `/admin/parcels/:id/trips`, `/admin/routes/:id/riders`, `/admin/activity` | the office, in the person's branches; `/admin/rules`: changed by company admins; `/admin/routes/:id/rules`: by who may edit routes |
 | Company | `/admin/branches`, `/admin/team`, `/admin/users/:id/access`, `PATCH /admin/org` | company admins (a branch admin may change their own branch) |
 | Places and instant trips | `/places`, `/admin/places`, `/admin/instant`, `/admin/trips/:id/path` | the office, in the person's branches |
-| Driver from outside | `/guest`, `/guest/start`, `/guest/sync`, `/guest/report`, `/guest/sos`, `/guest/resume` | whoever has the link, for that one trip |
+| Driver from outside | `/guest`, `/guest/start`, `/guest/sync`, `/guest/report`, `/guest/sos`, `/guest/resume`, `/guest/parcels` | whoever has the link, for that one trip |
 | Repeating | `/admin/planning`, `/admin/plans`, `/admin/runs/:id`, `/admin/holidays`, `/admin/shifts` | the office; holidays and shifts: branch admins |
-| Vehicles and money | `/admin/vendors`, `/admin/fleet`, `/admin/fuel`, `/admin/costs`, `/admin/reports/*`, `/admin/compliance`, `/driver/fuel` | branch admins; vendors and their prices: company admins |
+| Vehicles and money | `/admin/vendors`, `/admin/fleet`, `/admin/fuel`, `/admin/costs`, `/admin/reports/*`, `/admin/compliance`, `/driver/fuel`, `/driver/costs` | branch admins; vendors and their prices: company admins |
 | Vendor | `/vendor`, `/vendor/drivers`, `/vendor/buses/:id/driver` | that vendor |
 | Plan | `GET /admin/billing`, also when the service has stopped | company admins |
 | Customers | `/super/orgs`, `/super/orgs/:id/payments`, `/super/logs` | Routewell only |

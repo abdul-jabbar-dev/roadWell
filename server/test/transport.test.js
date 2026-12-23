@@ -338,14 +338,64 @@ test('parcels stay inside their customer and branch', async () => {
   await end(id);
 });
 
+test('the report of a day says what every trip carried', async () => {
+  const today = new Date().toLocaleDateString('en-CA');
+  const report = async (id, token = T.boss) => (await ok('GET', `/history?date=${today}`, token)).find((t) => t.trip_id === id);
+  // Everybody got on a while ago: only a seat that is freed again at once was a slip of the finger.
+  const longAgo = () => { const db = new Database(env.DB_FILE, { timeout: 5000 }); db.prepare("UPDATE trip_seats SET boarded_at = boarded_at - 600000 WHERE state = 'boarded'").run(); db.close(); };
+
+  const ride = (await trip({ route_id: S.route, driver_id: U.driver1, bus_id: bus.small })).data.id;
+  const tap = (seat, taken) => ok('PUT', `/trips/${ride}/seats/${seat}`, T.driver1, { taken });
+  for (const s of ['1A', '1B', '1C']) await tap(s, true);
+  await tap('1C', false); // the wrong seat
+  await ok('POST', `/trips/${ride}/walk-on`, T.driver1, { count: 2 });
+  await ok('POST', `/trips/${ride}/walk-on`, T.driver1, { count: 1 }); // one too many
+  longAgo();
+  await tap('1A', false); // got off on the way
+  await tap('1A', true); // and somebody else sits there
+  const guest = (await ok('POST', `/trips/${ride}/seats`, T.boss, { name: 'Mr. Salam' })).id;
+  await ok('PATCH', `/trips/${ride}/seats/${guest}`, T.driver1, { state: 'absent' });
+  let row = await report(ride);
+  assert.ok(row, 'a trip is in the report before its first position too');
+  assert.deepEqual([row.no_gps, row.ended, row.bus_name, row.driver_name, row.stops], [true, null, 'small bus', 'driver1 person', []]);
+  assert.deepEqual(row.riders, { carried: 4, gotOff: 1, absent: 1, seats: 4 }, 'one of its five seats is broken');
+  assert.equal(row.parcels, null);
+  await ok('POST', '/driver/location', T.driver1, { ...A, accuracy: 5 });
+  await end(ride);
+  await wait(200);
+  row = await report(ride);
+  assert.deepEqual([!!row.no_gps, row.riders.carried, !!row.ended], [false, 4, true]);
+  assert.equal((await ok('GET', `/history?date=${today}`, T.boss)).filter((t) => t.trip_id === ride).length, 1, 'once, not twice');
+  assert.equal((await report(ride, T.driver1)).riders.carried, 4);
+  assert.equal(await report(ride, T.driver2), undefined);
+  assert.equal(await report(ride, T.other), undefined);
+
+  const van = (await trip({ route_id: null, driver_id: U.driver2, bus_id: bus.van, type: 'parcel', stops: adhoc() })).data.id;
+  const [paid, refused, left] = [await ok('POST', '/admin/parcels', T.boss, box({ weight_kg: 10, cod_amount: 500 })), await ok('POST', '/admin/parcels', T.boss, box({ weight_kg: 20.5 })), await ok('POST', '/admin/parcels', T.boss, box({ weight_kg: 5 }))].map((p) => p.id);
+  for (const p of [paid, refused, left]) await ok('POST', `/admin/parcels/${p}/load`, T.boss, { trip_id: van });
+  await ok('POST', `/driver/parcels/${paid}/deliver`, T.driver2, { cash_taken: true });
+  await ok('POST', `/driver/parcels/${refused}/failed`, T.driver2, { reason: 'Nobody at home' });
+  assert.deepEqual((await report(van)).parcels, { total: 3, delivered: 1, failed: 1, open: 1, kg: 35.5, cash: 500, differ: 0 });
+  await end(van);
+  for (const p of [refused, left]) await ok('POST', `/admin/parcels/${p}/unload`, T.boss); // back in the store: the trip still had them
+  row = await report(van);
+  assert.deepEqual([row.riders, row.parcels], [null, { total: 3, delivered: 1, failed: 2, open: 0, kg: 35.5, cash: 500, differ: 0 }]);
+});
+
 test('a database file from before gets the new columns and keeps its trips', async () => {
   const file = path.join(tmp, 'old.sqlite'), db = new Database(file);
   const old = fs.readFileSync(new URL('./old-dispatches.sql', import.meta.url), 'utf8');
   db.exec(old);
+  db.exec(`CREATE TABLE trip_costs (id INTEGER PRIMARY KEY AUTOINCREMENT, org_id INTEGER NOT NULL, bus_id INTEGER NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('allowance','toll','maintenance','other')), amount INTEGER NOT NULL, note TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL, created_by INTEGER, created_at INTEGER NOT NULL);
+    INSERT INTO trip_costs (id,org_id,bus_id,kind,amount,at,created_at) VALUES (3,1,1,'toll',40,1,1);`);
   db.close();
   execFileSync('node', ['--input-type=module', '-e', "import('./src/db.js')"], { env: { ...env, DB_FILE: file } });
   const now = new Database(file);
   assert.deepEqual(now.prepare('SELECT id, route_id, trip_type FROM dispatches').all(), [{ id: 7, route_id: 1, trip_type: 'passenger' }]);
+  now.exec("INSERT INTO files (org_id,kind,name,type,size,created_at) VALUES (1,'goods','x','image/jpeg',1,1)");
+  assert.equal(now.pragma('table_info(parcels)').some((c) => c.name === 'instant_id'), true);
+  now.exec("INSERT INTO trip_costs (org_id,bus_id,kind,amount,at,created_at) VALUES (1,1,'case',5,1,1)"); // a kind that came later
+  assert.deepEqual(now.prepare('SELECT id, kind, amount FROM trip_costs').all(), [{ id: 3, kind: 'toll', amount: 40 }, { id: 4, kind: 'case', amount: 5 }]);
   assert.equal(now.pragma('table_info(dispatches)').find((c) => c.name === 'route_id').notnull, 0);
   assert.throws(() => now.prepare('INSERT INTO dispatches (org_id,route_id,bus_id,driver_id,created_at,start_at,expected_end) VALUES (1,1,1,1,1,1,1)').run(), /UNIQUE/, 'one trip per bus still holds');
   now.close();

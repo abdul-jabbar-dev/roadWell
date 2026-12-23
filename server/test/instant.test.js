@@ -43,6 +43,7 @@ before(async () => {
   T.boss = await login('admin@demo.test');
   T.owner = await login('owner@demo.test');
   S.org = db.prepare("SELECT org_id FROM users WHERE email = 'admin@demo.test'").get().org_id;
+  ({ name: S.name, base_name: S.base } = db.prepare('SELECT name, base_name FROM organizations WHERE id = ?').get(S.org));
   db.prepare('UPDATE organizations SET max_buses = 20').run();
   for (const [key, name] of [['north', 'North'], ['south', 'South']]) S[key] = (await ok('POST', '/admin/branches', T.boss, { name, code: key.toUpperCase() })).id;
   S.type = (await ok('POST', '/admin/types', T.boss, { name: 'Pickup X', category: 'parcel', load_kg: 900 })).id;
@@ -161,6 +162,231 @@ test('riders see it only when the office says so', async () => {
   assert.equal(await live(a, T.other), undefined);
   assert.equal(await live(a, T.southdesk), undefined, 'nor does another branch');
   await endTrip(a); await endTrip(b);
+});
+
+test('a passenger vehicle has seats: the driver with the link fills them, and the office sees it', async () => {
+  const type = (await ok('POST', '/admin/types', T.boss, { name: 'Microbus X', category: 'passenger', seats: 6, needs: ['seats'] })).id;
+  const { token } = await make({ type_id: type, branch_id: S.north });
+  await no(409, 'GET', '/guest/seats', token);
+  const { trip } = await start(token, 'DM 77-1');
+  let map = await ok('GET', '/guest/seats', token);
+  assert.deepEqual([map.tripId, map.seats.length, map.offered, map.free, map.booking], [trip, 6, 6, 6, false], 'nobody books a hired vehicle');
+  assert.equal((await ok('GET', '/buses', T.rider)).some((b) => b.trip?.id === trip), false, 'riders still do not see it');
+
+  map = await ok('PUT', '/guest/seats/1A', token, { taken: true });
+  assert.deepEqual([map.boarded, map.free], [1, 5]);
+  assert.equal((await ok('PUT', '/guest/seats/1A', token, { taken: true })).boarded, 1, 'sent twice is one person');
+  assert.equal((await ok('POST', '/guest/walk-on', token, { count: 2 })).walkOn, 2);
+  const seen = (await live(trip)).trip.seats;
+  assert.deepEqual([seen.offered, seen.aboard, seen.free], [6, 3, 3]);
+  const said = await sync(token, fix(trip, HERE));
+  assert.deepEqual([said.live.seats.free, typeof said.live.rev], [3, 'number'], 'the page hears of every change');
+
+  await ok('POST', `/trips/${trip}/seats`, T.desk, { seat: '2A', name: 'Mr. Salam' }); // the office says who comes
+  map = await ok('GET', '/guest/seats', token);
+  const salam = map.seats.find((s) => s.seat === '2A').booking;
+  assert.equal(salam.name, 'Mr. Salam');
+  assert.ok(map.rev > said.live.rev);
+  await no(409, 'PUT', '/guest/seats/2A', token, { taken: false });
+  assert.equal((await ok('PATCH', `/guest/seats/${salam.id}`, token, { state: 'boarded' })).boarded, 2);
+  map = await ok('PATCH', `/guest/seats/${salam.id}`, token, { state: 'absent' });
+  assert.deepEqual([map.boarded, map.absent.map((b) => b.name)], [1, ['Mr. Salam']]);
+  assert.equal((await ok('PUT', '/guest/seats/1A', token, { taken: false })).boarded, 0, 'got off');
+
+  await no(404, 'PUT', '/guest/seats/1A', 'x'.repeat(32), { taken: true });
+  await endTrip(trip);
+  await no(409, 'PUT', '/guest/seats/1A', token, { taken: true });
+  // a parcel vehicle has none
+  const pickup = await make(); await start(pickup.token, 'DM 77-2');
+  assert.equal((await ok('GET', '/guest', pickup.token)).live.seats, null);
+  await no(409, 'GET', '/guest/seats', pickup.token);
+  await endTrip((await ok('GET', '/guest', pickup.token)).trip.id);
+});
+
+test('a parcel vehicle takes parcels: the office loads them, and the driver with the link hands them over, also after the end', async () => {
+  const type = (await ok('POST', '/admin/types', T.boss, { name: 'Pickup cash', category: 'parcel', load_kg: 100, needs: ['cod'] })).id;
+  const parcel = async (more) => (await ok('POST', '/admin/parcels', T.desk, { item: 'Books', weight_kg: 10, sender_name: 'Store', receiver_name: 'Rahim', receiver_phone: '01711111111', pickup: 'Depot', dropoff: 'Mirpur', ...more })).id;
+  const { token } = await make({ type_id: type, branch_id: S.north });
+  await no(409, 'GET', '/guest/parcels', token);
+  const { trip } = await start(token, 'DM 88-1');
+  let page = await ok('GET', '/guest', token);
+  assert.deepEqual([page.parcels, page.live.seats], [true, null]);
+  assert.deepEqual([(await live(trip)).trip.type, (await live(trip)).trip.load.limit], ['parcel', 100]);
+  assert.equal((await ok('GET', '/buses', T.rider)).some((b) => b.trip?.id === trip), false);
+  assert.deepEqual(await ok('GET', '/guest/parcels', token), []);
+
+  const paid = await parcel({ cod_amount: 500 }), away = await parcel(), later = await parcel({ secure: true });
+  assert.ok((await ok('GET', `/admin/parcels/${paid}/trips`, T.desk)).some((t) => t.tripId === trip && t.ok), 'the office can choose this trip');
+  const before = (await ok('GET', '/guest', token)).live.rev;
+  for (const p of [paid, away, later]) await ok('POST', `/admin/parcels/${p}/load`, T.desk, { trip_id: trip });
+  assert.ok((await sync(token, fix(trip, HERE))).live.rev > before, 'the page hears that there is something new');
+  const list = await ok('GET', '/guest/parcels', token);
+  assert.deepEqual(list.map((p) => [p.id, p.cod, p.needsCode, p.now]), [[paid, 500, false, true], [away, 0, false, true], [later, 0, true, true]]);
+  assert.ok(list.every((p) => !('code' in p)), 'the code is the receiver’s');
+
+  await no(409, 'POST', `/guest/parcels/${paid}/deliver`, token, {});
+  await ok('POST', `/guest/parcels/${paid}/deliver`, token, { cash: 450 });
+  await ok('POST', `/guest/parcels/${away}/failed`, token, { reason: 'Nobody home' });
+  const other = await make({ type_id: type, branch_id: S.north });
+  const otherTrip = (await start(other.token, 'DM 88-2')).trip;
+  assert.deepEqual(await ok('GET', '/guest/parcels', other.token), []);
+  await no(404, 'POST', `/guest/parcels/${later}/failed`, other.token, { reason: 'x' });
+  await endTrip(trip);
+  await no(409, 'POST', `/guest/parcels/${later}/deliver`, token, { code: 'nope' });
+  const code = (await ok('GET', '/admin/parcels', T.desk)).find((p) => p.id === later).code;
+  await ok('POST', `/guest/parcels/${later}/deliver`, token, { code });
+  const row = (await ok('GET', `/history?date=${new Date().toLocaleDateString('en-CA')}`, T.desk)).find((t) => t.trip_id === trip);
+  assert.deepEqual(row.parcels, { total: 3, delivered: 2, failed: 1, open: 0, kg: 30, cash: 450, differ: 0 });
+  assert.equal(row.riders, null);
+  await endTrip(otherTrip);
+  await ok('POST', `/admin/parcels/${away}/unload`, T.desk);
+
+  // One for people and parcels has both.
+  const both = await make({ type_id: (await ok('POST', '/admin/types', T.boss, { name: 'Both', category: 'mixed', seats: 4, load_kg: 50, needs: ['seats', 'cod'] })).id });
+  const two = await start(both.token, 'DM 88-3');
+  page = await ok('GET', '/guest', both.token);
+  assert.deepEqual([page.parcels, page.live.seats.offered, (await ok('GET', '/guest/seats', both.token)).booking], [true, 4, false]);
+  await endTrip(two.trip);
+});
+
+const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(400, 7)]);
+const raw = async (method, p, token, body) => { const r = await fetch(`${BASE}/api${p}`, { method, headers: { authorization: `Bearer ${token}`, ...(body && { 'content-type': 'image/jpeg' }) }, body }); return { status: r.status, bytes: Buffer.from(await r.arrayBuffer()) }; };
+const goodsPictures = () => db.prepare("SELECT COUNT(*) AS n FROM files WHERE kind = 'goods'").get().n;
+const parcelRow = async (id, token = T.desk) => (await ok('GET', '/admin/parcels', token)).find((p) => p.id === id);
+const counts = (p) => p.items.map((i) => [i.name, i.qty, i.unit, i.loaded, i.received]);
+
+test('the link can carry an order: the driver counts it when loading, and the receiver counts it again', async () => {
+  const type = (await ok('POST', '/admin/types', T.boss, { name: 'Pickup goods', category: 'parcel', load_kg: 100, needs: ['cod'] })).id;
+  const items = [{ name: 'White thread', qty: 10, unit: 'carton' }, { name: 'Rice', qty: 2.5, unit: 'sack' }], order = { items, weight_kg: 60, receiver_name: 'Rahim', receiver_phone: '01711111111', dropoff: 'Mirpur 10' };
+  const ask = (more, instant = {}) => ['POST', '/admin/instant', T.boss, { type_id: type, branch_id: S.north, ...instant, order: { ...order, ...more } }];
+  await no(400, ...ask({ weight_kg: 101 })); // more than the vehicle may carry
+  await no(400, ...ask({ dropoff: '' })); // nobody knows where to
+  assert.equal((await call(...ask({ items: [] }))).status, 400);
+  await no(400, ...ask({}, { type_id: (await ok('POST', '/admin/types', T.boss, { name: 'People only', category: 'passenger', seats: 4 })).id }));
+  await no(400, ...ask({ cod_amount: 5 }, { type_id: S.type })); // this type takes no cash
+
+  const { token, parcel, id } = await ok(...ask({}));
+  assert.deepEqual([parcel.item, parcel.status, parcel.forLink, parcel.senderName, parcel.dropoff, parcel.loadedAt], ['White thread, Rice', 'waiting', true, S.name, 'Mirpur 10', null]);
+  assert.deepEqual(counts(parcel), [['White thread', 10, 'carton', null, null], ['Rice', 2.5, 'sack', null, null]]);
+  assert.deepEqual((await row(id)).carries, [{ id: parcel.id, item: parcel.item }]);
+  const [thread, rice] = parcel.items;
+  assert.equal((await raw('POST', `/admin/parcels/${parcel.id}/items/${thread.id}/photo`, T.desk, Buffer.from('no picture'))).status, 400);
+  assert.equal((await raw('POST', `/admin/parcels/${parcel.id}/items/${thread.id}/photo`, T.southdesk, JPEG)).status, 404);
+  for (let n = 0; n < 2; n++) assert.equal((await raw('POST', `/admin/parcels/${parcel.id}/items/${thread.id}/photo`, T.desk, JPEG)).status, 201);
+  assert.equal(goodsPictures(), 1, 'a better picture takes the place of the first');
+
+  const before = await ok('GET', '/guest', token);
+  assert.deepEqual(before.order, [{ pickup: S.base, dropoff: 'Mirpur 10', weightKg: 60, items }], 'the driver sees what it is about before the start, and nobody’s phone number');
+  const { trip } = await start(token, 'DM 90-1');
+  assert.equal((await ok('GET', '/guest', token)).order, undefined);
+  let [mine] = await ok('GET', '/guest/parcels', token);
+  assert.deepEqual([mine.id, mine.status, mine.items.length, (await live(trip)).trip.load.kg], [parcel.id, 'on_trip', 2, 60]);
+  const picture = await raw('GET', `/guest/parcels/${parcel.id}/pictures/${mine.items[0].photo}`, token);
+  assert.deepEqual([picture.status, picture.bytes.equals(JPEG)], [200, true]);
+
+  // Loading: eight cartons instead of ten.
+  await no(409, 'POST', `/guest/parcels/${parcel.id}/deliver`, token, { items: [{ id: thread.id, n: 10 }, { id: rice.id, n: 2.5 }] }); // count them first
+  await no(400, 'POST', `/guest/parcels/${parcel.id}/count`, token, { items: [{ id: thread.id, n: 8 }] }); // and all of them
+  assert.equal((await raw('POST', `/guest/parcels/${parcel.id}/photo/load`, token, JPEG)).status, 409, 'nothing was counted yet');
+  await ok('POST', `/guest/parcels/${parcel.id}/count`, token, { items: [{ id: thread.id, n: 8 }, { id: rice.id, n: 2.5 }], note: 'Two are wet' });
+  assert.equal((await raw('POST', `/guest/parcels/${parcel.id}/photo/load`, token, JPEG)).status, 201);
+  let seen = await parcelRow(parcel.id);
+  assert.deepEqual([counts(seen), seen.loadNote, seen.differs, seen.loadedAt > 0], [[['White thread', 10, 'carton', 8, null], ['Rice', 2.5, 'sack', 2.5, null]], 'Two are wet', 'open', true]);
+  assert.equal((await raw('GET', `/admin/parcels/${parcel.id}/pictures/${seen.loadPhoto}`, T.desk)).status, 200);
+  assert.deepEqual((await ok('GET', '/admin/parcels/differing', T.desk)).map((p) => p.id), [parcel.id], 'the office is told');
+  assert.deepEqual(await ok('GET', '/admin/parcels/differing', T.southdesk), []);
+  await no(404, 'POST', `/admin/parcels/${parcel.id}/seen`, T.southdesk);
+  await ok('POST', `/admin/parcels/${parcel.id}/seen`, T.desk);
+  assert.deepEqual([(await ok('GET', '/admin/parcels/differing', T.desk)).length, (await parcelRow(parcel.id)).differs], [0, 'seen']);
+
+  // Hand-over: what the receiver got is held against what was loaded, not against the order.
+  await no(409, 'POST', `/guest/parcels/${parcel.id}/deliver`, token, {}); // the receiver counts too
+  await ok('POST', `/guest/parcels/${parcel.id}/deliver`, token, { items: [{ id: thread.id, n: 7 }, { id: rice.id, n: 2.5 }], note: 'One is missing' });
+  assert.equal((await raw('POST', `/guest/parcels/${parcel.id}/photo/handover`, token, JPEG)).status, 201);
+  seen = await parcelRow(parcel.id);
+  assert.deepEqual([seen.status, counts(seen)[0], seen.gotNote, seen.differs, seen.gotPhoto > 0], ['delivered', ['White thread', 10, 'carton', 8, 7], 'One is missing', 'open', true]);
+  const log = (await ok('GET', '/admin/activity', T.desk)).map((a) => a.text);
+  assert.ok(log.some((x) => /White thread 8 of 10 cartons/.test(x)) && log.some((x) => /White thread 7 of 8 cartons/.test(x)), log.slice(0, 6).join('\n'));
+  assert.ok((await ok('GET', `/admin/links/parcel/${parcel.id}`, T.desk)).groups.some((g) => g.title === 'Goods' && g.items.some((i) => i.more.includes('received 7'))));
+  await endTrip(trip);
+  const report = (await ok('GET', `/history?date=${new Date().toLocaleDateString('en-CA')}`, T.desk)).find((t) => t.trip_id === trip);
+  assert.deepEqual(report.parcels, { total: 1, delivered: 1, failed: 0, open: 0, kg: 60, cash: 0, differ: 1 });
+
+  // The pictures go 90 days after the delivery, however old they are.
+  const cleanUp = () => execFileSync('node', ['--input-type=module', '-e', "const { forgetOldPictures } = await import('./src/goods.js'); await forgetOldPictures(); process.exit();"], { env });
+  db.prepare("UPDATE files SET created_at = 1 WHERE kind = 'goods'").run();
+  cleanUp();
+  assert.equal(goodsPictures(), 3);
+
+  // Another driver has nothing to do with it.
+  const other = await make({ type_id: type, branch_id: S.north }), second = (await start(other.token, 'DM 90-2')).trip;
+  for (const [m, p, body] of [['GET', `/pictures/${thread.photo ?? seen.items[0].photo}`], ['POST', '/count', { items: [{ id: thread.id, n: 1 }] }], ['POST', '/photo/handover', JPEG]]) assert.equal((await (body === JPEG ? raw(m, `/guest/parcels/${parcel.id}${p}`, other.token, body) : call(m, `/guest/parcels/${parcel.id}${p}`, other.token, body))).status, 404, p);
+  await endTrip(second);
+  db.prepare('UPDATE parcels SET done_at = 1 WHERE id = ?').run(parcel.id);
+  cleanUp();
+  assert.equal(goodsPictures(), 0);
+});
+
+test('an order outlives its link, and its list is changed, moved and counted anew', async () => {
+  const items = [{ name: 'Chairs', qty: 4, unit: 'piece' }, { name: 'Tables', qty: 1, unit: 'piece' }];
+  const { id, parcel } = await make({ branch_id: S.north, to: { name: 'Savar shop', ...THERE }, order: { items, weight_kg: 90, receiver_name: 'Karim' } });
+  assert.deepEqual([parcel.dropoff, parcel.receiverPhone], ['Savar shop', ''], 'where the trip goes, when nothing else is said');
+  assert.equal((await raw('POST', `/admin/parcels/${parcel.id}/items/${parcel.items[1].id}/photo`, T.desk, JPEG)).status, 201);
+  const had = goodsPictures();
+  await ok('DELETE', `/admin/instant/${id}`, T.boss);
+  assert.deepEqual([(await parcelRow(parcel.id)).status, (await parcelRow(parcel.id)).forLink], ['waiting', false], 'it waits for another trip');
+  await ok('PATCH', `/admin/parcels/${parcel.id}`, T.desk, { items: [{ id: parcel.items[0].id, name: 'Chairs', qty: 6, unit: 'piece' }, { name: 'Lamps', qty: 3, unit: 'piece' }] });
+  let now = await parcelRow(parcel.id);
+  assert.deepEqual([now.item, counts(now).map((x) => x.slice(0, 2)), now.items[0].id, goodsPictures()], ['Chairs, Lamps', [['Chairs', 6], ['Lamps', 3]], parcel.items[0].id, had - 1]);
+  await no(400, 'PATCH', `/admin/parcels/${parcel.id}`, T.desk, { items: [{ id: 999999, name: 'Not ours', qty: 1, unit: 'piece' }] });
+
+  const one = await make({ branch_id: S.north }), two = await make({ branch_id: S.north });
+  const first = (await start(one.token, 'DM 91-1')).trip, second = (await start(two.token, 'DM 91-2')).trip;
+  assert.deepEqual(await ok('GET', '/guest/parcels', one.token), [], 'a link brings only its own order');
+  await ok('POST', `/admin/parcels/${parcel.id}/load`, T.desk, { trip_id: first });
+  const all = (n) => ({ items: now.items.map((i) => ({ id: i.id, n: i.qty + n })) });
+  await ok('POST', `/guest/parcels/${parcel.id}/count`, one.token, all(1));
+  assert.equal((await parcelRow(parcel.id)).differs, 'open', 'more than ordered is a difference too');
+  await ok('POST', `/guest/parcels/${parcel.id}/count`, one.token, all(0)); // counted wrong the first time
+  assert.equal((await parcelRow(parcel.id)).differs, null);
+  await ok('POST', `/admin/trips/${first}/move`, T.boss, { to: second });
+  now = await parcelRow(parcel.id);
+  assert.deepEqual([now.tripId, now.loadedAt, counts(now)[0][3]], [second, null, null], 'the next driver counts for themselves');
+  await ok('POST', `/admin/parcels/${parcel.id}/deliver`, T.desk, { received_by: 'Karim' }); // the office may finish it without a count
+  assert.deepEqual([(await parcelRow(parcel.id)).status, counts(await parcelRow(parcel.id))[0][4]], ['delivered', null]);
+  await endTrip(first); await endTrip(second);
+
+  // A plain parcel takes a list too, and loses its pictures with it.
+  const plain = (await ok('POST', '/admin/parcels', T.desk, { items: [{ name: 'Books', qty: 12, unit: 'piece' }], weight_kg: 5, sender_name: 'Store', receiver_name: 'Rahim', receiver_phone: '01711111111', pickup: 'Depot', dropoff: 'Mirpur' })).id;
+  await no(400, 'POST', '/admin/parcels', T.desk, { weight_kg: 5, sender_name: 'Store', receiver_name: 'Rahim', receiver_phone: '01711111111', pickup: 'Depot', dropoff: 'Mirpur' });
+  const line = (await parcelRow(plain)).items[0].id, kept = goodsPictures();
+  assert.equal((await raw('POST', `/admin/parcels/${plain}/items/${line}/photo`, T.desk, JPEG)).status, 201);
+  await ok('DELETE', `/admin/parcels/${plain}`, T.desk);
+  assert.equal(goodsPictures(), kept);
+});
+
+test('the driver with the link writes down tolls too, when the company works with costs', async () => {
+  const { token } = await make({ branch_id: S.north });
+  await no(409, 'GET', '/guest/costs', token);
+  const { trip } = await start(token, 'DM 99-1');
+  assert.equal((await ok('GET', '/guest', token)).costs, false);
+  await no(403, 'POST', '/guest/costs', token, { kind: 'toll', amount: 60 });
+  await ok('PATCH', '/admin/org', T.boss, { costs: true });
+  assert.equal((await ok('GET', '/guest', token)).costs, true);
+  const { key } = await ok('POST', '/guest/costs', token, { kind: 'toll', amount: 60 });
+  const picture = await fetch(`${BASE}/api/guest/costs/${key}/photo`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'image/jpeg' }, body: Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(300, 7)]) });
+  assert.equal(picture.status, 201);
+  await endTrip(trip);
+  await ok('POST', '/guest/costs', token, { kind: 'case', amount: 500 }); // remembered after the end
+  assert.deepEqual((await ok('GET', '/guest/costs', token)).map((c) => [c.kind, c.photo]), [['case', false], ['toll', true]]);
+  const row = (await ok('GET', `/history?date=${new Date().toLocaleDateString('en-CA')}`, T.boss)).find((t) => t.trip_id === trip);
+  assert.deepEqual(row.spent, { total: 560, toll: 60, case: 500 });
+  const other = await make(), second = (await start(other.token, 'DM 99-2')).trip;
+  assert.deepEqual(await ok('GET', '/guest/costs', other.token), []);
+  await no(404, 'DELETE', `/guest/costs/${key}`, other.token);
+  await endTrip(second);
+  await ok('DELETE', `/guest/costs/${key}`, token);
+  await ok('PATCH', '/admin/org', T.boss, { costs: false });
 });
 
 test('the link opens its own trip and nothing else', async () => {

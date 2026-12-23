@@ -16,6 +16,8 @@ const ORG_LIMIT = (Number(process.env.ORG_FILES_MB) || 100) * 1_000_000; // one 
 const KINDS = {
   logo: { one: true }, avatar: { of: 'user', one: true }, bus: { of: 'bus', one: true },
   bus_paper: { of: 'bus', paper: true }, person_paper: { of: 'user', paper: true }, receipt: { paper: true },
+  cost: { of: 'bus', secret: true }, // of something a driver paid; added in expenses.js
+  goods: { secret: true }, // in a parcel; added and shown in transport.js, with the rights of the parcel
 };
 const kindOf = (k) => (Object.hasOwn(KINDS, k) ? KINDS[k] : null);
 const SELECT = `SELECT f.*, COALESCE(b.id, u.id) AS owner_id, COALESCE(b.branch_id, u.branch_id) AS branch_id, u.role AS owner_role FROM files f
@@ -33,6 +35,7 @@ function rights(u, kind, o) {
     case 'bus_paper': { const yes = may(u, 'buses') && inScope(u, o.branch_id); return { see: yes, edit: yes }; }
     case 'person_paper': { const yes = may(u, 'people') && person; return { see: yes, edit: yes }; }
     case 'receipt': { const yes = u.role === 'admin' && may(u, 'company'); return { see: yes || u.role === 'superadmin', edit: yes }; }
+    case 'cost': return { see: (may(u, 'buses') && inScope(u, o.branch_id)) || o.created_by === u.id, edit: false };
     default: return { see: false, edit: false };
   }
 }
@@ -76,7 +79,7 @@ mediaApi.get('/files/:id', login, async (req, res) => {
   const bytes = f && (await readFile(f.name));
   if (!bytes) return missing(res);
   // A file never changes: a new picture has a new id. So a browser asks once, which saves traffic. Papers are not left on a shared computer.
-  res.set('Cache-Control', KINDS[f.kind].paper ? 'private, no-store' : 'private, max-age=31536000, immutable').type(f.type).send(bytes);
+  res.set('Cache-Control', KINDS[f.kind].paper || KINDS[f.kind].secret ? 'private, no-store' : 'private, max-age=31536000, immutable').type(f.type).send(bytes);
 });
 
 const uploads = rateLimit({ windowMs: 15 * 60_000, limit: 100, keyGenerator: (r) => String(r.user.id), message: { error: 'Too many files at once. Try again in a few minutes.' } });
@@ -95,21 +98,31 @@ async function mayAdd(req, res, next) {
 }
 const about = z.object({ title: z.string().trim().max(80).default(''), until: z.coerce.number().int().min(0).max(4_102_444_800_000).optional() });
 const raw = (limit) => express.raw({ type: () => true, limit });
-const rawPicture = raw(MAX_PICTURE), rawPaper = raw(MAX_PAPER);
+export const rawPicture = raw(MAX_PICTURE);
+const rawPaper = raw(MAX_PAPER);
+/** Keeps the bytes for the organization of `user`: { id }, or an error to answer. */
+export async function addFile(user, kind, { bus = null, person = null, bytes, title = '', until = null }) {
+  const k = KINDS[kind], org = user.orgId, type = typeOf(bytes), owner = bus ?? person;
+  if (!filesOn) return { status: 503, error: 'File storage is not set up yet' };
+  if (!type || (!k.paper && !type.startsWith('image/'))) return { status: 400, error: k.paper ? 'Send a JPEG or PNG picture, or a PDF' : 'Send a JPEG or PNG picture' };
+  const { used } = await get('SELECT COALESCE(SUM(size), 0) AS used FROM files WHERE org_id = ?', org);
+  if (Number(used) + bytes.length > ORG_LIMIT) return { status: 409, error: 'Your organization has used all its room for files. Delete old papers first.' };
+  const name = await saveFile(`${org}/${kind}${owner ? `/${owner}` : ''}`, kind, { bytes, type });
+  try {
+    return await get('INSERT INTO files (org_id,kind,bus_id,user_id,name,type,size,title,until_at,created_by,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?) RETURNING id',
+      org, kind, bus, person, name, type, bytes.length, title, until, user.id, Date.now());
+  } catch (e) { await removeFiles([name]).catch(() => {}); throw e; }
+}
+/** Files by their ids; null and undefined are none. */
+export async function dropFiles(ids) {
+  for (const id of ids.filter(Boolean)) await drop(await all('SELECT id, name FROM files WHERE id = ?', id)).catch((e) => console.error('[files] clean-up:', e.message)); // it must not undo what the person did
+}
 mediaApi.post('/files/:kind/:owner', login, uploads, mayAdd, (req, res, next) => (KINDS[req.params.kind].paper ? rawPaper : rawPicture)(req, res, next), async (req, res) => {
   const { kind } = req.params, k = KINDS[kind], org = req.user.orgId, d = about.safeParse(req.query);
   if (!d.success || (k.paper && !d.data.title)) return res.status(400).json({ error: kind === 'receipt' ? 'Write the transaction ID' : 'Say what it is' });
-  const type = typeOf(req.body);
-  if (!type || (!k.paper && !type.startsWith('image/'))) return res.status(400).json({ error: k.paper ? 'Send a JPEG or PNG picture, or a PDF' : 'Send a JPEG or PNG picture' });
-  const { used } = await get('SELECT COALESCE(SUM(size), 0) AS used FROM files WHERE org_id = ?', org);
-  if (Number(used) + req.body.length > ORG_LIMIT) return res.status(409).json({ error: 'Your organization has used all its room for files. Delete old papers first.' });
   const bus = k.of === 'bus' ? req.owner : null, person = k.of === 'user' ? req.owner : null;
-  const name = await saveFile(`${org}/${kind}${req.owner ? `/${req.owner}` : ''}`, kind, { bytes: req.body, type });
-  let id;
-  try {
-    ({ id } = await get('INSERT INTO files (org_id,kind,bus_id,user_id,name,type,size,title,until_at,created_by,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?) RETURNING id',
-      org, kind, bus, person, name, type, req.body.length, d.data.title, d.data.until ?? null, req.user.id, Date.now()));
-  } catch (e) { await removeFiles([name]).catch(() => {}); throw e; }
+  const { id, error, status } = await addFile(req.user, kind, { bus, person, bytes: req.body, title: d.data.title, until: d.data.until });
+  if (error) return res.status(status).json({ error });
   if (k.one) await drop(await all(`SELECT id, name FROM files WHERE org_id = ? AND kind = ? AND id < ?${bus ? ' AND bus_id = ?' : person ? ' AND user_id = ?' : ''}`, org, kind, id, ...(req.owner ? [req.owner] : [])));
   if (kind === 'logo') toOrg(org, 'config:changed');
   res.status(201).json({ id });
@@ -131,5 +144,5 @@ async function drop(files) {
 }
 /** Files of buses and people that are gone, or that left the organization. */
 export async function forgetLostFiles() {
-  await drop((await all(`${SELECT} WHERE f.kind IN ('avatar','bus','bus_paper','person_paper') AND b.id IS NULL AND u.id IS NULL LIMIT 5000`)));
+  await drop((await all(`${SELECT} WHERE f.kind IN ('avatar','bus','bus_paper','person_paper','cost') AND b.id IS NULL AND u.id IS NULL LIMIT 5000`)));
 }

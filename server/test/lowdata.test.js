@@ -85,3 +85,12 @@ test('the files of the web app come with Brotli, smaller than gzip, to a browser
   assert.ok(br.sent < gz.sent * 0.92, `br ${br.sent}, gzip ${gz.sent}`);
   assert.equal(br.text, plain.text);
 });
+
+test('a page tells other sites which site it is: without that OpenStreetMap sends "access denied" instead of the map', async () => {
+  assert.equal((await fetch(`${BASE}/api/health`)).headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
+});
+
+// The service worker keeps index.html together with the headers it came with, so a browser that was here before never sees a new header.
+test('the page itself says it too, for browsers that keep an old copy of it', () => {
+  assert.match(fs.readFileSync(new URL('../../web/index.html', import.meta.url), 'utf8'), /<meta name="referrer" content="strict-origin-when-cross-origin"/);
+});

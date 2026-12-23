@@ -5,6 +5,7 @@ import { rateLimit } from 'express-rate-limit';
 import { all, get, run, isDuplicate } from './db.js';
 import { papers } from './rules.js';
 import { requireAuth } from './auth.js';
+import { dropFiles } from './media.js';
 import { may, inScope, scopeSql } from './scope.js';
 import { haversine } from './geo.js';
 import { planRoute } from './eta.js';
@@ -54,13 +55,13 @@ export async function fillKm(orgId = null) {
 /** Finished trips that left in this time and really drove. `delay`: seconds late at the last stop, or null. */
 async function driven(orgId, from, to, [scope = '', ...args] = []) {
   const rows = await all(`SELECT x.*, (SELECT s.delay_sec FROM stop_log s WHERE s.org_id = x.org_id AND s.bus_id = x.bus_id AND s.started = x.log ORDER BY s.seq DESC LIMIT 1) AS delay
-    FROM (SELECT d.id, d.org_id, d.branch_id, d.bus_id, d.driver_id, d.route_id, d.start_at, d.ended_at, d.end_reason, d.km, d.walk_on, d.trip_type,
+    FROM (SELECT d.id, d.org_id, d.branch_id, d.bus_id, d.driver_id, d.route_id, d.start_at, d.ended_at, d.end_reason, d.km, d.walk_on, d.got_off, d.trip_type,
         b.name AS bus_name, b.vendor_id, r.name AS route_name, r.bill, u.name AS driver_name,
         (SELECT MAX(t.started) FROM trip_log t WHERE t.org_id = d.org_id AND t.bus_id = d.bus_id AND t.started >= d.created_at AND t.started <= d.ended_at) AS log,
         (SELECT COUNT(*) FROM trip_seats s WHERE s.trip_id = d.id AND s.state = 'boarded') AS boarded
       FROM dispatches d JOIN buses b ON b.id = d.bus_id LEFT JOIN routes r ON r.id = d.route_id LEFT JOIN users u ON u.id = d.driver_id
       WHERE d.org_id = ? AND d.start_at >= ? AND d.start_at < ? AND d.ended_at IS NOT NULL${scope}) x WHERE x.log IS NOT NULL ORDER BY x.start_at DESC`, orgId, from, to, ...args);
-  return rows.map((t) => ({ ...t, riders: Number(t.boarded) + t.walk_on }));
+  return rows.map((t) => ({ ...t, riders: Number(t.boarded) + t.walk_on + t.got_off }));
 }
 const asMonth = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Choose a month').default(() => dateOf(Date.now()).slice(0, 7));
 const monthRange = (m) => { const [y, n] = m.split('-').map(Number); return [new Date(y, n - 1, 1).getTime(), new Date(y, n, 1).getTime()]; };
@@ -171,7 +172,7 @@ fleetApi.get('/admin/reports/fuel', need('buses'), async (req, res) => {
       const own = logs.filter((l) => l.bus_id === b.id), km = Number(trips.find((t) => t.bus_id === b.id)?.km ?? 0), litres = sum(own, (l) => l.litres);
       return { id: b.id, name: b.name, km, litres, cost: sum(own, (l) => l.cost), kmPerL: b.km_per_l ?? null, ...fuelCheck({ km, litres, kmPerL: b.km_per_l }) };
     }),
-    logs: logs.map((l) => ({ id: l.id, at: l.at, busId: l.bus_id, bus: l.bus_name, litres: l.litres, cost: l.cost, odometer: l.odometer, by: l.by_name })),
+    logs: logs.map((l) => ({ id: l.id, at: l.at, busId: l.bus_id, bus: l.bus_name, litres: l.litres, cost: l.cost, odometer: l.odometer, by: l.by_name, file: l.file_id ?? null })),
   });
 });
 
@@ -206,7 +207,7 @@ fleetApi.get('/admin/reports/cost', need('buses'), async (req, res) => {
   const [trips, fuel, costs, vendors] = await Promise.all([
     driven(org, from, to, scope),
     all(`SELECT f.bus_id, f.cost AS amount FROM fuel_logs f JOIN buses b ON b.id = f.bus_id WHERE f.org_id = ? AND f.at >= ? AND f.at < ?${where}`, org, from, to, ...args),
-    all(`SELECT c.*, b.name AS bus_name FROM trip_costs c JOIN buses b ON b.id = c.bus_id WHERE c.org_id = ? AND c.at >= ? AND c.at < ?${where} ORDER BY c.at DESC, c.id DESC`, org, from, to, ...args),
+    all(`SELECT c.*, b.name AS bus_name, u.name AS by_name FROM trip_costs c JOIN buses b ON b.id = c.bus_id LEFT JOIN users u ON u.id = c.created_by WHERE c.org_id = ? AND c.at >= ? AND c.at < ?${where} ORDER BY c.at DESC, c.id DESC`, org, from, to, ...args),
     all('SELECT id, rate FROM vendors WHERE org_id = ?', org),
   ]);
   const { cost, kinds, loose } = share(trips, [...fuel.map((f) => ({ ...f, kind: 'fuel' })), ...costs], new Map(vendors.map((v) => [v.id, v.rate])));
@@ -215,7 +216,7 @@ fleetApi.get('/admin/reports/cost', need('buses'), async (req, res) => {
   res.json({
     month: d.month, trips: trips.length, total, km: Math.round(km), riders, kinds, loose: Math.round(loose),
     routes: [...groups].map(([id, list]) => ({ id: id || null, name: list[0].route_name ?? null, trips: list.length, cost: Math.round(sum(list, (t) => cost.get(t.id))), bill: list[0].bill ?? null })).sort((a, b) => b.trips - a.trips),
-    costs: costs.map((c) => ({ id: c.id, at: c.at, bus: c.bus_name, kind: c.kind, amount: c.amount, note: c.note })),
+    costs: costs.map((c) => ({ id: c.id, at: c.at, bus: c.bus_name, kind: c.kind, amount: c.amount, note: c.note, by: c.by_name ?? null, file: c.file_id ?? null })),
   });
 });
 fleetApi.put('/admin/routes/:id/bill', need('buses'), async (req, res) => {
@@ -247,16 +248,17 @@ fleetApi.post('/driver/fuel', requireAuth(['driver']), rateLimit({ windowMs: 60_
   res.status(201).json(await saveFuel(req, bus.id, d));
 });
 fleetApi.post('/admin/costs', need('buses'), async (req, res) => {
-  const d = parse(z.object({ bus_id: busId, kind: z.enum(['allowance', 'toll', 'maintenance', 'other']), amount: money.min(1), note: z.string().trim().max(200).default(''), at: past }), req.body, res);
+  const d = parse(z.object({ bus_id: busId, kind: z.enum(['allowance', 'toll', 'case', 'maintenance', 'other']), amount: money.min(1), note: z.string().trim().max(200).default(''), at: past }), req.body, res);
   if (!d) return;
   if (!(await ownBus(req, d.bus_id))) return res.status(400).json({ error: 'No such bus' });
   res.status(201).json(await get('INSERT INTO trip_costs (org_id,bus_id,kind,amount,note,at,created_by,created_at) VALUES (?,?,?,?,?,?,?,?) RETURNING id', req.user.orgId, d.bus_id, d.kind, d.amount, d.note, d.at ?? Date.now(), req.user.id, Date.now()));
 });
 for (const [path, table] of [['fuel', 'fuel_logs'], ['costs', 'trip_costs']]) {
   fleetApi.delete(`/admin/${path}/:id`, need('buses'), async (req, res) => {
-    const x = await get(`SELECT x.id, b.branch_id FROM ${table} x JOIN buses b ON b.id = x.bus_id WHERE x.id = ? AND x.org_id = ?`, idOf(req.params.id), req.user.orgId);
+    const x = await get(`SELECT x.id, x.file_id, b.branch_id FROM ${table} x JOIN buses b ON b.id = x.bus_id WHERE x.id = ? AND x.org_id = ?`, idOf(req.params.id), req.user.orgId);
     if (!x || !inScope(req.user, x.branch_id)) return missing(res);
     await run(`DELETE FROM ${table} WHERE id = ?`, x.id);
+    await dropFiles([x.file_id]);
     res.status(204).end();
   });
 }

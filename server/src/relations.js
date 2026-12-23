@@ -1,5 +1,8 @@
 // How things belong together: the rules, the check before a trip, changes to a running trip, regular riders, and what is connected to what.
 import express from 'express';
+import { gotOff } from './carried.js';
+import { spentOn } from './expenses.js';
+import { orgOf } from './orgs.js';
 import { z } from 'zod';
 import { all, get, run, isDuplicate } from './db.js';
 import { requireAuth } from './auth.js';
@@ -9,6 +12,7 @@ import { RULES, LEVELS, rulesOf, routeRules } from './rules.js';
 import { examine, choices } from './checks.js';
 import { note, diff, activity } from './activity.js';
 import { reload, snapshot, parsePlan, stopsFor, activeTrip, legOf, handOver, refreshLoad, loadOfTrip } from './tracking.js';
+import { goodsIn, UNITS } from './goods.js';
 import { TRIP_TYPES, parse, no, answer, idOf, inTurn, runs, layout, taken, ownParcel, putOn, whyNot } from './transport.js';
 import { seatLabels, seatsOut } from './seats.js';
 import { toOrg, busUpdate } from './realtime.js';
@@ -180,7 +184,7 @@ relationsApi.post('/admin/trips/:id/move', need('trips'), async (req, res) => {
       const seat = [r.seat, ...plan.labels].find((s) => plan.labels.includes(s) && !used.has(s));
       if (r.user_id && there.some((x) => x.user_id === r.user_id)) out.left.push(`${r.name}: has a seat there already`);
       else if (!seat || !plan.free(await loadOfTrip(z2.id))) out.left.push(`${r.name || 'A passenger'}: no seat is free`);
-      else { await run("UPDATE trip_seats SET trip_id = ?, seat = ?, state = ?, boarded_at = ? WHERE id = ?", z2.id, seat, ...(r.name ? ['reserved', null] : ['boarded', r.boarded_at]), r.id); out.seats++; }
+      else { await run("UPDATE trip_seats SET trip_id = ?, seat = ?, state = ?, boarded_at = ? WHERE id = ?", z2.id, seat, ...(r.name ? ['reserved', null] : ['boarded', r.boarded_at]), r.id); if (r.state === 'boarded') await gotOff(a.id); out.seats++; }
     }
   }));
   for (const p0 of await all("SELECT id FROM parcels WHERE trip_id = ? AND status IN ('on_trip','failed') ORDER BY id", from.id)) {
@@ -252,6 +256,7 @@ function group(title, all, total) {
 const thing = (kind, x, more = null, tone = null) => x && { kind, id: x.id, name: x.name, more, tone };
 const one = async (kind, sql, value, more) => (value == null ? null : thing(kind, await get(sql.replace('SELECT name', 'SELECT id, name'), value), more));
 const count = async (sql, ...args) => Number((await get(`SELECT COUNT(*) AS n FROM ${sql}`, ...args)).n);
+const PAID = { fuel: 'fuel', toll: 'toll', case: 'traffic case', maintenance: 'repair', allowance: 'allowance', other: 'other' };
 const PARCEL = { waiting: ['waiting', 'plan'], on_trip: ['on a trip', 'wait'], failed: ['not delivered', 'bad'], delivered: ['delivered', 'ok'] };
 const parcelOf = (p) => ({ kind: 'parcel', id: p.id, name: `#${p.id} ${p.item}`, more: `${p.dropoff}, ${PARCEL[p.status][0]}`, tone: PARCEL[p.status][1] });
 /** Trips of a route, a vehicle or a driver, newest first. */
@@ -312,14 +317,15 @@ const LINKS = {
       onDelete: ['the account', routes.length && `the place on ${many(routes.length, 'route')}`], onKeep: [seats.length && 'earlier bookings, with the name only'],
     };
   },
-  async trip(d) {
+  async trip(d, user) {
+    const spent = orgOf(d.org_id).costs && may(user, 'buses') ? (await spentOn('(?)', d.id)).get(d.id) : null;
     const plan = parsePlan(d.plan), [seats, parcels, planned] = await Promise.all([all("SELECT * FROM trip_seats WHERE trip_id = ? AND state <> 'absent' ORDER BY id", d.id), all('SELECT * FROM parcels WHERE trip_id = ? ORDER BY id', d.id), get('SELECT p.id, p.name FROM planned_runs r JOIN trip_plans p ON p.id = r.plan_id WHERE r.trip_id = ?', d.id)]);
     const who = plan?.instant && (await get('SELECT b.name AS bus, b.plate, u.name AS driver, u.phone FROM dispatches d JOIN buses b ON b.id = d.bus_id JOIN users u ON u.id = d.driver_id WHERE d.id = ?', d.id));
     const ENDS = { arrived: 'arrived', driver: 'ended by the driver', admin: 'ended by the office' };
     return {
       name: `Trip ${d.id}`, active: runs(d), busId: d.bus_id, seats: d.seats != null, load: d.load_kg != null,
       instant: !!plan?.instant,
-      facts: [['Left', time(d.start_at)], (d.ended_at || !plan?.open) && [d.ended_at ? 'Ended' : 'Should arrive', d.ended_at ? `${time(d.ended_at)}, ${ENDS[d.end_reason] ?? d.end_reason ?? 'ended'}` : time(d.expected_end)], ['Kind', plan?.instant ? 'instant trip from outside' : d.trip_type], ...(who ? [['Vehicle', `${who.bus}, ${who.plate}`], ['Driver', [who.driver, who.phone].filter(Boolean).join(', ')]] : []), plan?.note && ['Note', plan.note], d.walk_on && ['Without a booking', String(d.walk_on)],
+      facts: [['Left', time(d.start_at)], (d.ended_at || !plan?.open) && [d.ended_at ? 'Ended' : 'Should arrive', d.ended_at ? `${time(d.ended_at)}, ${ENDS[d.end_reason] ?? d.end_reason ?? 'ended'}` : time(d.expected_end)], ['Kind', plan?.instant ? 'instant trip from outside' : d.trip_type], ...(who ? [['Vehicle', `${who.bus}, ${who.plate}`], ['Driver', [who.driver, who.phone].filter(Boolean).join(', ')]] : []), plan?.note && ['Note', plan.note], d.walk_on && ['Without a booking', String(d.walk_on)], d.got_off && ['Got off on the way', String(d.got_off)], spent && ['Spent', `৳${spent.total} (${Object.entries(spent).filter(([k]) => k !== 'total').map(([k, n]) => `${PAID[k]} ৳${n}`).join(', ')})`],
         ...(plan?.legs ?? []).map((l) => ['Before that', `${l.bus} with ${l.driver}, until ${time(l.until)}${l.reason ? `: ${l.reason}` : ''}`])],
       groups: [group('Driven by', [await one('route', ROUTE, d.route_id, d.direction === 'outgoing' ? 'from the base' : 'to the base'), !who && (await one('bus', BUS, d.bus_id, 'vehicle')), !who && (await one('person', PERSON, d.driver_id, 'driver')), planned && thing('plan', planned, 'its schedule')]),
         { title: 'Riders', total: seats.length, items: seats.map((s) => ({ kind: s.user_id ? 'person' : null, id: s.user_id, booking: s.id, name: s.name || 'Passenger', more: [`seat ${s.seat}`, s.state, s.stop_name].filter(Boolean).join(', '), tone: s.state === 'boarded' ? 'ok' : null })) }, group('Parcels', parcels.map(parcelOf))],
@@ -327,10 +333,12 @@ const LINKS = {
     };
   },
   async parcel(p) {
+    const goods = await goodsIn(p.id), counts = (g) => [`ordered ${g.qty} ${UNITS[g.unit][g.qty === 1 ? 0 : 1]}`, g.loaded != null && `loaded ${g.loaded}`, g.received != null && `received ${g.received}`].filter(Boolean).join(', ');
+    const right = (g) => (g.loaded ?? g.qty) === g.qty && (g.received ?? g.loaded ?? g.qty) === (g.loaded ?? g.qty);
     const d = p.trip_id && (await get('SELECT * FROM dispatches WHERE id = ?', p.trip_id));
     return {
-      name: `#${p.id} ${p.item}`, facts: [['Status', PARCEL[p.status][0]], ['From', p.pickup], ['To', p.dropoff], ['Weight', `${p.weight_kg} kg`], p.cod_amount > 0 && ['Cash to take', `৳${p.cod_amount}`], p.received_by && ['Received by', p.received_by], p.note && ['Note', p.note]],
-      groups: [group('Goes with', [await one('route', ROUTE, p.route_id, 'its route'), d && { kind: 'trip', id: d.id, name: `Trip ${d.id}`, more: time(d.start_at), tone: runs(d) ? 'ok' : null }, d && (await one('bus', BUS, d.bus_id, 'vehicle')), d && (await one('person', PERSON, d.driver_id, 'driver'))])], onDelete: [], onKeep: [],
+      name: `#${p.id} ${p.item}`, facts: [['Status', PARCEL[p.status][0]], ['From', p.pickup], ['To', p.dropoff], ['Weight', `${p.weight_kg} kg`], p.cod_amount > 0 && ['Cash to take', `৳${p.cod_amount}`], p.received_by && ['Received by', p.received_by], p.note && ['Note', p.note], p.load_note && ['Driver, when loading', p.load_note], p.got_note && ['Driver, at the hand-over', p.got_note]],
+      groups: [{ title: 'Goods', total: goods.length, items: goods.map((g) => ({ kind: null, id: g.id, name: g.name, more: counts(g), tone: right(g) ? null : 'bad' })) }, group('Goes with', [await one('route', ROUTE, p.route_id, 'its route'), d && { kind: 'trip', id: d.id, name: `Trip ${d.id}`, more: time(d.start_at), tone: runs(d) ? 'ok' : null }, d && (await one('bus', BUS, d.bus_id, 'vehicle')), d && (await one('person', PERSON, d.driver_id, 'driver'))])], onDelete: [], onKeep: [],
     };
   },
   async type(t, user) {

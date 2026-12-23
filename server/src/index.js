@@ -15,8 +15,10 @@ import { superApi } from './super.js';
 import { attach, toOrg, busUpdate, welcome, dropOrg } from './realtime.js';
 import { filesIn } from './files.js';
 import { mediaApi, forgetLostFiles } from './media.js';
+import { expensesApi } from './expenses.js';
 import { branchApi } from './branches.js';
 import { transportApi, forgetOldProof } from './transport.js';
+import { forgetOldPictures } from './goods.js';
 import { plannerApi, startPlanner } from './planner.js';
 import { fleetApi, fillKm } from './fleet.js';
 import { relationsApi } from './relations.js';
@@ -47,7 +49,8 @@ const origins = extraOrigins.length || process.env.NODE_ENV === 'production' ? [
 
 const app = express();
 app.set('trust proxy', 1);
-app.use(helmet({ contentSecurityPolicy: false }));
+// The map's pictures: OpenStreetMap answers 403 to a page that does not say which site it is. Only the site is told, never the page.
+app.use(helmet({ contentSecurityPolicy: false, referrerPolicy: { policy: 'strict-origin-when-cross-origin' } }));
 app.use(cors({ origin: origins }));
 app.use(express.json({ limit: '50kb' }));
 // Slow or costly mobile data: answers bigger than 1 KB (routes with their roads, the day's trips) go zipped, about 5x smaller.
@@ -107,6 +110,7 @@ app.use('/api', transportApi);
 app.use('/api', mediaApi);
 app.use('/api', plannerApi);
 app.use('/api', fleetApi);
+app.use('/api', expensesApi);
 app.use('/api', relationsApi);
 app.use('/api/guest', guestApi); // the only thing an instant link opens
 app.use('/api', placesApi);
@@ -138,7 +142,7 @@ onWaiting((org) => toOrg(org, 'waiting', counts(org)));
 riders.onRiders((org) => toOrg(org, 'riders', riders.summary(org)));
 // Requests of a customer whose time is over are refused at once; this closes the connections that are still open.
 setInterval(() => { for (const o of allOrgs()) if (billingOf(o).state === 'expired') dropOrg(o.id); }, 60_000).unref();
-const cleanUp = () => forgetOldProof().then(forgetLostFiles).then(forgetActivity).catch((e) => console.error('[files] clean-up:', e.message));
+const cleanUp = () => forgetOldProof().then(forgetOldPictures).then(forgetLostFiles).then(forgetActivity).catch((e) => console.error('[files] clean-up:', e.message));
 cleanUp();
 setInterval(cleanUp, 86_400_000).unref();
 startPlanner();

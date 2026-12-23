@@ -12,6 +12,7 @@ import { dayOf, endOfDay, lastDayOf, shiftDay } from './DayPicker.jsx';
 import Table, { Cell } from './Table.jsx';
 import Modal from './Modal.jsx';
 import ConfirmModal from './ConfirmModal.jsx';
+import { Pic } from './media.jsx';
 
 const many = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
 const monthName = (m) => new Date(`${m}-15T12:00:00`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
@@ -21,6 +22,13 @@ const useMonth = () => useState(() => dayOf(Date.now()).slice(0, 7));
 const branchOf = (place) => (place.branch ? `&branch=${place.id}` : '');
 /** The day that something was bought, as a time on that day; nothing for today, then the server takes now. */
 const timeOn = (d) => (!d || d === dayOf(Date.now()) ? undefined : endOfDay(d) - 43_200_000);
+
+/** The picture that a driver took of what they paid. */
+function Receipt({ id, title }) {
+  const [open, setOpen] = useState(false);
+  if (!id) return '—';
+  return <><button className="ghost small" onClick={() => setOpen(true)}>See it</button>{open && <Modal title={title} wide onClose={() => setOpen(false)}><Pic id={id} alt={title} className="proof-pic"><p className="muted">Loading…</p></Pic></Modal>}</>;
+}
 
 // ---------- vendors ----------
 export const Delay = ({ sec }) => (sec == null ? <span className="muted">Not known</span> : <span className={`pill ${sec > 120 ? 'wait' : 'ok'}`}>{fmtDelay(sec)}</span>);
@@ -147,7 +155,7 @@ export function Fuel() {
       ]} />
       <h2 className="gap">Entries</h2>
       <Table rows={data?.logs ?? []} rowKey={(l) => l.id} search="Search a bus or person" empty="No fuel written down. Drivers can do it on their own screen." columns={[
-        { key: 'at', label: 'Date', cell: (l) => <strong>{day(l.at)}</strong> }, { key: 'bus', label: 'Bus' }, { key: 'litres', label: 'Fuel', cell: (l) => litres(l.litres) }, { key: 'cost', label: 'Paid', cell: (l) => taka(l.cost) }, { key: 'odometer', label: 'Odometer', cell: (l) => (l.odometer == null ? '—' : `${l.odometer} km`) }, { key: 'by', label: 'Written by' },
+        { key: 'at', label: 'Date', cell: (l) => <strong>{day(l.at)}</strong> }, { key: 'bus', label: 'Bus' }, { key: 'litres', label: 'Fuel', cell: (l) => litres(l.litres) }, { key: 'cost', label: 'Paid', cell: (l) => taka(l.cost) }, { key: 'odometer', label: 'Odometer', cell: (l) => (l.odometer == null ? '—' : `${l.odometer} km`) }, { key: 'by', label: 'Written by' }, { key: 'file', label: 'Picture', value: (l) => (l.file ? 1 : 0), cell: (l) => <Receipt id={l.file} title={`${litres(l.litres)}, ${taka(l.cost)}, ${l.bus}`} /> },
         { key: 'x', label: '', cell: (l) => <button className="ghost small" aria-label={`Delete the fuel of ${l.bus}, ${day(l.at)}`} onClick={() => setAsk(l)}>✕</button> },
       ]} />
       {adding && <Spend title="Write down fuel" fuel buses={list} onClose={() => setAdding(false)} onDone={() => { setAdding(false); reload(); }} />}
@@ -156,7 +164,7 @@ export function Fuel() {
   );
 }
 
-const KIND = { fuel: 'Fuel', rent: 'Vendor rent', allowance: 'Driver allowance', toll: 'Toll', maintenance: 'Maintenance', other: 'Other' };
+const KIND = { fuel: 'Fuel', rent: 'Vendor rent', allowance: 'Driver allowance', toll: 'Toll', case: 'Traffic case', maintenance: 'Maintenance', other: 'Other' };
 /** One amount of money for a bus: fuel, or another cost. */
 function Spend({ title, fuel, buses, onClose, onDone }) {
   const [f, setF] = useState({ bus: buses[0]?.busId ?? '', litres: '', amount: '', odometer: '', kind: 'allowance', note: '', on: dayOf(Date.now()) });
@@ -173,7 +181,7 @@ function Spend({ title, fuel, buses, onClose, onDone }) {
       <form className="builder" onSubmit={submit}>
         <div className="pair"><label>Bus<select value={f.bus} onChange={set('bus')} required>{buses.map((b) => <option key={b.busId} value={b.busId}>{b.name}</option>)}</select></label><label>Date<input type="date" value={f.on} max={dayOf(Date.now())} onChange={set('on')} required /></label></div>
         {fuel ? <div className="pair"><label>Litres<input type="number" step="0.1" min="0.1" max="2000" value={f.litres} onChange={set('litres')} required /></label><label>Paid (৳)<input type="number" min="0" value={f.amount} onChange={set('amount')} required /></label></div>
-          : <div className="pair"><label>What for<select value={f.kind} onChange={set('kind')}>{['allowance', 'toll', 'maintenance', 'other'].map((k) => <option key={k} value={k}>{KIND[k]}</option>)}</select></label><label>Amount (৳)<input type="number" min="1" value={f.amount} onChange={set('amount')} required /></label></div>}
+          : <div className="pair"><label>What for<select value={f.kind} onChange={set('kind')}>{['allowance', 'toll', 'case', 'maintenance', 'other'].map((k) => <option key={k} value={k}>{KIND[k]}</option>)}</select></label><label>Amount (৳)<input type="number" min="1" value={f.amount} onChange={set('amount')} required /></label></div>}
         {fuel ? <label>Odometer, km (optional)<input type="number" min="0" value={f.odometer} onChange={set('odometer')} /></label> : <label>Note (optional)<input value={f.note} onChange={set('note')} maxLength={200} /></label>}
         {err && <div className="error" role="alert">{err}</div>}
         <div className="row end"><button type="button" className="ghost" onClick={onClose}>Cancel</button><button disabled={busy}>{busy ? 'Saving…' : 'Save'}</button></div>
@@ -218,7 +226,7 @@ export function Cost() {
       ]} />
       <p className="muted small">The costs of a bus are divided over its trips by distance. Fuel comes from the fuel check, vendor rent from the price per trip.</p>
       {data?.costs.length > 0 && <Table rows={data.costs} rowKey={(c) => c.id} columns={[
-        { key: 'at', label: 'Date', cell: (c) => <strong>{day(c.at)}</strong> }, { key: 'bus', label: 'Bus' }, { key: 'kind', label: 'What for', value: (c) => KIND[c.kind] }, { key: 'amount', label: 'Amount', cell: (c) => taka(c.amount) }, { key: 'note', label: 'Note', value: (c) => c.note || null },
+        { key: 'at', label: 'Date', cell: (c) => <strong>{day(c.at)}</strong> }, { key: 'bus', label: 'Bus' }, { key: 'kind', label: 'What for', value: (c) => KIND[c.kind] }, { key: 'amount', label: 'Amount', cell: (c) => taka(c.amount) }, { key: 'note', label: 'Note', value: (c) => c.note || null }, { key: 'by', label: 'Written by' }, { key: 'file', label: 'Picture', value: (c) => (c.file ? 1 : 0), cell: (c) => <Receipt id={c.file} title={`${KIND[c.kind]}, ${taka(c.amount)}, ${c.bus}`} /> },
         { key: 'x', label: '', cell: (c) => <button className="ghost small" aria-label={`Delete ${KIND[c.kind]} of ${c.bus}`} onClick={() => setAsk(c)}>✕</button> },
       ]} />}
       {adding && <Spend title="Write down a cost" buses={list} onClose={() => setAdding(false)} onDone={() => { setAdding(false); reload(); }} />}

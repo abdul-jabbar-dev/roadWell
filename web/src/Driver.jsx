@@ -8,11 +8,15 @@ import { isGoodFix, speedBetween, smoothParked, MAX_ERROR_M } from './accuracy.j
 import { HEARTBEAT_MS, ROUGH_MS, shouldResend } from './heartbeat.js';
 import { pathOf } from './line.js';
 import DriverPassengers from './DriverPassengers.jsx';
-import DriverParcels, { useMyParcels } from './DriverParcels.jsx';
-import { useLang, numberIn, distanceIn, clockIn, plainDigits } from './guestWords.js';
+import DriverParcels, { useMyParcels, account } from './DriverParcels.jsx';
+import DriverCosts from './DriverCosts.jsx';
+import { useLang, numberIn, distanceIn, clockIn } from './guestWords.js';
 import { DRIVER_WORDS, troubleOf, say } from './driverWords.js';
 import OfficeMessage from './OfficeMessage.jsx';
 import Sos from './Sos.jsx';
+import { usePhone } from './usePhone.js';
+import StayAwake from './StayAwake.jsx';
+import { askNotice } from './rideNotice.js';
 import Tester from './Tester.jsx';
 import { tester, useTester } from './tester.js';
 
@@ -27,7 +31,8 @@ const save = (trip, box = []) => { try { if (trip) localStorage.setItem(KEY, JSO
 const native = Capacitor.isNativePlatform();
 const BackgroundGeolocation = native ? registerPlugin('BackgroundGeolocation') : null;
 
-export default function Driver({ focus }) {
+/** `covered`: another page lies over this one. */
+export default function Driver({ focus, covered }) {
   const [me, setMe] = useState(null);
   const [sharing, setSharing] = useState(false);
   const [status, setStatus] = useState('');
@@ -35,11 +40,12 @@ export default function Driver({ focus }) {
   const [lang] = useLang(), t = DRIVER_WORDS[lang];
   const [tab, setTab] = useState(null); // people or parcels; until one is chosen, the first that the trip has
   const [onMap, setOnMap] = useState(false); // on a phone the map is a tab of its own
+  const [dark, setDark] = useState(false); // the black screen is over everything
+  const phone = usePhone();
   const [asking, setAsking] = useState(false); // "End the trip?" is on the screen
-  const { lines, lineOf, list, connected, socket, version, messages, confirm } = useLiveBuses();
+  const { lines, lineOf, list, connected, socket, version, messages, confirm, waiting } = useLiveBuses();
   const tt = useTester(), { costs } = useOrg();
   const watch = useRef(null);
-  const wake = useRef(null);
   const last = useRef(null); // { fix, at, sentAt }
   const beat = useRef(null);
   const hasTrip = useRef(false);
@@ -61,16 +67,6 @@ export default function Driver({ focus }) {
     if (left.length) { box.current = left; behind.current = true; setEnding(left.some((x) => x.k === 'end')); }
     return () => stop(!hasTrip.current);
   }, []); // eslint-disable-line
-
-  // The browser drops the wake lock whenever the tab is hidden, so take it again on return.
-  useEffect(() => {
-    const relock = async () => {
-      if (native || document.visibilityState !== 'visible' || watch.current == null) return;
-      try { wake.current = await navigator.wakeLock?.request('screen'); } catch { /* optional */ }
-    };
-    document.addEventListener('visibilitychange', relock);
-    return () => document.removeEventListener('visibilitychange', relock);
-  }, []);
 
   /** The office is told once, when it begins. The next good position says that it is over. */
   function lost(now) {
@@ -207,7 +203,10 @@ export default function Driver({ focus }) {
   async function startWeb() {
     if (!navigator.geolocation) return setStatus('failed');
     startHeartbeat(sendWeb);
-    try { wake.current = await navigator.wakeLock?.request('screen'); } catch { /* optional */ }
+    watchWeb();
+  }
+
+  function watchWeb() {
     watch.current = navigator.geolocation.watchPosition(
       (p) => onFix({ lat: p.coords.latitude, lng: p.coords.longitude, speed: p.coords.speed ?? null, heading: p.coords.heading ?? null, accuracy: p.coords.accuracy ?? null, ts: p.timestamp }, sendWeb),
       (err) => {
@@ -218,6 +217,13 @@ export default function Driver({ focus }) {
       },
       { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 },
     );
+  }
+
+  /** After the page was away a browser may leave the old watch dead. */
+  function lookAgain() {
+    if (typeof watch.current !== 'number') return;
+    navigator.geolocation.clearWatch(watch.current);
+    watchWeb();
   }
 
   // Tester mode: the made-up positions go the same way as real ones. watch.current = 'fake' so that stop() knows we are sharing.
@@ -251,7 +257,6 @@ export default function Driver({ focus }) {
       else navigator.geolocation.clearWatch(watch.current);
     }
     watch.current = null;
-    wake.current?.release?.();
     setSharing(false);
     setAsking(false);
     setFix(null);
@@ -324,12 +329,13 @@ export default function Driver({ focus }) {
             {!sharing && <p>{t.startsAt}: <strong>{clockIn(lang, trip.startAt)}</strong></p>}
             {line?.note && <p className="go-note">{line.note}</p>}
           </section>}
-          {!sharing && !ending && me?.bus && (trip || !(finished || me.resume)) && <button className="go-button" onClick={start}>{trip && !mine.waiting ? t.resume : t.start}</button>}
+          {!sharing && !ending && me?.bus && (trip || !(finished || me.resume)) && <button className="go-button" onClick={() => { askNotice(); start(); }}>{trip && !mine.waiting ? t.resume : t.start}</button>}
           {!sharing && !trip && me?.resume && <button className="go-button plain" onClick={resumeTrip}>↻ {t.goOn}<small>{me.resume.routeName}</small></button>}
           {status && <p className="go-error" role="alert">{say(t, lang, status)}</p>}
 
-          {trip && end && <div className="go-figures">
-            <div><span>{shown === 'people' && next ? next.name : t.left}</span><strong>{shown === 'people' && next ? (minutes == null ? distanceIn(lang, next.meters) : minutes < 1 ? t.nearly : `${n(minutes)} ${t.minutes}`) : distanceIn(lang, end.meters)}</strong></div>
+          {trip && (end || (sharing && fix)) && <div className="go-figures">
+            {sharing && fix && <div><span>{t.speed}</span><strong>{n(Math.round((fix.speed ?? 0) * 3.6))} <small>{t.kmh}</small></strong></div>}
+            {end && <div><span>{shown === 'people' && next ? next.name : t.left}</span><strong>{shown === 'people' && next ? (minutes == null ? distanceIn(lang, next.meters) : minutes < 1 ? t.nearly : `${n(minutes)} ${t.minutes}`) : distanceIn(lang, end.meters)}</strong></div>}
             {trip.arrival && <div><span>{t.arrives}</span><strong>{clockIn(lang, trip.arrival)}</strong></div>}
           </div>}
           {trip && sharing && <div className="go-tells" role="group">
@@ -339,11 +345,11 @@ export default function Driver({ focus }) {
           </div>}
           {trip && sharing && (broken || ['jam', 'accident'].includes(mine.report?.kind)) && <p className="go-hint">{t.told}</p>}
           {me?.bus && (sharing || trip) && <Sos t={t} send={() => api('/driver/sos', { method: 'POST' })} />}
+          {sharing && !native && <StayAwake t={t} lang={lang} title={title} good={state === 'live'} onBack={lookAgain} onDark={setDark} />}
 
-          {trip && shown === 'people' && <DriverPassengers key={tripId} bus={mine} stops={stops} t={t} lang={lang} onSpace={setBusStatus} />}
+          {trip && shown === 'people' && <DriverPassengers key={tripId} bus={mine} stops={stops} waiting={waiting} t={t} lang={lang} onSpace={setBusStatus} />}
           {shown === 'parcels' && <DriverParcels mine={parcels} stops={stops} next={next} t={t} lang={lang} />}
-          {costs && me?.bus && <Fuel t={t} lang={lang} />}
-          {sharing && !native && <p className="go-hint">{t.screen}</p>}
+          {costs && me?.bus && <DriverCosts send={account} t={t} lang={lang} />}
         </div>
 
         {sharing && <div className="dr-end">{asking
@@ -351,36 +357,8 @@ export default function Driver({ focus }) {
           : <button className="go-button stop" onClick={() => setAsking(true)}>{t.end}</button>}</div>}
       </aside>
 
-      <Suspense fallback={<div className="mapwrap" />}><BusMap lines={lines} lineOf={lineOf} buses={buses} focus={focus} mainRoute={mine?.routeId} myBusId={myBusId} autoFollow={sharing ? myBusId : null} labels
+      <Suspense fallback={<div className="mapwrap" />}><BusMap asleep={covered || dark || (phone && !onMap)} lines={lines} lineOf={lineOf} buses={buses} focus={focus} mainRoute={mine?.routeId} myBusId={myBusId} autoFollow={sharing ? myBusId : null} labels
         draw={me?.developer && tt.on && tt.mode === 'drawn' ? { on: tt.drawing, points: tt.drawn.points, onAdd: tester.addPoint } : null} /></Suspense>
     </div>
-  );
-}
-
-/** The driver writes down what went into the tank. */
-function Fuel({ t, lang }) {
-  const [open, setOpen] = useState(false);
-  const [f, setF] = useState({ litres: '', cost: '', odometer: '' });
-  const [text, setText] = useState('');
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const field = (k) => ({ inputMode: 'decimal', autoComplete: 'off', value: f[k], onChange: (e) => setF({ ...f, [k]: plainDigits(e.target.value).replace(/[^\d.]/g, '') }) });
-  async function submit(e) {
-    e.preventDefault(); setBusy(true); setError('');
-    try {
-      await api('/driver/fuel', { method: 'POST', body: { litres: Number(f.litres), cost: Number(f.cost), odometer: f.odometer ? Number(f.odometer) : null } });
-      setText(`✓ ${t.saved}: ${numberIn(lang, f.litres)}`); setF({ litres: '', cost: '', odometer: '' }); setOpen(false);
-    } catch (e2) { setError(troubleOf(e2)); }
-    setBusy(false);
-  }
-  return (
-    <>
-      {!open && <button className="dr-no" onClick={() => { setText(''); setOpen(true); }}>⛽ {t.fuel}</button>}
-      {open && <form className="dr-card dr-fuel" noValidate onSubmit={submit}>
-        <label>{t.litres}<input {...field('litres')} /></label><label>{t.paid}<input {...field('cost')} /></label><label>{t.odometer}<input {...field('odometer')} /></label>
-        {error && <p className="go-error" role="alert">{say(t, lang, error)}</p>}
-        <button className="go-button" disabled={busy || !(Number(f.litres) > 0) || f.cost === ''}>{busy ? t.saving : t.save}</button><button type="button" className="dr-no" onClick={() => setOpen(false)}>{t.back}</button></form>}
-      {text && <p className="go-hint" role="status">{text}</p>}
-    </>
   );
 }

@@ -2,6 +2,7 @@
 import { randomInt } from 'node:crypto';
 import express from 'express';
 import { z } from 'zod';
+import { rateLimit } from 'express-rate-limit';
 import { all, get, run, isDuplicate, bool } from './db.js';
 import { orgOf } from './orgs.js';
 import { requireAuth } from './auth.js';
@@ -12,7 +13,10 @@ import { seatLabels, seatsOut, offeredSeats, freeSeats } from './seats.js';
 import { toOrg, busUpdate } from './realtime.js';
 import { rulesOf, routeRules } from './rules.js';
 import { note, diff } from './activity.js';
+import { gotOff, countOff, parcelBack } from './carried.js';
 import { readFile, removeFiles, typeOf } from './files.js';
+import { rawPicture, addFile, dropFiles } from './media.js';
+import { goodsField, countField, goodsOf, goodsIn, itemView, titleOf, listOf, saveGoods, counted, offIn, writeCount, forgetCount, pictureIn, picturesOf } from './goods.js';
 
 export const transportApi = express.Router();
 const anyUser = requireAuth(), adminLogin = requireAuth(['admin']);
@@ -185,10 +189,11 @@ function seatMap(t, user) {
     ...(!rider && { absent: rows.filter((r) => r.state === 'absent').map(show) }),
   } };
 }
-transportApi.get('/trips/:id/seats', anyUser, async (req, res) => {
+const showSeats = async (req, res) => {
   const t = await aboard(idOf(req.params.id));
   answer(res, mayTouch(req.user, t?.d, false) ? seatMap(t, req.user) : noTrip);
-});
+};
+transportApi.get('/trips/:id/seats', anyUser, showSeats);
 
 /** Give someone a seat: this one, or the first that is free. The caller holds the turn of the trip. */
 async function seat(t, who, wanted) {
@@ -226,6 +231,7 @@ transportApi.post('/trips/:id/seat', requireAuth(['rider']), async (req, res) =>
 /** Takes one booking away. */
 async function free(t, row) {
   await run('DELETE FROM trip_seats WHERE id = ?', row.id);
+  if (row.state === 'boarded') await gotOff(t.d.id, row.boarded_at);
   t.rows = t.rows.filter((r) => r !== row);
   publish(t);
 }
@@ -243,7 +249,7 @@ transportApi.post('/trips/:id/seats', anyUser, async (req, res) => {
   if (b) await inTrip(req, res, (t) => seat(t, { name: b.name }, b.seat));
 });
 // One tap on the seat plan: somebody without a booking sits there, or not any more. Says how it is, not what to change, so a message that comes twice does no harm.
-transportApi.put('/trips/:id/seats/:seat', anyUser, async (req, res) => {
+const tapSeat = async (req, res) => {
   const b = parse(z.object({ taken: z.boolean() }), req.body, res), label = String(req.params.seat).toUpperCase();
   if (b) await inTrip(req, res, async (t) => {
     const now = present(t).find((r) => r.seat === label);
@@ -253,8 +259,9 @@ transportApi.put('/trips/:id/seats/:seat', anyUser, async (req, res) => {
       if (r.error) return r;
     } else if (!b.taken && now) await free(t, now);
   });
-});
-transportApi.patch('/trips/:id/seats/:booking', anyUser, async (req, res) => {
+};
+transportApi.put('/trips/:id/seats/:seat', anyUser, tapSeat);
+const markBooking = async (req, res) => {
   const b = parse(z.object({ seat: seatSchema.optional(), state: z.enum(['reserved', 'boarded', 'absent']).optional() }), req.body, res);
   if (b) await inTrip(req, res, async (t) => {
     const { d, plan } = t, cur = t.rows.find((r) => r.id === idOf(req.params.booking));
@@ -275,7 +282,8 @@ transportApi.patch('/trips/:id/seats/:booking', anyUser, async (req, res) => {
     Object.assign(cur, next);
     publish(t);
   });
-});
+};
+transportApi.patch('/trips/:id/seats/:booking', anyUser, markBooking);
 transportApi.delete('/trips/:id/seats/:booking', anyUser, (req, res) => inTrip(req, res, async (t) => {
   const row = t.rows.find((r) => r.id === idOf(req.params.booking));
   if (!row) return no(404, 'No such booking');
@@ -283,16 +291,20 @@ transportApi.delete('/trips/:id/seats/:booking', anyUser, (req, res) => inTrip(r
   return done;
 }));
 /** People on board who have no seat of their own. Sent as the whole number, so a message that comes twice does no harm. */
-transportApi.post('/trips/:id/walk-on', anyUser, async (req, res) => {
+const countStanding = async (req, res) => {
   const b = parse(z.object({ count: z.number().int().min(0).max(300) }), req.body, res);
   if (b) await inTrip(req, res, async (t) => {
     if (!runs(t.d)) return overNow;
     await run('UPDATE dispatches SET walk_on = ? WHERE id = ?', b.count, t.d.id);
+    await countOff(t.d.id, t.d.walk_on, b.count);
     t.d.walk_on = b.count;
     publish(t);
     return t.plan ? undefined : done; // people are counted on a trip without a seat plan too
   });
-});
+};
+transportApi.post('/trips/:id/walk-on', anyUser, countStanding);
+/** What a driver does with the seats, also for the one with a link (instant.js). They need `req.user` and the trip in `req.params.id`. */
+export const driverSeats = { showSeats, tapSeat, markBooking, countStanding };
 
 transportApi.put('/admin/buses/:id/seats-out', need('buses'), async (req, res) => {
   const b = parse(z.object({ seats: z.array(seatSchema).max(200) }), req.body, res);
@@ -315,23 +327,38 @@ const text = (max) => z.string().trim().min(1).max(max);
 const phoneNumber = z.string().trim().regex(/^\+?[\d -]{6,20}$/, 'Enter a valid phone number');
 const parcelFields = {
   item: text(120), weight_kg: z.number().positive().max(100_000), sender_name: text(80), sender_phone: z.union([z.literal(''), phoneNumber]),
-  receiver_name: text(80), receiver_phone: phoneNumber, pickup: text(120), dropoff: text(120), cod_amount: z.number().int().min(0).max(10_000_000),
+  receiver_name: text(80), receiver_phone: z.union([z.literal(''), phoneNumber]), pickup: text(120), dropoff: text(120), cod_amount: z.number().int().min(0).max(10_000_000),
   route_id: z.number().int().positive().nullable(), direction: z.enum(['incoming', 'outgoing']).nullable(),
   secure: z.boolean(), // the driver needs the code of the receiver
 };
 const COLUMNS = Object.keys(parcelFields);
+/** A new parcel: named by the office, or by its list of goods. */
+const newParcel = z.object({
+  ...parcelFields, item: z.string().trim().max(120).default(''), items: goodsField.default([]), receiver_phone: phoneNumber, sender_phone: parcelFields.sender_phone.default(''), cod_amount: parcelFields.cod_amount.default(0),
+  route_id: parcelFields.route_id.default(null), direction: parcelFields.direction.default(null), secure: parcelFields.secure.optional(), branch_id: z.number().int().nullable().optional(),
+});
+/** What a link of an instant trip can carry (instant.js). What is left out is known there. */
+export const orderField = newParcel.pick({ weight_kg: true, receiver_name: true, cod_amount: true, secure: true }).extend({
+  items: goodsField.min(1), receiver_phone: parcelFields.receiver_phone.default(''), pickup: z.string().trim().max(120).default(''), dropoff: z.string().trim().max(120).default(''),
+});
 const stored = (v) => (typeof v === 'boolean' ? bool(v) : v);
 const nameOfRoute = async (id) => (id == null ? null : (await get('SELECT name FROM routes WHERE id = ?', id))?.name);
 const MAX_TRIES = 5;
-const JOINED = `SELECT p.*, d.ended_at AS trip_ended, d.driver_id, d.bus_id, d.plan AS trip_plan, b.name AS bus_name, u.name AS driver_name, r.name AS route_name FROM parcels p
+const JOINED = `SELECT p.*, d.ended_at AS trip_ended, d.driver_id, d.bus_id, d.plan AS trip_plan, b.name AS bus_name, u.name AS driver_name, r.name AS route_name,
+    i.trip_id AS link_trip, i.cancelled_at AS link_cancelled, i.expires_at AS link_until FROM parcels p
+  LEFT JOIN instant_trips i ON i.id = p.instant_id
   LEFT JOIN routes r ON r.id = p.route_id
   LEFT JOIN dispatches d ON d.id = p.trip_id LEFT JOIN buses b ON b.id = d.bus_id LEFT JOIN users u ON u.id = d.driver_id`;
-const forDriver = (p) => ({
+const forDriver = (p, items) => ({
   id: p.id, item: p.item, weightKg: p.weight_kg, senderName: p.sender_name, senderPhone: p.sender_phone, receiverName: p.receiver_name, receiverPhone: p.receiver_phone,
   pickup: p.pickup, dropoff: p.dropoff, cod: p.cod_amount, status: p.status, note: p.note, receivedBy: p.received_by, cashTaken: p.cash_taken, doneAt: p.done_at,
   needsCode: !!p.secure, locked: p.code_tries >= MAX_TRIES, tripId: p.trip_id,
+  items: items.map(itemView), loadedAt: p.loaded_at, loadNote: p.load_note, loadPhoto: p.load_file ?? null, gotNote: p.got_note, gotPhoto: p.got_file ?? null,
 });
-const forOffice = (p) => ({ ...forDriver(p), secure: !!p.secure, code: p.secure ? p.code : null, photo: !!p.proof_photo, sign: !!p.proof_sign, branchId: p.branch_id ?? null, createdAt: p.created_at, routeId: p.route_id ?? null, routeName: p.route_name, direction: p.direction, busName: p.bus_name, driverName: p.driver_name, tripOver: !!p.trip_ended });
+/** `forLink`: it gets on when the driver with its link starts. `differs`: 'open' until the office has seen it. */
+const forOffice = (p, items) => ({ ...forDriver(p, items), differs: [null, 'open', 'seen'][p.differs], forLink: p.status === 'waiting' && p.instant_id != null && p.link_trip == null && p.link_cancelled == null && p.link_until > Date.now(), secure: !!p.secure, code: p.secure ? p.code : null, photo: !!p.proof_photo, sign: !!p.proof_sign, branchId: p.branch_id ?? null, createdAt: p.created_at, routeId: p.route_id ?? null, routeName: p.route_name, direction: p.direction, busName: p.bus_name, driverName: p.driver_name, tripOver: !!p.trip_ended });
+/** Rows of parcels with their goods. `view`: forDriver or forOffice. */
+const shown = async (rows, view) => { const goods = await goodsOf(rows.map((p) => p.id)); return rows.map((p) => view(p, goods.get(p.id))); };
 export const ownParcel = async (req) => { const p = await get(`${JOINED} WHERE p.id = ? AND p.org_id = ?`, idOf(req.params.id), req.user.orgId); return p && inScope(req.user, p.branch_id) ? p : null; };
 const label = (p) => `#${p.id} ${p.item}`;
 const about = (p) => ['parcel', p.id, label(p)];
@@ -370,32 +397,55 @@ export async function forgetOldProof() {
 const KEEP_LISTED_MS = 30 * 86_400_000;
 transportApi.get('/admin/parcels', need('trips'), async (req, res) => {
   const [scope, ...args] = scopeSql(req.user, 'p.branch_id');
-  res.json((await all(`${JOINED} WHERE p.org_id = ? AND (p.status <> 'delivered' OR p.done_at > ?)${scope} ORDER BY p.id DESC LIMIT 1000`, req.user.orgId, Date.now() - KEEP_LISTED_MS, ...args)).map(forOffice));
+  res.json(await shown(await all(`${JOINED} WHERE p.org_id = ? AND (p.status <> 'delivered' OR p.done_at > ?)${scope} ORDER BY p.id DESC LIMIT 1000`, req.user.orgId, Date.now() - KEEP_LISTED_MS, ...args), forOffice));
 });
+/** Counts that differ and that nobody in the office has seen yet. */
+transportApi.get('/admin/parcels/differing', need('trips'), async (req, res) => {
+  const [scope, ...args] = scopeSql(req.user, 'p.branch_id');
+  res.json(await shown(await all(`${JOINED} WHERE p.org_id = ? AND p.differs = 1${scope} ORDER BY p.id DESC LIMIT 100`, req.user.orgId, ...args), forOffice));
+});
+transportApi.post('/admin/parcels/:id/seen', need('trips'), (req, res) => withParcel(req, res, async (p) => {
+  if (p.differs !== 1) return null;
+  await run('UPDATE parcels SET differs = 2 WHERE id = ?', p.id);
+  await note(req.user, p.branch_id, `Saw that the count of parcel ${label(p)} differs`, about(p));
+  return moved(p.org_id);
+}));
+/** Writes down a new parcel and returns it as the office sees it. `d`: as in newParcel. */
+export async function addParcel(user, branch, d, instantId = null) {
+  const row = { ...d, item: d.item || titleOf(d.items), secure: d.secure ?? !!orgOf(user.orgId).secure_parcels };
+  const { id } = await get(`INSERT INTO parcels (org_id,branch_id,instant_id,code,created_at,${COLUMNS.join(',')}) VALUES (?,?,?,?,?,${COLUMNS.map(() => '?').join(',')}) RETURNING id`,
+    user.orgId, branch, instantId, String(randomInt(10_000)).padStart(4, '0'), Date.now(), ...COLUMNS.map((c) => stored(row[c])));
+  await saveGoods(user.orgId, id, d.items.map((g) => ({ ...g, id: undefined })));
+  await moved(user.orgId);
+  await note(user, branch, `Added parcel #${id} ${row.item}`, about({ id, item: row.item }), ['route', d.route_id, await nameOfRoute(d.route_id)]);
+  return (await shown([await get(`${JOINED} WHERE p.id = ?`, id)], forOffice))[0];
+}
 transportApi.post('/admin/parcels', need('trips'), async (req, res) => {
-  const d = parse(z.object({ ...parcelFields, sender_phone: parcelFields.sender_phone.default(''), cod_amount: parcelFields.cod_amount.default(0), route_id: parcelFields.route_id.default(null), direction: parcelFields.direction.default(null), secure: parcelFields.secure.default(!!orgOf(req.user.orgId).secure_parcels), branch_id: z.number().int().nullable().optional() }), req.body, res);
+  const d = parse(newParcel, req.body, res);
   if (!d || (await badRoute(d.route_id, req, res))) return;
+  if (!d.item && !d.items.length) return answer(res, no(400, 'Write what it is'));
   const branch = await pickBranch(d.branch_id, req, res);
   if (branch === undefined) return;
-  const { id } = await get(`INSERT INTO parcels (org_id,branch_id,code,created_at,${COLUMNS.join(',')}) VALUES (?,?,?,?,${COLUMNS.map(() => '?').join(',')}) RETURNING id`,
-    req.user.orgId, branch, String(randomInt(10_000)).padStart(4, '0'), Date.now(), ...COLUMNS.map((c) => stored(d[c])));
-  await moved(req.user.orgId);
-  await note(req.user, branch, `Added parcel #${id} ${d.item}`, about({ id, item: d.item }), ['route', d.route_id, await nameOfRoute(d.route_id)]);
-  answer(res, { status: 201, data: { id } });
+  answer(res, { status: 201, data: await addParcel(req.user, branch, d) });
 });
 transportApi.patch('/admin/parcels/:id', need('trips'), async (req, res) => {
-  const d = parse(z.object(parcelFields).partial(), req.body, res);
+  const d = parse(z.object({ ...parcelFields, item: z.string().trim().max(120), items: goodsField }).partial(), req.body, res);
   if (d && !(await badRoute(d.route_id, req, res))) await withParcel(req, res, async (p) => {
     if (p.status !== 'waiting') return no(409, 'Take it off the trip before you change it');
+    const goods = await goodsIn(p.id), before = titleOf(goods), named = d.item ?? p.item;
+    if (d.items && !(await saveGoods(p.org_id, p.id, d.items))) return no(400, 'This list has changed. Open it again.');
+    d.item = !named || named === before ? titleOf(d.items ?? goods) || p.item : named; // a name that came from the list goes with it
     await run(`UPDATE parcels SET ${COLUMNS.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`, ...COLUMNS.map((c) => stored(d[c] === undefined ? p[c] : d[c])), p.id);
-    const what = await diff(p, d, { item: 'Item', weight_kg: 'Kilos', cod_amount: 'Cash to take', secure: ['Code of the receiver', 'yes'], pickup: 'From', dropoff: 'To', route_id: ['Route', 'routes'], direction: 'Direction', sender_name: ['Sender', 'hidden'], sender_phone: ['Sender’s phone', 'hidden'], receiver_name: ['Receiver', 'hidden'], receiver_phone: ['Receiver’s phone', 'hidden'] });
+    const what = await diff({ ...p, goods: listOf(goods) }, { ...d, ...(d.items && { goods: listOf(d.items) }) }, { item: 'Item', goods: 'Goods', weight_kg: 'Kilos', cod_amount: 'Cash to take', secure: ['Code of the receiver', 'yes'], pickup: 'From', dropoff: 'To', route_id: ['Route', 'routes'], direction: 'Direction', sender_name: ['Sender', 'hidden'], sender_phone: ['Sender’s phone', 'hidden'], receiver_name: ['Receiver', 'hidden'], receiver_phone: ['Receiver’s phone', 'hidden'] });
     if (what) await note(req.user, p.branch_id, `Changed parcel ${label(p)}. ${what}`, about(p));
     return moved(p.org_id);
   });
 });
 transportApi.delete('/admin/parcels/:id', need('trips'), (req, res) => withParcel(req, res, async (p) => {
   if (p.status !== 'waiting') return no(409, 'Only a waiting parcel can be deleted');
+  const pictures = await picturesOf(p);
   await run('DELETE FROM parcels WHERE id = ?', p.id);
+  await dropFiles(pictures);
   await forget(filesOf(p)); // from a delivery that failed
   await note(req.user, p.branch_id, `Deleted parcel ${label(p)}`);
   return moved(p.org_id);
@@ -426,6 +476,8 @@ export function whyNot(p, d, kg) {
 export const putOn = (p, tripId) => inTurn(`trip${tripId}`, async () => {
   const [d, load] = await Promise.all([get('SELECT * FROM dispatches WHERE id = ?', tripId), loadOfTrip(tripId)]), why = whyNot(p, d, load.kg);
   if (why) return no(409, why);
+  if (p.trip_id !== d.id) await forgetCount(p);
+  if (p.trip_id && p.trip_id !== d.id) await parcelBack(p);
   await run("UPDATE parcels SET trip_id = ?, status = 'on_trip', code_tries = 0, note = '', done_at = NULL WHERE id = ?", d.id, p.id);
   return moved(p.org_id, d.id, p.trip_id);
 });
@@ -456,45 +508,56 @@ export async function fillTrip(tripId, route) {
 }
 transportApi.post('/admin/parcels/:id/unload', need('trips'), (req, res) => withParcel(req, res, async (p) => {
   if (!['on_trip', 'failed'].includes(p.status)) return no(409, 'It is not on a trip');
+  await parcelBack(p);
+  await forgetCount(p);
   await run("UPDATE parcels SET trip_id = NULL, status = 'waiting', done_at = NULL WHERE id = ?", p.id);
   await note(req.user, p.branch_id, `Took parcel ${label(p)} off ${p.bus_name}`, about(p), ...onTrip({ id: p.trip_id, bus_id: p.bus_id, bus_name: p.bus_name }));
   return moved(p.org_id, p.trip_id);
 }));
 
-const handOver = z.object({ received_by: z.string().trim().max(80).default(''), code: z.string().trim().max(10).optional(), cash_taken: z.boolean().default(false), cash: z.number().int().min(0).max(10_000_000).optional() });
-/** `b.cash`: what was really taken. `b.cash_taken`: all that was asked. With a code only all of it will do. */
-async function deliver(user, p, b, exact) {
+const handOver = z.object({ received_by: z.string().trim().max(80).default(''), code: z.string().trim().max(10).optional(), cash_taken: z.boolean().default(false), cash: z.number().int().min(0).max(10_000_000).optional(), items: countField.optional(), note: z.string().trim().max(200).default('') });
+const EVERY_ITEM = no(400, 'Count every item of the list once');
+/** `b.cash`: what was really taken. `b.cash_taken`: all that was asked. With a code only all of it will do. `got`: the goods as the receiver counted them. */
+async function deliver(user, p, b, exact, got) {
   const cash = (exact ? null : b.cash) ?? (b.cash_taken && p.cod_amount ? p.cod_amount : null);
   if (p.cod_amount > 0 && cash == null) return no(409, `Take ৳${p.cod_amount} first`);
-  await run("UPDATE parcels SET status = 'delivered', received_by = ?, cash_taken = ?, done_at = ?, note = '' WHERE id = ?", b.received_by || p.receiver_name, cash, Date.now(), p.id);
-  const written = note(user, p.branch_id, `Delivered parcel ${label(p)}${cash != null ? `, ৳${cash} taken${cash < p.cod_amount ? ` of ৳${p.cod_amount}` : ''}` : ''}`, about(p), ...onTrip({ id: p.trip_id, bus_id: p.bus_id, bus_name: p.bus_name }));
+  if (got) await writeCount(got, 'received');
+  const off = got ? offIn(got, 'received') : '';
+  await run("UPDATE parcels SET status = 'delivered', received_by = ?, cash_taken = ?, done_at = ?, note = '', got_note = ?, differs = ? WHERE id = ?", b.received_by || p.receiver_name, cash, Date.now(), b.note, off ? 1 : p.differs, p.id);
+  const written = note(user, p.branch_id, `Delivered parcel ${label(p)}${cash != null ? `, ৳${cash} taken${cash < p.cod_amount ? ` of ৳${p.cod_amount}` : ''}` : ''}${off && `. The receiver counted ${off}`}`, about(p), ...onTrip({ id: p.trip_id, bus_id: p.bus_id, bus_name: p.bus_name }));
   await Promise.all([written, moved(p.org_id, p.trip_id)]);
   return null;
 }
 // The office can finish one by hand, for a driver whose phone is off.
 transportApi.post('/admin/parcels/:id/deliver', need('trips'), async (req, res) => {
   const b = parse(handOver, req.body, res);
-  if (b) await withParcel(req, res, (p) => {
+  if (b) await withParcel(req, res, async (p) => {
     if (!['on_trip', 'failed'].includes(p.status)) return no(409, 'It is not on a trip');
-    return deliver(req.user, p, b);
+    const got = b.items && counted(await goodsIn(p.id), b.items, 'received');
+    return got === null ? EVERY_ITEM : deliver(req.user, p, b, false, got);
   });
 });
 
 // A trip ends by itself on arrival, and parcels are handed over after that: so the driver of the trip may still do it then.
 // What was delivered today stays in the list, so that the driver knows how much cash they hold.
 const SHIFT_MS = 12 * 3_600_000;
-transportApi.get('/driver/parcels', driver, async (req, res) => {
+const listMine = async (req, res) => {
   const rows = await all(`${JOINED} WHERE d.driver_id = ? AND p.org_id = ? AND (p.status IN ('on_trip','failed') OR d.ended_at IS NULL OR p.done_at > ?) ORDER BY p.id`, req.user.id, req.user.orgId, Date.now() - SHIFT_MS);
-  res.json(rows.map((p) => ({ ...forDriver(p), now: p.trip_ended == null })));
-});
+  res.json(await shown(rows, (p, items) => ({ ...forDriver(p, items), now: p.trip_ended == null })));
+};
+const myParcel = (req) => get(`${JOINED} WHERE p.id = ? AND p.org_id = ? AND d.driver_id = ?`, idOf(req.params.id), req.user.orgId, req.user.id);
 const withMine = (req, res, work) => inTurn(`parcel${idOf(req.params.id)}`, async () => {
-  const p = await get(`${JOINED} WHERE p.id = ? AND p.org_id = ? AND d.driver_id = ?`, idOf(req.params.id), req.user.orgId, req.user.id);
+  const p = await myParcel(req);
   if (!p) return noParcel;
   return p.status === 'on_trip' || p.status === 'failed' ? work(p) : no(409, 'It has already been delivered');
 }).then((r) => answer(res, r));
-transportApi.post('/driver/parcels/:id/deliver', driver, async (req, res) => {
+const handOverMine = async (req, res) => {
   const b = parse(handOver, req.body, res);
   if (b) await withMine(req, res, async (p) => {
+    const goods = await goodsIn(p.id), got = b.items ? counted(goods, b.items, 'received') : undefined;
+    if (goods.length && p.loaded_at == null) return no(409, 'Count the goods before you hand them over', 'count');
+    if (goods.length && !b.items) return no(409, 'Count the goods together with the receiver', 'count');
+    if (got === null) return EVERY_ITEM;
     if (p.secure) {
       if (p.cod_amount > 0 && !b.cash_taken) return no(409, `Take ৳${p.cod_amount} first`); // before the code: this is no wrong try
       if (p.code_tries >= MAX_TRIES) return no(409, 'Too many wrong codes. Call the office.', 'locked');
@@ -503,17 +566,75 @@ transportApi.post('/driver/parcels/:id/deliver', driver, async (req, res) => {
         return no(409, 'Wrong code. Ask the receiver again.', 'wrong_code');
       }
     }
-    return deliver(req.user, p, b, !!p.secure);
+    return deliver(req.user, p, b, !!p.secure, got);
   });
-});
-transportApi.post('/driver/parcels/:id/failed', driver, async (req, res) => {
+};
+const couldNot = async (req, res) => {
   const b = parse(z.object({ reason: text(200) }), req.body, res);
   if (b) await withMine(req, res, async (p) => {
     await run("UPDATE parcels SET status = 'failed', note = ? WHERE id = ?", b.reason, p.id);
     await note(req.user, p.branch_id, `Could not deliver parcel ${label(p)}: ${b.reason}`, about(p), ...onTrip({ id: p.trip_id, bus_id: p.bus_id, bus_name: p.bus_name }));
     return moved(p.org_id, p.trip_id);
   });
+};
+/** The driver counts what gets on. Until it is handed over they can count again. */
+const countMine = async (req, res) => {
+  const b = parse(z.object({ items: countField.min(1), note: z.string().trim().max(200).default('') }), req.body, res);
+  if (b) await withMine(req, res, async (p) => {
+    const goods = counted(await goodsIn(p.id), b.items, 'loaded');
+    if (!goods) return EVERY_ITEM;
+    const off = offIn(goods, 'loaded');
+    await writeCount(goods, 'loaded');
+    await run('UPDATE parcels SET loaded_at = ?, load_note = ?, load_file = NULL, differs = ? WHERE id = ?', Date.now(), b.note, off ? 1 : 0, p.id);
+    await dropFiles([p.load_file]); // of the count before
+    await note(req.user, p.branch_id, `Counted parcel ${label(p)} when loading: ${off || 'all as ordered'}${b.note && ` (${b.note})`}`, about(p), ...onTrip({ id: p.trip_id, bus_id: p.bus_id, bus_name: p.bus_name }));
+    return moved(p.org_id, p.trip_id);
+  });
+};
+// A picture of what is missing, broken or too much. Its bytes come alone, after the count: when they do not get through, the count is safe.
+const PICTURE_OF = { load: ['load_file', (p) => p.loaded_at != null && p.status !== 'delivered'], handover: ['got_file', (p) => p.status === 'delivered' && Date.now() - p.done_at < SHIFT_MS] };
+const photoOfMine = [async (req, res, next) => {
+  const p = await myParcel(req), step = Object.hasOwn(PICTURE_OF, req.params.step) && PICTURE_OF[req.params.step];
+  if (!p || !step) return answer(res, noParcel);
+  if (!step[1](p)) return answer(res, no(409, 'Count the goods first', 'count'));
+  Object.assign(req, { parcel: p, column: step[0] });
+  next();
+}, rawPicture, async (req, res) => {
+  const { parcel: p, column } = req, f = await addFile(req.user, 'goods', { bytes: req.body, title: label(p).slice(0, 80) });
+  if (f.error) return answer(res, f);
+  await run(`UPDATE parcels SET ${column} = ? WHERE id = ?`, f.id, p.id);
+  await dropFiles([p[column]]);
+  await moved(p.org_id);
+  answer(res, { status: 201, data: { ok: true } });
+}];
+/** A picture of the goods. `find`: the parcel, if this person may see it. */
+const showPicture = (find) => async (req, res) => {
+  const p = await find(req), f = p && (await pictureIn(p, idOf(req.params.file))), bytes = f && (await readFile(f.name));
+  if (!bytes) return answer(res, no(404, 'There is no picture'));
+  res.set('Cache-Control', 'private, max-age=86400, immutable').type(f.type).send(bytes); // a new picture has a new id
+};
+const pictures = rateLimit({ windowMs: 15 * 60_000, limit: 200, keyGenerator: (r) => String(r.user.id), message: { error: 'Too many pictures at once. Try again in a few minutes.' } });
+transportApi.get('/admin/parcels/:id/pictures/:file', need('trips'), showPicture(ownParcel));
+transportApi.post('/admin/parcels/:id/items/:item/photo', need('trips'), pictures, async (req, res, next) => {
+  const p = await ownParcel(req);
+  req.line = p && p.status !== 'delivered' && (await get('SELECT id, name, file_id, org_id FROM parcel_items WHERE id = ? AND parcel_id = ?', idOf(req.params.item), p.id));
+  if (req.line) next(); else answer(res, no(404, 'It is not on the list'));
+}, rawPicture, async (req, res) => {
+  const { line } = req, f = await addFile(req.user, 'goods', { bytes: req.body, title: line.name });
+  if (f.error) return answer(res, f);
+  await run('UPDATE parcel_items SET file_id = ? WHERE id = ?', f.id, line.id);
+  await dropFiles([line.file_id]);
+  await moved(line.org_id);
+  answer(res, { status: 201, data: { id: f.id } });
 });
+transportApi.get('/driver/parcels', driver, listMine);
+transportApi.post('/driver/parcels/:id/count', driver, countMine);
+transportApi.post('/driver/parcels/:id/photo/:step', driver, pictures, photoOfMine);
+transportApi.get('/driver/parcels/:id/pictures/:file', driver, showPicture(myParcel));
+transportApi.post('/driver/parcels/:id/deliver', driver, handOverMine);
+transportApi.post('/driver/parcels/:id/failed', driver, couldNot);
+/** The same for the driver with a link (instant.js). They need `req.user`. */
+export const driverParcels = { list: listMine, count: countMine, photo: photoOfMine, picture: showPicture(myParcel), handOver: handOverMine, giveBack: couldNot };
 transportApi.get('/admin/parcels/:id/proof/:kind', need('trips'), async (req, res) => {
   const name = (await ownParcel(req))?.[proofColumn(req)];
   const bytes = name && (await readFile(name));

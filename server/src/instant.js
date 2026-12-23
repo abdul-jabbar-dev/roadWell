@@ -11,7 +11,9 @@ import { may, inScope, scopeSql } from './scope.js';
 import { pickBranch } from './branches.js';
 import { orgOf } from './orgs.js';
 import { roadPath, roadSoon, waypoints } from './roads.js';
-import { parse, no, answer, idOf, inTurn } from './transport.js';
+import { parse, no, answer, idOf, inTurn, driverSeats, driverParcels, orderField, addParcel, putOn } from './transport.js';
+import { goodsOf } from './goods.js';
+import { driverCosts } from './expenses.js';
 import { reload, snapshot, everyBus, activeTrip, closeTrip, makePlan, parsePlan, reopen, resetBus, setReport, setLink, hear, lastSeen } from './tracking.js';
 import { exchange, raiseSos } from './contact.js';
 import { sync, MAX_ITEMS } from './sync.js';
@@ -31,7 +33,7 @@ const coordinates = { lat: z.number().min(-90).max(90), lng: z.number().min(-180
 const phone = z.string().trim().regex(/^(\+?[\d -]{6,20})?$/, 'Enter a valid phone number');
 const text = (n) => z.string().trim().max(n);
 
-const TRIP = `SELECT i.*, t.name AS type_name, t.category, t.seats, d.bus_id, d.driver_id, d.start_at, d.ended_at, d.end_reason, d.created_at AS trip_created, d.plan
+const TRIP = `SELECT i.*, t.name AS type_name, t.category, t.seats, t.load_kg AS type_load, t.needs, d.load_kg, d.bus_id, d.driver_id, d.start_at, d.ended_at, d.end_reason, d.created_at AS trip_created, d.plan
   FROM instant_trips i LEFT JOIN transport_types t ON t.id = i.type_id LEFT JOIN dispatches d ON d.id = i.trip_id`;
 const running = (i) => i.trip_id != null && i.ended_at == null && activeTrip(i.bus_id)?.id === i.trip_id;
 const stateOf = (i) => (running(i) ? 'running' : i.trip_id != null ? 'ended' : i.cancelled_at ? 'cancelled' : i.expires_at <= Date.now() ? 'expired' : 'waiting');
@@ -57,9 +59,11 @@ async function full(orgId) {
 instantApi.get('/admin/instant', need('trips'), async (req, res) => {
   const [scope, ...args] = scopeSql(req.user, 'i.branch_id');
   const rows = await all(`${TRIP} WHERE i.org_id = ? AND (i.created_at > ? OR (i.trip_id IS NOT NULL AND d.ended_at IS NULL))${scope} ORDER BY i.id DESC LIMIT 200`, req.user.orgId, Date.now() - 7 * DAY, ...args);
+  const orders = rows.length ? await all(`SELECT id, item, instant_id FROM parcels WHERE instant_id IN (${rows.map(() => '?').join(',')}) ORDER BY id`, ...rows.map((i) => i.id)) : [];
   res.json(rows.map((i) => ({
     id: i.id, state: stateOf(i), branchId: i.branch_id ?? null, type: i.type_name ?? null, vehicle: i.vehicle, plate: i.plate, driverName: i.driver_name, driverPhone: i.driver_phone,
     to: i.to_name || null, note: i.note, riders: !!i.riders, createdAt: i.created_at, expiresAt: i.expires_at, tripId: i.trip_id ?? null, startAt: i.start_at ?? null, endedAt: i.ended_at ?? null,
+    carries: orders.filter((p) => p.instant_id === i.id).map(({ id, item }) => ({ id, item })),
   })));
 });
 
@@ -67,10 +71,13 @@ instantApi.post('/admin/instant', need('trips'), async (req, res) => {
   const d = parse(z.object({
     type_id: z.number().int().positive(), vehicle: text(60).default(''), plate: text(30).default(''), driver_name: text(80).default(''), driver_phone: phone.default(''),
     to: z.object({ name: text(80).min(1), ...coordinates }).nullable().default(null), note: text(200).default(''), riders: z.boolean().default(false), branch_id: z.number().int().positive().nullable().optional(),
+    order: orderField.nullable().default(null),
   }), req.body, res);
   if (!d) return;
-  const type = await get("SELECT name FROM transport_types WHERE id = ? AND org_id = ? AND status = 'active'", d.type_id, req.user.orgId);
+  const type = await get("SELECT name, category, load_kg, needs FROM transport_types WHERE id = ? AND org_id = ? AND status = 'active'", d.type_id, req.user.orgId);
   if (!type) return answer(res, no(400, 'Choose a transport type'));
+  const wrong = d.order && badOrder(d, type);
+  if (wrong) return answer(res, no(400, wrong));
   const branch = await pickBranch(d.branch_id, req, res);
   if (branch === undefined) return;
   if (branch != null && (await get('SELECT status FROM branches WHERE id = ?', branch))?.status === 'paused') return answer(res, no(409, 'This branch is paused, so no trip can start'));
@@ -82,9 +89,18 @@ instantApi.post('/admin/instant', need('trips'), async (req, res) => {
       req.user.orgId, branch, d.type_id, d.vehicle, d.plate, d.driver_name, d.driver_phone, d.to?.name ?? '', d.to?.lat ?? null, d.to?.lng ?? null, d.note, bool(d.riders), hashOf(token), req.user.id, now, now + START_WITHIN);
     toOrg(req.user.orgId, 'config:changed');
     await note(req.user, branch, `Made a link for an instant trip, ${type.name}${d.to ? ` to ${d.to.name}` : ''}`);
-    return { status: 201, data: { id, token, expiresAt: now + START_WITHIN } };
+    const org = orgOf(req.user.orgId), o = d.order;
+    const parcel = o && (await addParcel(req.user, branch, { ...o, item: '', sender_name: org.name, sender_phone: '', pickup: o.pickup || org.base_name, dropoff: o.dropoff || d.to.name, route_id: null, direction: null }, id));
+    return { status: 201, data: { id, token, expiresAt: now + START_WITHIN, parcel } };
   }));
 });
+/** Why this vehicle cannot take the order, or null. Asked now, because the driver starts it when nobody of the office is there. */
+function badOrder({ order: o, to }, type) {
+  if (type.category === 'passenger' || type.load_kg == null) return `${type.name} carries no parcels`;
+  if (o.weight_kg > type.load_kg) return `Too heavy: ${type.name} may carry ${type.load_kg} kg`;
+  if (o.cod_amount > 0 && !JSON.parse(type.needs).includes('cod')) return `${type.name} does not take cash on delivery`;
+  return o.dropoff || to ? null : 'Write where the goods go';
+}
 
 /** Only the hash is kept, so a lost link cannot be shown again: there is a new one, and the old one stops working. */
 instantApi.post('/admin/instant/:id/link', need('trips'), async (req, res) => {
@@ -140,15 +156,20 @@ const canResume = (i) => i.trip_id != null && i.end_reason === 'driver' && Date.
 /** What the driver sees of the running trip. */
 function liveOf(i, trip = i.trip_id) {
   const b = trip == null ? null : snapshot(i.org_id).find((x) => x.trip?.id === trip);
-  return b && { arrival: b.trip.arrival, meters: b.etas.at(-1)?.meters ?? null, status: b.status, report: b.report?.kind ?? null };
+  return b && { arrival: b.trip.arrival, meters: b.etas.at(-1)?.meters ?? null, status: b.status, report: b.report?.kind ?? null, seats: b.trip.seats, rev: b.trip.rev };
+}
+/** What the driver will carry, for the page before the start: no names and phone numbers yet. */
+async function orderOf(i) {
+  const rows = await all("SELECT id, pickup, dropoff, weight_kg FROM parcels WHERE instant_id = ? AND status = 'waiting' ORDER BY id", i.id), goods = await goodsOf(rows.map((p) => p.id));
+  return rows.map((p) => ({ pickup: p.pickup, dropoff: p.dropoff, weightKg: p.weight_kg, items: goods.get(p.id).map(({ name, qty, unit }) => ({ name, qty, unit })) }));
 }
 async function pageOf(i) {
   const state = { running: 'running', ended: 'ended', expired: 'expired' }[stateOf(i)] ?? 'ready', stops = parsePlan(i.plan)?.stops ?? [];
   return {
     id: i.id, state, org: orgOf(i.org_id).name, type: i.type_name ?? null, vehicle: i.vehicle, plate: i.plate, driverName: i.driver_name, driverPhone: i.driver_phone, riders: !!i.riders,
-    to: i.to_lat == null ? (i.to_name ? { name: i.to_name } : null) : { name: i.to_name, lat: i.to_lat, lng: i.to_lng }, note: i.note, canResume: canResume(i),
+    to: i.to_lat == null ? (i.to_name ? { name: i.to_name } : null) : { name: i.to_name, lat: i.to_lat, lng: i.to_lng }, note: i.note, canResume: canResume(i), costs: !!orgOf(i.org_id).costs, parcels: i.load_kg != null,
     trip: i.trip_id == null ? null : { id: i.trip_id, startAt: i.start_at, endedAt: i.ended_at ?? null, path: stops.length > 1 ? await roadSoon(waypoints(stops)) : null },
-    live: liveOf(i),
+    live: liveOf(i), ...(state === 'ready' && { order: await orderOf(i) }),
   };
 }
 guestApi.get('/', link, async (req, res) => res.json(await pageOf(req.instant)));
@@ -184,9 +205,11 @@ guestApi.post('/start', link, perLink(60_000, 10), async (req, res) => {
     const now = Date.now(), from = { name: 'Start', ...d.position }, to = i.to_lat == null ? null : { name: i.to_name, lat: i.to_lat, lng: i.to_lng };
     if (to) await roadPath([from, to]).catch(() => null); // for a better time; without it, a straight line
     const way = to && makePlan(null, 'incoming', null, [from, to]), end = way ? now + Math.max(60, way.seconds) * 1000 : now + LONGEST;
+    const seats = i.category === 'parcel' ? null : i.seats ?? null, load = i.category === 'passenger' ? null : i.type_load ?? null;
+    const type = i.riders ? (load == null ? 'passenger' : 'mixed') : i.category === 'parcel' ? 'parcel' : 'charter'; // riders are never shown a parcel trip or a hired vehicle
     const stops = way ? way.stops.map(({ offset, ...s }, n) => ({ ...s, at: n ? end : now })) : [];
     const where = i.to_name || d.to_name;
-    const plan = { title: where ? `Instant trip to ${where}` : 'Instant trip', instant: true, open: !to, note: i.note, audience: 'all', from: d.position, stops };
+    const plan = { title: where ? `Instant trip to ${where}` : 'Instant trip', instant: true, open: !to, note: i.note, audience: 'all', from: d.position, stops, needs: load != null && JSON.parse(i.needs ?? '[]').includes('cod') ? ['cod'] : [], ...(seats && { capacity: seats }) }; // seats are counted, and nobody books one
     const taken = no(409, 'A trip with this number plate is running already');
     const bus = await guestBus(i, d);
     if (!bus) return taken;
@@ -194,8 +217,8 @@ guestApi.post('/start', link, perLink(60_000, 10), async (req, res) => {
     const driver = await get("INSERT INTO users (org_id,branch_id,name,email,password_hash,role,phone,driver_type,guest) VALUES (?,?,?,?,'','driver',?,'temporary',TRUE) RETURNING id", i.org_id, i.branch_id, d.name, `instant-${crypto.randomUUID()}@guest.invalid`, d.phone);
     let trip;
     try {
-      trip = (await get('INSERT INTO dispatches (org_id,branch_id,route_id,bus_id,driver_id,direction,created_at,start_at,expected_end,plan,trip_type) VALUES (?,?,NULL,?,?,?,?,?,?,?,?) RETURNING id',
-        i.org_id, i.branch_id, bus.id, driver.id, 'incoming', now, now, end, JSON.stringify(plan), i.riders ? 'passenger' : 'charter')).id; // riders are never shown a hired vehicle
+      trip = (await get('INSERT INTO dispatches (org_id,branch_id,route_id,bus_id,driver_id,direction,created_at,start_at,expected_end,plan,trip_type,seats,load_kg) VALUES (?,?,NULL,?,?,?,?,?,?,?,?,?,?) RETURNING id',
+        i.org_id, i.branch_id, bus.id, driver.id, 'incoming', now, now, end, JSON.stringify(plan), type, seats, load)).id;
     } catch (e) {
       await run('DELETE FROM users WHERE id = ?', driver.id);
       if (isDuplicate(e)) return taken;
@@ -205,10 +228,22 @@ guestApi.post('/start', link, perLink(60_000, 10), async (req, res) => {
     resetBus(bus.id);
     await run('UPDATE buses SET driver_id = ? WHERE id = ?', driver.id, bus.id);
     await changed(i.org_id);
-    await note({ orgId: i.org_id, id: null, name: `${d.name} (instant)` }, i.branch_id, `Started an instant trip with ${bus.name}, ${d.plate}${where ? `, to ${where}` : ''}`, ['trip', trip, `Trip ${trip}`]);
+    const left = await loadOrder(i.id, trip);
+    await note({ orgId: i.org_id, id: null, name: `${d.name} (instant)` }, i.branch_id, `Started an instant trip with ${bus.name}, ${d.plate}${where ? `, to ${where}` : ''}${left.length ? `. Not on it: ${left.join('; ')}` : ''}`, ['trip', trip, `Trip ${trip}`]);
     return { status: 201, data: { trip } };
   }));
 });
+/** What was ordered with the link gets on. Returns what could not, and why: the office may have changed it since. */
+async function loadOrder(instantId, tripId) {
+  const left = [];
+  for (const { id } of await all("SELECT id FROM parcels WHERE instant_id = ? AND status = 'waiting' ORDER BY id", instantId)) {
+    await inTurn(`parcel${id}`, async () => {
+      const p = await get("SELECT * FROM parcels WHERE id = ? AND status = 'waiting'", id), failed = p && (await putOn(p, tripId));
+      if (failed) left.push(`#${id} ${p.item}: ${failed.error}`);
+    });
+  }
+  return left;
+}
 
 /** The same record as from the phone of a driver of the organization, see sync.js. `trip`: null when it is over. */
 guestApi.post('/sync', link, perLink(60_000, 90), async (req, res) => {
@@ -223,6 +258,31 @@ guestApi.post('/sync', link, perLink(60_000, 90), async (req, res) => {
   }
   res.json({ ok: true, trip, live: liveOf(i, trip), messages: trip == null ? [] : exchange(i.driver_id, d.seen) });
 });
+
+/** What is on board of this one trip, as its driver. */
+const asDriver = (req, res, next) => {
+  const i = req.instant;
+  if (i.trip_id == null) return answer(res, no(409, 'This trip has not started'));
+  req.user = { id: i.driver_id, name: `${i.driver_name} (instant)`, role: 'driver', orgId: i.org_id };
+  next();
+};
+const seats = (work) => [link, perLink(60_000, 120), asDriver, (req, res) => { req.params.id = String(req.instant.trip_id); return work(req, res); }];
+guestApi.get('/seats', ...seats(driverSeats.showSeats));
+guestApi.put('/seats/:seat', ...seats(driverSeats.tapSeat));
+guestApi.patch('/seats/:booking', ...seats(driverSeats.markBooking));
+guestApi.post('/walk-on', ...seats(driverSeats.countStanding));
+// Handed over after the trip too: it ends by itself on arrival.
+const ofTrip = (work) => [link, perLink(60_000, 120), asDriver, work];
+guestApi.get('/parcels', ...ofTrip(driverParcels.list));
+guestApi.post('/parcels/:id/count', ...ofTrip(driverParcels.count));
+guestApi.post('/parcels/:id/photo/:step', ...ofTrip(driverParcels.photo));
+guestApi.get('/parcels/:id/pictures/:file', ...ofTrip(driverParcels.picture));
+guestApi.post('/parcels/:id/deliver', ...ofTrip(driverParcels.handOver));
+guestApi.post('/parcels/:id/failed', ...ofTrip(driverParcels.giveBack));
+guestApi.get('/costs', ...ofTrip(driverCosts.list));
+guestApi.post('/costs', ...ofTrip(driverCosts.add));
+guestApi.post('/costs/:key/photo', ...ofTrip(driverCosts.photo));
+guestApi.delete('/costs/:key', ...ofTrip(driverCosts.remove));
 
 guestApi.post('/sos', link, perLink(60_000, 10), async (req, res) => {
   const i = req.instant;

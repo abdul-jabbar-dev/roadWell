@@ -1,12 +1,12 @@
 // Saved places: a branch, a depot, a factory. A shortcut to choose from; changing one moves no route or trip.
 import { useState } from 'react';
-import { MapContainer, TileLayer, Marker, Tooltip } from 'react-leaflet';
+import { Marker, Tooltip } from 'react-leaflet';
 import L from 'leaflet';
 import { api } from './api.js';
 import { useOrg } from './brand.js';
 import { useLiveBuses } from './useLiveBuses.jsx';
 import { usePlace, homeBranch, BranchSelect } from './place.jsx';
-import { tileProps, Resize } from './BusMap.jsx';
+import MapView, { Reach } from './OneMap.jsx';
 import { PLACE_KIND, placeIcon } from './placeKinds.js';
 import PointPicker from './PointPicker.jsx';
 import Table from './Table.jsx';
@@ -34,10 +34,10 @@ export default function Places() {
           ]} />
         <p className="muted small">Choose them when you draw a route, start a trip or send an instant trip. A route or trip keeps its own copy, so nothing moves when you change a place here.</p>
       </section>
-      <MapContainer center={[base.lat, base.lng]} zoom={12} className="map" ref={setMap}>
-        <TileLayer {...tileProps} /><Resize />
+      <MapView center={[base.lat, base.lng]} zoom={12} onMap={setMap}>
+        <Reach points={places.map((p) => [p.lat, p.lng])} />
         {places.map((p) => <Marker key={`${p.id}-${p.kind}`} position={[p.lat, p.lng]} icon={L.divIcon(placeIcon(p.kind))} eventHandlers={{ click: () => p.mine && setForm(p) }}><Tooltip permanent direction="top" offset={[0, -14]}>{p.name}</Tooltip></Marker>)}
-      </MapContainer>
+      </MapView>
       {form && <PlaceForm place={form.id ? form : null} onClose={() => setForm(null)} />}
       <ConfirmModal open={!!del} message={`Delete the place ${del?.name}? Routes and trips that used it stay as they are.`} onCancel={() => setDel(null)} onConfirm={async () => { try { await api(`/admin/places/${del.id}`, { method: 'DELETE' }); setError(''); } catch (e) { setError(e.message); } setDel(null); }} />
     </div></div>
