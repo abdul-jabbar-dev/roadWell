@@ -165,7 +165,9 @@ export const fmtDelay = (sec) => {
   return Math.abs(m) <= 2 ? 'On time' : m > 0 ? `${m} min late` : `${-m} min early`;
 };
 
-export const fmtTime = (ms) => new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+// One formatter for all: making a new one for each of a thousand stops took a slow computer over a second.
+const clock = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit' });
+export const fmtTime = (ms) => { const d = new Date(ms); return Number.isNaN(d.getTime()) ? 'Invalid Date' : clock.format(d); };
 
 export const fmtEta = (sec) => {
   if (sec == null) return '—';

@@ -233,6 +233,10 @@ button.sort { background: none; color: var(--text); width: 100%; text-align: lef
 .pill.fc { background: #dc2626; color: #fff; font-weight: 800; letter-spacing: 0.4px; }
 .fc-select { border-color: #dc2626; background: var(--bad-bg); color: var(--bad-fg); font-weight: 600; }
 .car.fc svg { filter: drop-shadow(0 0 6px #dc2626); }
+/* A shadow and a pulse under each of hundreds of vehicles are painted again all the time: a busy map does without them. */
+.mapwrap.crowded .car svg { filter: none; }
+.mapwrap.crowded .car.live::before { animation: none; }
+.leaflet-zoom-anim .car.live::before, .leaflet-zoom-anim .flow, .leaflet-zoom-anim .pin.next::before { animation-play-state: paused; }
 .modal-backdrop { position: fixed; inset: 0; z-index: 2500; background: #0f172a77; display: grid; place-items: center; padding: 16px; }
 .modal-card { width: min(400px, 100%); display: grid; gap: 12px; padding: 18px; box-shadow: 0 20px 45px #0f172a33; }
 .modal-card h3 { margin: 0; } .modal-card p { margin: 0; }

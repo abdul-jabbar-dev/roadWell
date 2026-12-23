@@ -24,6 +24,15 @@ function merge(prev, b) {
   return { ...b, heading, trail, seenAt: Date.now() - (b.ageMs ?? 0), lostAt: b.link ? Date.now() - b.link.ms : null };
 }
 
+// The same vehicle stays the same object until something about it changes, so the map draws only what changed.
+const asShown = new WeakMap();
+function shownAs(b, now) {
+  const online = b.online && now - b.seenAt < 60000;
+  let out = asShown.get(b);
+  if (out?.online !== online) asShown.set(b, (out = { ...b, online }));
+  return out;
+}
+
 const Live = createContext(null);
 export const useLiveBuses = () => useContext(Live);
 
@@ -114,7 +123,7 @@ export function LiveProvider({ children }) {
 
   const now = Date.now();
   // A vehicle from outside is there only for its one trip.
-  const seen = Object.values(buses).filter((b) => b.trip || !b.guest).map((b) => ({ ...b, online: b.online && now - b.seenAt < 60000 }));
+  const seen = Object.values(buses).filter((b) => b.trip || !b.guest).map((b) => shownAs(b, now));
   const list = seen.filter((b) => inPlace(b.branchId));
   const everyone = follows ? seen : list, fleet = list.filter((b) => !b.guest);
   const places = useMemo(() => allPlaces.filter((p) => p.branchId == null || inPlace(p.branchId)), [allPlaces, inPlace]);

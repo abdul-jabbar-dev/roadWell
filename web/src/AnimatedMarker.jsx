@@ -9,7 +9,7 @@ const FRAME_MS = 45; // about 20 pictures a second look smooth at the speed of a
  * Each drive lasts as long as the gap between positions, so it never stops and starts.
  * The icon's <svg> is turned directly, so turning does not rebuild the icon.
  */
-export default function AnimatedMarker({ position, heading = 0, path, icon, children, ...props }) {
+export default function AnimatedMarker({ position, heading = 0, path, icon, glide = true, children, ...props }) {
   const [initial] = useState(position);
   const marker = useRef(null);
   const shown = useRef({ lat: position[0], lng: position[1], heading });
@@ -30,8 +30,8 @@ export default function AnimatedMarker({ position, heading = 0, path, icon, chil
     const duration = Math.min(2500, Math.max(600, began - last.current));
     last.current = began;
     if (road.current.path !== path) road.current = { path, line: path ?? [], cum: path ? measure(path) : [] };
-    // One that nobody sees does not have to drive.
-    if (!m._map?.getBounds().pad(0.2).contains([lat, lng])) {
+    // One that nobody sees does not have to drive, and with very many on the screen none does: they step.
+    if (!glide || !m._map?.getBounds().pad(0.2).contains([lat, lng])) {
       shown.current = { lat, lng, heading };
       m.setLatLng([lat, lng]);
       turn();
@@ -41,7 +41,8 @@ export default function AnimatedMarker({ position, heading = 0, path, icon, chil
     let frame, drawn = 0;
     const step = (now) => {
       const k = Math.max(0, Math.min(1, (now - began) / duration));
-      if (k < 1 && now - drawn < FRAME_MS) { frame = requestAnimationFrame(step); return; }
+      // While the map zooms, Leaflet moves the marker itself; moving it too makes it jump.
+      if (m._map?._animatingZoom || (k < 1 && now - drawn < FRAME_MS)) { frame = requestAnimationFrame(step); return; }
       drawn = now;
       shown.current = at(k);
       m.setLatLng([shown.current.lat, shown.current.lng]);
