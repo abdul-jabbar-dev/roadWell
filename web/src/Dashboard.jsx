@@ -2,11 +2,13 @@ import { useEffect, useState } from 'react';
 import { api, fmtTime } from './api.js';
 import { useOrg } from './brand.js';
 import { useLiveBuses } from './useLiveBuses.jsx';
-import { tripStatus, StatusPill } from './TripCard.jsx';
+import { tripStatus, tripTone, StatusPill } from './TripCard.jsx';
 import DayPicker, { dayOf, dayTitle } from './DayPicker.jsx';
 import { iconOf, isPriority } from './busIcons.js';
 import { useMyRoute } from './myRoute.js';
+import { TRIP_TYPE } from './load.jsx';
 import ConfirmModal from './ConfirmModal.jsx';
+import { usePlace, homeBranch, BranchSelect } from './place.jsx';
 
 const AUDIENCE = { all: null, regular: 'Regular riders', priority: 'Priority riders' };
 
@@ -14,14 +16,14 @@ function status(trip, bus) {
   if (!trip.active) return trip.endReason === 'driver' ? ['wait', 'Ended early'] : trip.endReason === 'admin' ? ['done', 'Ended by admin'] : ['done', '✓ Finished'];
   if (!bus || bus.waiting) return trip.startAt > Date.now() ? ['plan', 'Scheduled'] : ['wait', 'Waiting for driver'];
   if (bus.paused) return ['wait', 'Paused'];
-  return bus.online ? ['ok', tripStatus(bus)] : ['bad', 'No signal'];
+  return [tripTone(bus), tripStatus(bus)];
 }
 
 /** Trips with the same route, stops and times share one block, with all their drivers. */
 function blocks(trips) {
   const out = new Map();
   for (const t of trips) {
-    const key = JSON.stringify([t.routeId, t.direction, t.audience, t.note, t.stops.map((s) => [s.name, fmtTime(s.at)])]);
+    const key = JSON.stringify([t.routeId, t.type, t.direction, t.audience, t.note, t.stops.map((s) => [s.name, fmtTime(s.at)])]);
     out.set(key, [...(out.get(key) ?? []), t]);
   }
   return [...out.values()];
@@ -34,7 +36,8 @@ function Block({ trips, busById, onShow, isAdmin }) {
     <div className="board-row" role="row" style={{ '--route': t.color }}>
       <div className="board-route" role="cell">
         <strong>{t.routeName}</strong>
-        <span className="muted small">{t.direction === 'outgoing' ? '← From base' : '→ To base'}</span>
+        <span className="muted small">{t.routeId == null ? 'No fixed route' : t.direction === 'outgoing' ? '← From base' : '→ To base'}</span>
+        {t.type && t.type !== 'passenger' && <span className="pill plan">{TRIP_TYPE[t.type][0]}</span>}
         {t.custom && <span className="pill wait">Changed for this trip</span>}
         {t.note && <span className="small">⚠ {t.note}</span>}
         {trips.some((x) => x.active) && <button className="ghost small no-print" onClick={() => onShow(trips.find((x) => x.active))}>Show on map</button>}
@@ -65,6 +68,8 @@ function Block({ trips, busById, onShow, isAdmin }) {
 function Notices({ notices, routes, isAdmin, onError }) {
   const [text, setText] = useState('');
   const [route, setRoute] = useState('');
+  const place = usePlace();
+  const [branch, setBranch] = useState(() => homeBranch(place));
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [del, setDel] = useState(null);
@@ -80,16 +85,17 @@ function Notices({ notices, routes, isAdmin, onError }) {
         <div key={n.id} className="notice">
           <span aria-hidden="true">📢</span>
           <div><p>{n.text}</p><span className="muted small">{n.route_name ? `${n.route_name} · ` : ''}{new Date(n.created_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true })}</span></div>
-          {isAdmin && <button className="ghost small no-print" aria-label="Delete notice" onClick={() => setDel(n)}>✕</button>}
+          {isAdmin && (place.company || n.branch_id != null) && <button className="ghost small no-print" aria-label="Delete notice" onClick={() => setDel(n)}>✕</button>}
         </div>
       ))}
       {isAdmin && (open ? (
-        <form className="summary no-print" onSubmit={act(async () => { await api('/admin/notices', { method: 'POST', body: { text, route_id: route ? Number(route) : null } }); setText(''); setOpen(false); })}>
+        <form className="summary no-print" onSubmit={act(async () => { await api('/admin/notices', { method: 'POST', body: { text, route_id: route ? Number(route) : null, branch_id: branch } }); setText(''); setOpen(false); })}>
           <textarea rows={5} maxLength={1500} placeholder="Write the notice. Everyone sees it at once." value={text} onChange={(e) => setText(e.target.value)} required autoFocus />
           <select value={route} onChange={(e) => setRoute(e.target.value)} aria-label="Route">
             <option value="">All routes</option>
             {routes.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
           </select>
+          {place.id === 'all' && <BranchSelect value={branch} onChange={setBranch} label="Who sees it" />}
           <div className="row"><button disabled={busy}>{busy ? 'Posting…' : 'Post notice'}</button><button type="button" className="ghost" disabled={busy} onClick={() => setOpen(false)}>Cancel</button></div>
         </form>
       ) : <button className="ghost no-print" onClick={() => setOpen(true)}>📢 Post a notice</button>)}
@@ -99,6 +105,7 @@ function Notices({ notices, routes, isAdmin, onError }) {
 }
 
 function PrintSchedule({ day, trips, busById, notices }) {
+  const org = useOrg();
   const groups = [
     ['', trips.filter((t) => t.audience !== 'priority')],
     ["Priority riders:", trips.filter((t) => t.audience === 'priority')],
@@ -177,6 +184,7 @@ function PrintSchedule({ day, trips, busById, notices }) {
 /** The day's bus schedule, made from the trips the admin creates. Updates live for everyone. */
 export default function Dashboard({ isAdmin, onMap, onNewTrip }) {
   const org = useOrg();
+  const { inPlace } = usePlace();
   const { board, routes, list } = useLiveBuses();
   const [myRoute, setMyRoute] = useMyRoute();
   const [error, setError] = useState('');
@@ -189,9 +197,9 @@ export default function Dashboard({ isAdmin, onMap, onNewTrip }) {
     let current = true;
     setPast(null);
     setError('');
-    api(`/board?date=${day}`).then((b) => current && setPast(b.trips)).catch((e) => current && setError(e.message));
+    api(`/board?date=${day}`).then((b) => current && setPast(b.trips.filter((t) => !isAdmin || inPlace(t.branchId)))).catch((e) => current && setError(e.message));
     return () => { current = false; };
-  }, [day, today]);
+  }, [day, today, inPlace, isAdmin]);
   // A trip still running after midnight belongs to today too.
   const ofDay = day < today ? past : board?.trips.filter((t) => dayOf(t.startAt) === day || (day === today && t.active && dayOf(t.startAt) < today));
   const trips = (ofDay ?? []).filter((t) => isAdmin || !myRoute || t.routeId === myRoute);

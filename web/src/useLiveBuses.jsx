@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { api, connectSocket } from './api.js';
+import { usePlace } from './place.jsx';
 
 const TRAIL_POINTS = 100;
 
@@ -28,12 +29,15 @@ export const useLiveBuses = () => useContext(Live);
  * Routes, today's trips and the live state of every bus. One connection, shared by every screen.
  * `lines` is what to draw: each running trip as it really drives (it may differ from its route),
  * and the plain route where no trip is running.
+ * An admin gets only what belongs to the place they chose; `everyone` is every bus they may see on a map.
  */
 export function LiveProvider({ children }) {
-  const [routes, setRoutes] = useState([]);
-  const [board, setBoard] = useState(null);
+  const { follows, inPlace } = usePlace();
+  const [allRoutes, setRoutes] = useState([]);
+  const [allBoard, setBoard] = useState(null);
   const [buses, setBuses] = useState({});
   const [connected, setConnected] = useState(false);
+  const [cargo, setCargo] = useState(0); // bumps when a parcel changes
   const [waiting, setWaiting] = useState({}); // stop id -> how many riders are waiting there
   const socket = useRef(null);
   const [version, setVersion] = useState(0); // bumps when an admin changes something
@@ -57,6 +61,7 @@ export function LiveProvider({ children }) {
     s.on('disconnect', () => setConnected(false));
     s.on('buses:snapshot', (list) => setBuses((prev) => Object.fromEntries(list.map((b) => [b.busId, merge(prev[b.busId], b)]))));
     s.on('waiting', setWaiting);
+    s.on('parcels', () => setCargo((n) => n + 1));
     s.on('bus:update', (b) => setBuses((prev) => ({ ...prev, [b.busId]: merge(prev[b.busId], b) })));
     return () => s.close();
   }, []);
@@ -66,7 +71,13 @@ export function LiveProvider({ children }) {
   useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 15000); return () => clearInterval(t); }, []);
 
   const now = Date.now();
-  const list = Object.values(buses).map((b) => ({ ...b, online: b.online && now - b.seenAt < 60000 }));
+  const seen = Object.values(buses).map((b) => ({ ...b, online: b.online && now - b.seenAt < 60000 }));
+  const list = seen.filter((b) => inPlace(b.branchId));
+  const everyone = follows ? seen : list;
+
+  const routes = useMemo(() => allRoutes.filter((r) => inPlace(r.branch_id)), [allRoutes, inPlace]);
+  // A notice for the whole organization is read in every branch.
+  const board = useMemo(() => allBoard && { ...allBoard, trips: allBoard.trips.filter((t) => inPlace(t.branchId)), notices: allBoard.notices?.filter((n) => n.branch_id == null || inPlace(n.branch_id)) }, [allBoard, inPlace]);
 
   const { lines, lineOf } = useMemo(() => {
     const byId = new Map(routes.map((r) => [r.id, r]));
@@ -83,5 +94,5 @@ export function LiveProvider({ children }) {
     };
   }, [routes, board]);
 
-  return <Live.Provider value={{ routes, board, lines, lineOf, list, connected, socket, version, waiting }}>{children}</Live.Provider>;
+  return <Live.Provider value={{ routes, board, lines, lineOf, list, everyone, connected, socket, version, cargo, waiting }}>{children}</Live.Provider>;
 }

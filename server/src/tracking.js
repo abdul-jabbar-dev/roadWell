@@ -3,6 +3,7 @@ import { computeEtas, planRoute } from './eta.js';
 import { newTrip, advanceTrip, timetable, typicalTimes, STOP_RADIUS_M, ARRIVE_M } from './trip.js';
 import { haversine, snapToPolyline } from './geo.js';
 import { served } from './waiting.js';
+import { offeredSeats, freeSeats } from './seats.js';
 import { roadPath, cachedRoad, withVia, waypoints } from './roads.js';
 
 const STALE_MS = 60_000;      // no update for 60s => bus shown as offline
@@ -33,6 +34,8 @@ let stopsByRoute = new Map();
 let departuresByRoute = new Map();
 let names = { users: new Map(), routes: new Map() };
 let orgOfRoute = new Map();
+let branchOfRoute = new Map();
+let typeOf = new Map(); // transport type id -> its row
 let passes = []; // last 30 days, for usual travel times
 
 const background = (promise) => promise.catch((e) => console.error('[db]', e.message));
@@ -45,27 +48,54 @@ const groupByRoute = (rows) => rows.reduce((m, r) => m.set(r.route_id, [...(m.ge
 
 /** (Re)read the data an admin can change. Call at start-up and after every admin edit. */
 export async function reload() {
-  const [b, stops, schedules, history30, last, users, routes, open] = await Promise.all([
+  const [b, stops, schedules, history30, last, users, routes, open, types, loads] = await Promise.all([
     all('SELECT * FROM buses ORDER BY id'),
     all('SELECT * FROM stops ORDER BY route_id, seq'),
     all('SELECT route_id, departure FROM schedules'),
     all('SELECT bus_id, route_id, stop_id, trip, ts FROM stop_passes WHERE ts > ?', Date.now() - 30 * 86_400_000),
     all('SELECT * FROM last_locations'),
     all("SELECT id, name, phone FROM users WHERE role = 'driver'"),
-    all('SELECT id, name, org_id FROM routes'),
+    all('SELECT id, name, org_id, branch_id FROM routes'),
     all('SELECT * FROM dispatches WHERE ended_at IS NULL'),
+    all('SELECT * FROM transport_types'),
+    loadOf('(SELECT id FROM dispatches WHERE ended_at IS NULL)'),
   ]);
+  typeOf = new Map(types.map((t) => [t.id, t]));
   buses = b;
   names = { users: new Map(users.map((u) => [u.id, u])), routes: new Map(routes.map((r) => [r.id, r.name])) };
   orgOfRoute = new Map(routes.map((r) => [r.id, r.org_id]));
+  branchOfRoute = new Map(routes.map((r) => [r.id, r.branch_id ?? null]));
   stopsByRoute = groupByRoute(stops.map(withVia));
   departuresByRoute = groupByRoute(schedules);
   passes = history30;
   for (const f of last) if (!lastFix.has(f.bus_id)) lastFix.set(f.bus_id, f);
   active.clear();
-  for (const d of open) if (!closed.has(d.id)) active.set(d.bus_id, { ...d, plan: parsePlan(d.plan) });
+  for (const d of open) if (!closed.has(d.id)) active.set(d.bus_id, { ...d, plan: parsePlan(d.plan), load: loads(d.id), rev: ++revision });
   typicalCache.clear();
 }
+
+let revision = 0;
+/** What is on board: who has a seat and which parcels. `trips`: SQL for their ids. Returns a function of the trip id. */
+async function loadOf(trips, ...args) {
+  const [seats, cargo] = await Promise.all([
+    all(`SELECT trip_id, SUM(CASE state WHEN 'boarded' THEN 1 ELSE 0 END) AS boarded, SUM(CASE state WHEN 'reserved' THEN 1 ELSE 0 END) AS reserved FROM trip_seats WHERE trip_id IN ${trips} GROUP BY trip_id`, ...args),
+    all(`SELECT trip_id, COUNT(*) AS parcels, SUM(CASE status WHEN 'delivered' THEN 1 ELSE 0 END) AS delivered, SUM(CASE status WHEN 'delivered' THEN 0 ELSE weight_kg END) AS kg FROM parcels WHERE trip_id IN ${trips} GROUP BY trip_id`, ...args),
+  ]);
+  return (id) => ({ boarded: 0, reserved: 0, parcels: 0, delivered: 0, kg: 0, ...seats.find((s) => s.trip_id === id), ...cargo.find((c) => c.trip_id === id) });
+}
+export const loadOfTrip = async (id) => (await loadOf('(SELECT id FROM dispatches WHERE id = ?)', id))(id);
+
+/** Seats or parcels of a running trip changed. Returns the view to broadcast, or null when it is not running. */
+export async function refreshLoad(tripId) {
+  const [load, row] = await Promise.all([loadOfTrip(tripId), get('SELECT d.bus_id, d.walk_on, b.seats_out FROM dispatches d JOIN buses b ON b.id = d.bus_id WHERE d.id = ?', tripId)]);
+  const d = active.get(row?.bus_id);
+  if (d?.id !== tripId) return null;
+  Object.assign(d, { load, walk_on: row.walk_on, rev: ++revision });
+  const bus = buses.find((b) => b.id === d.bus_id);
+  bus.seats_out = row.seats_out;
+  return view(bus, lastFix.get(bus.id) || null);
+}
+export const typeOfBus = (bus) => typeOf.get(bus.type_id) ?? null;
 
 /** A route's stops in travel order. Stored depot -> base; an outgoing trip runs them backwards. */
 export function stopsFor(routeId, direction) {
@@ -102,7 +132,8 @@ export const estimate = (routeId, direction) => {
 export function makePlan(routeId, direction, base, points) {
   const usual = stopsFor(routeId, direction);
   let stops = usual;
-  if (points) {
+  if (points && routeId == null) stops = points; // no fixed route: exactly these
+  else if (points) {
     const own = stopsByRoute.get(routeId) || [];
     const end = own.at(-1);
     const list = [...points, { ...base, id: end && haversine(end, base) < 200 ? end.id : undefined }];
@@ -113,7 +144,7 @@ export function makePlan(routeId, direction, base, points) {
   }
   stops = numberStops(routeId, stops);
   const { offsets, meters, seconds } = planRoute(stops, stops.length ? typicalFor(routeId, stops) : undefined, cachedRoad(waypoints(stops)));
-  return { stops: stops.map((s) => ({ ...s, offset: Math.round(offsets.get(s.id)) })), meters, seconds, custom: isCustom(routeId, direction, stops) };
+  return { stops: stops.map((s) => ({ ...s, offset: Math.round(offsets.get(s.id)) })), meters, seconds, custom: routeId != null && isCustom(routeId, direction, stops) };
 }
 
 export function numberStops(routeId, stops) {
@@ -127,6 +158,7 @@ export const isCustom = (routeId, direction, stops) => look(stops) !== look(stop
 
 export const activeTrip = (busId) => active.get(busId);
 export const hasStop = (id, orgId) => [...stopsByRoute].some(([routeId, list]) => orgOfRoute.get(routeId) === orgId && list.some((s) => s.id === id));
+export const branchOfStop = (id) => { for (const [routeId, list] of stopsByRoute) if (list.some((s) => s.id === id)) return branchOfRoute.get(routeId) ?? null; return null; };
 export const orgOfBus = (busId) => buses.find((b) => b.id === busId)?.org_id ?? null;
 
 /** Forget the bus's previous trip so a newly started one begins clean. */
@@ -168,8 +200,9 @@ async function restore(d) {
   const log = await get('SELECT started FROM trip_log WHERE bus_id = ? AND driver_id = ? AND started >= ? ORDER BY started DESC LIMIT 1', d.bus_id, d.driver_id, d.created_at);
   if (!log) return;
   const stops = d.plan?.stops ?? stopsFor(d.route_id, d.direction);
+  const legs = [...(d.plan?.legs ?? []).filter((l) => l.started), { busId: d.bus_id, started: log.started }]; // with the vehicles and drivers before
   const trip = { ...newTrip(log.started), routeId: d.route_id, driverId: d.driver_id, savedAt: log.started, away: true };
-  for (const s of await all('SELECT seq, ts FROM stop_log WHERE bus_id = ? AND started = ? ORDER BY ts', d.bus_id, log.started)) {
+  for (const leg of legs) for (const s of await all('SELECT seq, ts FROM stop_log WHERE bus_id = ? AND started = ? ORDER BY ts', leg.busId, leg.started)) {
     const stop = stops.find((x) => x.seq === s.seq);
     if (!stop) continue;
     trip.passed.set(stop.id, s.ts);
@@ -193,6 +226,31 @@ export async function reopen(d) {
   unfinished.delete(d.id);
   const trip = trips.get(d.bus_id);
   if (trip) await run('UPDATE trip_log SET ended = NULL WHERE bus_id = ? AND started = ?', d.bus_id, trip.start);
+}
+
+/** Where this trip is now, and when its present vehicle and driver began to drive it: for the change to others. */
+export const legOf = (busId) => ({ started: trips.get(busId)?.start ?? null, from: lastFix.has(busId) && trips.has(busId) ? { lat: lastFix.get(busId).lat, lng: lastFix.get(busId).lng } : active.get(busId)?.plan?.from ?? null });
+/**
+ * Another vehicle or driver goes on with a running trip. `next`: the changed columns of its row, `plan` as an object.
+ * The history gets a line for each part; the stops already passed count on. The rows in the database are the caller's work.
+ */
+export function handOver(oldBusId, next) {
+  const d = active.get(oldBusId), kept = trips.get(oldBusId), now = Date.now(), busId = next.bus_id;
+  endTrip(oldBusId, now);
+  if (busId !== oldBusId) {
+    active.delete(oldBusId);
+    reports.delete(oldBusId);
+    closedAt.set(oldBusId, now); // positions still in flight belong to no new trip
+    resetBus(busId);
+  }
+  const old = buses.find((b) => b.id === oldBusId), bus = buses.find((b) => b.id === busId);
+  if (old.status !== 'broken') Object.assign(old, { status: null, status_at: null });
+  for (const b of buses) if (b.driver_id === next.driver_id || b.id === oldBusId) b.driver_id = null;
+  Object.assign(bus, { route_id: d.route_id, driver_id: next.driver_id });
+  Object.assign(d, next, { rev: ++revision });
+  active.set(busId, d);
+  ended.delete(busId);
+  if (kept) { const { passed, lastSeq, atStart, away, joined, reached } = kept; Object.assign(startTrip(bus, now), { passed, lastSeq, atStart, away, joined, reached }); }
 }
 
 /** Is the bus at the end of its trip? */
@@ -240,8 +298,8 @@ function startTrip(bus, ts) {
   const trip = { ...newTrip(ts), routeId: bus.route_id, driverId: bus.driver_id, savedAt: ts };
   trips.set(bus.id, trip);
   background(run(
-    'INSERT INTO trip_log (org_id, bus_id, started, last_seen, driver_id, driver_name, bus_name, plate, route_name) VALUES (?,?,?,?,?,?,?,?,?)',
-    bus.org_id, bus.id, ts, ts, bus.driver_id, names.users.get(bus.driver_id)?.name ?? null, bus.name, bus.plate, names.routes.get(bus.route_id) ?? null));
+    'INSERT INTO trip_log (org_id, branch_id, bus_id, started, last_seen, driver_id, driver_name, bus_name, plate, route_name, trip_type) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+    bus.org_id, active.get(bus.id)?.branch_id ?? bus.branch_id ?? null, bus.id, ts, ts, bus.driver_id, names.users.get(bus.driver_id)?.name ?? null, bus.name, bus.plate, names.routes.get(bus.route_id) ?? active.get(bus.id)?.plan?.title ?? null, active.get(bus.id)?.trip_type ?? null));
   return trip;
 }
 
@@ -321,6 +379,7 @@ function view(bus, lastKnown, now = Date.now()) {
   const eta = fix && stops.length >= 2 ? computeEtas(fix, stops, samples, typicalFor(bus.route_id, stops), cachedRoad(through)) : { offRoute: false, etas: [] };
   if (bus.status === 'broken') eta.etas = []; // it is not going to arrive anywhere
   const left = eta.etas.at(-1)?.seconds;
+  const offered = d ? offeredSeats(d, d.plan, bus.seats_out) : null;
   const arrival = d && left != null ? now + left * 1000 : null; // live estimate for the last stop
   return {
     busId: bus.id,
@@ -328,8 +387,8 @@ function view(bus, lastKnown, now = Date.now()) {
     plate: bus.plate,
     routeId: bus.route_id,
     driverId: bus.driver_id,
-    lat: (waiting ? stops[0] : fix)?.lat ?? null,
-    lng: (waiting ? stops[0] : fix)?.lng ?? null,
+    lat: (waiting ? d.plan?.from ?? stops[0] : fix)?.lat ?? null, // `from`: where the vehicle before it stopped
+    lng: (waiting ? d.plan?.from ?? stops[0] : fix)?.lng ?? null,
     speed: fix?.speed ?? null,
     heading: fix?.heading ?? null,
     ts: fix?.ts ?? null,
@@ -339,6 +398,8 @@ function view(bus, lastKnown, now = Date.now()) {
     report: d && now - (reports.get(bus.id)?.at ?? 0) < REPORT_MS ? reports.get(bus.id) : null,
     icon: bus.icon ?? null,
     audience: bus.audience ?? 'all',
+    branchId: bus.branch_id ?? null,
+    typeId: bus.type_id ?? null,
     defaultRouteId: bus.default_route_id ?? null,
     defaultDriverId: bus.default_driver_id ?? null,
     online: !!fix && !d?.paused_at && !ended.has(bus.id) && now - fix.ts < STALE_MS,
@@ -347,7 +408,7 @@ function view(bus, lastKnown, now = Date.now()) {
     waiting,
     status: bus.status ?? null,
     statusAt: bus.status_at ?? null,
-    trip: d ? { id: d.id, self: !!d.plan?.self, direction: d.direction, driverName: names.users.get(d.driver_id)?.name ?? null, driverPhone: names.users.get(d.driver_id)?.phone ?? null, startAt: d.start_at, expectedEnd: d.expected_end, arrival } : null,
+    trip: d ? { id: d.id, type: d.trip_type, rev: d.rev, title: d.plan?.title ?? null, seats: offered == null ? null : { offered, free: freeSeats(offered, d.load, d.walk_on), aboard: d.load.boarded + d.walk_on, booking: !!d.plan?.needs?.includes('seats') }, load: d.load_kg == null ? null : { limit: d.load_kg, kg: d.load.kg, parcels: d.load.parcels, delivered: d.load.delivered }, self: !!d.plan?.self, direction: d.direction, driverName: names.users.get(d.driver_id)?.name ?? null, driverPhone: names.users.get(d.driver_id)?.phone ?? null, startAt: d.start_at, expectedEnd: d.expected_end, arrival } : null,
     etas: eta.etas,
     passed: [...(trips.get(bus.id)?.passed.keys() ?? [])], // ids of the stops this trip has been through
     done: trips.get(bus.id)?.joined ? [trips.get(bus.id).joined, trips.get(bus.id).reached].map((p) => [p.lat, p.lng]) : null,

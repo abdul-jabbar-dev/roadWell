@@ -10,6 +10,10 @@ export const session = {
   clear() { localStorage.removeItem(KEY); },
 };
 
+// A link in an email comes back as #access_token=…&type=recovery, or #error=…. Read now: the Supabase client takes it away.
+const arrived = new URLSearchParams(window.location.hash.slice(1));
+const link = arrived.has('access_token') ? (arrived.get('type') === 'recovery' ? 'recovery' : 'enter') : arrived.has('error_code') || arrived.has('error_description') ? 'bad' : null;
+
 // The server says which sign-in it uses: Supabase, or its own email/password.
 let supabasePromise;
 function supabase() {
@@ -39,8 +43,8 @@ async function token() {
 async function send(path, { method = 'GET', body } = {}, bearer) {
   const res = await fetch(`${SERVER}/api${path}`, {
     method,
-    headers: { 'content-type': 'application/json', ...(bearer ? { authorization: `Bearer ${bearer}` } : {}) },
-    body: body ? JSON.stringify(body) : undefined,
+    headers: { 'content-type': body instanceof Blob ? body.type : 'application/json', ...(bearer ? { authorization: `Bearer ${bearer}` } : {}) },
+    body: body instanceof Blob ? body : body ? JSON.stringify(body) : undefined,
   });
   if (res.status === 204) return { res, data: null };
   return { res, data: await res.json().catch(() => ({})) };
@@ -68,6 +72,13 @@ export async function api(path, options) {
   return data;
 }
 
+/** An address for <img>: the server gives a private picture only with the login. Give it back with URL.revokeObjectURL. */
+export async function picture(path) {
+  const res = await fetch(`${SERVER}/api${path}`, { headers: { authorization: `Bearer ${await token()}` } });
+  if (!res.ok) throw new Error((await res.json().catch(() => null))?.error || `Request failed (${res.status})`);
+  return URL.createObjectURL(await res.blob());
+}
+
 /** Signs in and returns {token, user}; `user` comes from our database, so it carries the role. */
 async function profile(accessToken) {
   const { res, data } = await send('/me', {}, accessToken);
@@ -87,7 +98,7 @@ export const auth = {
   async register({ name, email, password }) {
     const sb = await supabase();
     if (!sb) return profile((await api('/auth/register', { method: 'POST', body: { name, email, password } })).token);
-    const { data, error } = await sb.auth.signUp({ email, password, options: { data: { name } } });
+    const { data, error } = await sb.auth.signUp({ email, password, options: { data: { name }, emailRedirectTo: `${window.location.origin}/` } });
     if (error) throw new Error(error.message);
     if (!data.session) throw new Error('Check your email to confirm the account, then log in.');
     return profile(data.session.access_token);
@@ -96,6 +107,26 @@ export const auth = {
     session.clear();
     const sb = await supabase().catch(() => null);
     await sb?.auth.signOut({ scope: 'local' });
+  },
+  link,
+  /** Always the same answer, so nobody can find out who has an account. */
+  async forgot({ email }) {
+    const sb = await supabase();
+    const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}/` });
+    if (error) throw new Error(error.message);
+  },
+  /** The session of the link that was opened. */
+  async fromLink() {
+    if (link === 'bad') throw new Error('This link is too old or was used already. Ask for a new one.');
+    const sb = await supabase();
+    const { data } = (await sb?.auth.getSession()) ?? {};
+    if (!data?.session) throw new Error('This link does not work. Ask for a new one.');
+    return profile(data.session.access_token);
+  },
+  async setPassword(password) {
+    const sb = await supabase();
+    const { error } = await sb.auth.updateUser({ password });
+    if (error) throw new Error(error.message);
   },
   usesSupabase: () => supabase().then(Boolean),
 };

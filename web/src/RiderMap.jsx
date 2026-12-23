@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react';
 import { fmtEta, fmtDelay } from './api.js';
 import BusMap from './BusMap.jsx';
 import TripCard from './TripCard.jsx';
+import { Pic, useFiles } from './media.jsx';
+import { MySeat } from './load.jsx';
 import SmartStop from './SmartStop.jsx';
 import NearMe from './NearMe.jsx';
 import { useHere } from './useHere.js';
@@ -10,6 +12,7 @@ import { useLiveBuses } from './useLiveBuses.jsx';
 import { useMyRoute } from './myRoute.js';
 
 export default function RiderMap({ focus, onSchedule }) {
+  const photos = useFiles('bus');
   const { routes, lines, lineOf, list: buses, connected, board, waiting } = useLiveBuses();
   const [myRoute, setMyRoute] = useMyRoute();
   const [myStop, setMyStop] = useState(() => Number(localStorage.getItem('routewell.myStop')) || null);
@@ -78,7 +81,7 @@ export default function RiderMap({ focus, onSchedule }) {
         <h3>Buses on the way</h3>
         {!trips.length && <p className="muted">{myRoute ? 'No bus on your route right now.' : 'No active trips right now.'}</p>}
         {trips.map((b) => (
-          <TripCard key={b.trip.id} bus={b} route={lineOf(b)} aside={b.eta && <div className="eta">{fmtEta(b.eta.seconds)}</div>} />
+          <TripCard key={b.trip.id} bus={b} route={lineOf(b)} aside={b.eta && <div className="eta">{fmtEta(b.eta.seconds)}</div>}><Pic id={photos.of(b.busId)} alt={`Photo of ${b.name}`} className="bus-photo" /><MySeat trip={b.trip} stops={lineOf(b)?.stops ?? []} stopId={stop?.id} /></TripCard>
         ))}
         {idle.map((b) => (
           <div key={b.busId} className="bus-row">

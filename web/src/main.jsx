@@ -2,6 +2,7 @@ import './tileGuard.js';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import 'leaflet/dist/leaflet.css';
+import '@fontsource-variable/overpass/wght.css';
 import './styles.css';
 import { SERVER } from './api.js';
 import App from './App.jsx';
@@ -17,4 +18,15 @@ const sendWebLog = (message, detail) => {
 window.addEventListener('error', (e) => sendWebLog(e.message, e.error?.stack || `${e.filename}:${e.lineno}`));
 window.addEventListener('unhandledrejection', (e) => sendWebLog(e.reason?.message || String(e.reason), e.reason?.stack || ''));
 
-createRoot(document.getElementById('root')).render(<App />);
+/** A mistake in one screen shows this instead of an empty page. React reports the error itself, so it still reaches the log. */
+class Safe extends React.Component {
+  state = { broken: false };
+  static getDerivedStateFromError() { return { broken: true }; }
+  componentDidCatch(e) { sendWebLog(e?.message, e?.stack); }
+  render() {
+    return this.state.broken
+      ? <div className="login"><div className="card"><strong>Something went wrong on this screen.</strong><p className="muted">We have been told about it. Your trips keep running.</p><button onClick={() => { window.location.hash = ''; window.location.reload(); }}>Start again</button></div></div>
+      : this.props.children;
+  }
+}
+createRoot(document.getElementById('root')).render(<Safe><App /></Safe>);

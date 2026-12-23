@@ -4,6 +4,7 @@ export const BUS_ICONS = {
   coach: { emoji: '🚍', label: 'Big coach', w: 22, h: 44 },
   double: { emoji: '🚎', label: 'Double-decker', w: 22, h: 42 },
   mini: { emoji: '🚐', label: 'Minibus', w: 18, h: 32 },
+  truck: { emoji: '🚚', label: 'Pickup or van', w: 20, h: 38 },
   car: { emoji: '🚗', label: 'Car', w: 16, h: 28 },
 };
 export const BUS_TYPES = {

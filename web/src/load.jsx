@@ -1,0 +1,100 @@
+// What a vehicle carries: the words for it, the seat plan, and choosing a seat.
+import { useCallback, useEffect, useState } from 'react';
+import { api } from './api.js';
+import Modal from './Modal.jsx';
+
+export const CATEGORY = { passenger: ['plan', 'Passenger'], parcel: ['full', 'Parcel'], mixed: ['done', 'Mixed'] };
+export const TRIP_TYPE = {
+  passenger: ['Passenger trip', 'Seats and riders'], parcel: ['Parcel delivery', 'A list of parcels, with a weight limit'],
+  mixed: ['Mixed', 'Riders and parcels together'], charter: ['Charter or rental', 'The whole vehicle, no seats counted'],
+};
+export const DRIVER_TYPE = { permanent: 'Permanent', contract: 'Contract', temporary: 'Temporary' };
+export const NEEDS = {
+  seats: ['Riders book a seat', 'Without this, free seats are only counted'],
+  cod: ['Cash on delivery', 'The driver may take money from the receiver'],
+  code: ['Receiver code', 'The driver must type the code that the receiver tells'],
+  photo: ['Photo of the delivery', 'The driver must take a picture of the parcel'],
+  sign: ['Signature', 'The receiver signs on the driver’s phone'],
+};
+export const taka = (n) => `৳${Number(n).toLocaleString('en-IN')}`;
+export const kilo = (n) => `${Math.round(n * 10) / 10} kg`;
+export const capacityOf = (t) => [t.seats && `${t.seats} seats`, t.loadKg && (t.loadKg >= 1000 && t.loadKg % 100 === 0 ? `${t.loadKg / 1000} ton` : `${t.loadKg} kg`)].filter(Boolean).join(' + ');
+/** May a vehicle of this type (or of none) make this kind of trip? The server has the same rule. */
+export const suits = (type, t) => type === 'charter' || (t ? t.category === 'mixed' || t.category === type : type === 'passenger');
+
+/** One line about a running trip: free seats, and the weight on board. */
+export function LoadLine({ trip }) {
+  const { seats, load } = trip;
+  if (!seats && !load && trip.type !== 'charter') return null;
+  return (
+    <div className="small load-line">
+      {trip.type === 'charter' && <span>Hired as a whole</span>}
+      {seats && <span>Seats free <strong>{seats.free}</strong> of {seats.offered}</span>}
+      {load && <span>Parcels <strong>{load.delivered}</strong> of {load.parcels} delivered · {kilo(load.kg)} of {kilo(load.limit)}</span>}
+    </div>
+  );
+}
+
+const WORDS = { free: 'free', reserved: 'reserved', boarded: 'boarded', out: 'out of service', taken: 'taken' };
+/** The seats as they are in the vehicle. `can(seat)`: may it be pressed? */
+export function SeatPlan({ seats, chosen, onPick, can = () => true, legend = ['boarded', 'reserved', 'free', 'out'] }) {
+  const backRow = seats.find((s) => s.seat.endsWith('E'))?.seat.slice(0, -1);
+  return (
+    <div className="seat-plan">
+      <div className="front"><span>Front</span><span>{seats.length} seats</span></div>
+      <div className="seats">
+        {seats.map((s) => {
+          const row = s.seat.slice(0, -1), n = 'ABCDE'.indexOf(s.seat.at(-1)) + 1;
+          return (
+            <button key={s.seat} type="button" className={`seat ${s.state}${chosen === s.seat ? ' on' : ''}`} style={{ gridRow: Number(row), gridColumn: row !== backRow && n > 2 ? n + 1 : n }}
+              aria-pressed={chosen === s.seat} aria-label={`Seat ${s.seat}, ${WORDS[s.state]}${s.booking ? `, ${s.booking.name}` : ''}`} title={s.booking?.name} disabled={!can(s)} onClick={() => onPick(s)}>{s.seat}</button>
+          );
+        })}
+      </div>
+      <div className="legend">{legend.map((k) => <span key={k}><i className={`seat ${k}`} />{WORDS[k][0].toUpperCase() + WORDS[k].slice(1)}</span>)}</div>
+    </div>
+  );
+}
+
+/** The seat map of a trip from the server; loaded again whenever `rev` says that something on board changed. */
+export function useSeats(tripId, rev) {
+  const [map, setMap] = useState(null);
+  const [error, setError] = useState('');
+  const load = useCallback(() => (tripId ? api(`/trips/${tripId}/seats`).then((m) => { setMap(m); setError(''); }) : Promise.resolve()).catch((e) => setError(e.message)), [tripId]);
+  useEffect(() => { load(); }, [load, rev]);
+  return { map, error, load, setError };
+}
+
+/** For a rider: their seat on this trip, or a button to book one. Not asked again for every booking of others: `trip` already has the count. */
+export function MySeat({ trip, stops, stopId }) {
+  const { map, error, load, setError } = useSeats(trip.seats?.booking ? trip.id : null, 0);
+  const [open, setOpen] = useState(false);
+  const [seat, setSeat] = useState(null);
+  const [stop, setStop] = useState('');
+  const [busy, setBusy] = useState(false);
+  if (!trip.seats?.booking || !map) return null;
+  const mine = map.mine;
+  const start = () => { setSeat(null); setStop(stops.some((s) => s.id === stopId) ? String(stopId) : ''); setError(''); setOpen(true); load(); };
+  const act = async (options) => {
+    setBusy(true);
+    try { await api(`/trips/${trip.id}/seat`, options); await load(); setOpen(false); } catch (e) { await load(); setError(e.message); }
+    setBusy(false);
+  };
+  return (
+    <div className="my-seat">
+      {mine ? <span>Your seat <strong>{mine.seat}</strong>{mine.state === 'boarded' && ' · on board'}</span> : <button type="button" disabled={!trip.seats.free} onClick={start}>{trip.seats.free ? 'Book a seat' : 'No seat free'}</button>}
+      {mine?.state === 'reserved' && <button type="button" className="ghost small" disabled={busy} onClick={() => { if (confirm(`Give back seat ${mine.seat}?`)) act({ method: 'DELETE' }); }}>Cancel booking</button>}
+      {!open && error && <span className="small changed">{error}</span>}
+      {open && (
+        <Modal title="Choose a seat" onClose={() => setOpen(false)}>
+          <form className="builder" onSubmit={(e) => { e.preventDefault(); act({ method: 'POST', body: { ...(seat && { seat }), ...(stop && { stop_id: Number(stop) }) } }); }}>
+            <SeatPlan seats={map.seats.map((s) => (['boarded', 'reserved'].includes(s.state) ? { ...s, state: 'taken' } : s))} chosen={seat} onPick={(s) => setSeat(seat === s.seat ? null : s.seat)} can={(s) => s.state === 'free'} legend={['taken', 'free', 'out']} />
+            <label>Where do you get on?<select value={stop} onChange={(e) => setStop(e.target.value)}><option value="">Not chosen</option>{stops.slice(0, -1).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+            {error && <div className="error" role="alert">{error}</div>}
+            <div className="row end"><button type="button" className="ghost" onClick={() => setOpen(false)}>Close</button><button disabled={busy}>{busy ? 'Booking…' : seat ? `Book seat ${seat}` : 'Book any free seat'}</button></div>
+          </form>
+        </Modal>
+      )}
+    </div>
+  );
+}

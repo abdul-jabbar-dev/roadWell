@@ -10,9 +10,11 @@ Status, 23 December 2026: the server and web app described here are built. The p
 
 | Who | Can |
 |---|---|
-| Rider (employee, learner, member) | join with a code; see live buses, arrival times and the timetable; say "I am waiting here" |
-| Driver | start and end a trip, send positions (also later, after driving without internet), report jams and breakdowns |
-| Customer's admin | let people in; manage routes, buses, drivers, trips and notices; see history |
+| Rider (employee, learner, member) | join with a code; see live buses, arrival times, the timetable and free seats; book a seat; say "I am waiting here" |
+| Driver | start and end a trip, send positions (also later, after driving without internet), report jams and breakdowns; count people on board; hand over parcels |
+| Company admin | everything of the customer, in every branch: team, branches, billing, and all that follows |
+| Branch admin | routes, buses, drivers, riders, trips and notices of the branches they were given |
+| Dispatcher | start and end trips, load parcels, change seats, post notices and let riders in, in the branches they were given |
 | Routewell (superadmin) | create customers, set price, trial and bus limit, record payments, pause a customer, read the system log |
 
 **How well it must do it**
@@ -64,6 +66,8 @@ It is one program, not several services. One developer can run it, and nothing i
 
 **Joining:** register -> enter the join code -> `pending` -> an admin lets the person in -> the app opens by itself. The code alone gives no access, so a code that leaks shows nobody a bus.
 
+**A new customer:** register -> "Start your own organization" -> name, mobile number and main location -> `POST /orgs` makes the organization with a 30 day trial and turns the person into its first admin. One mobile number starts one trial; a unique index decides this, so two requests at once cannot both pass. The number is not verified by SMS yet. A superadmin can still create a customer by hand.
+
 ## 4. Keeping customers apart
 
 This is the most important promise, so there are several layers:
@@ -72,25 +76,97 @@ This is the most important promise, so there are several layers:
 2. **One gate.** `requireAuth` lets only active members of active organizations through, and sets `req.user.orgId`. An organization id is never accepted from the client.
 3. **Every id from a client is checked for ownership** (`ownRow`, `ownPart`). Someone else's id gets the same 404 as one that does not exist.
 4. **Live messages go through `realtime.js` only**, to one organization's room.
-5. **Row level security is on, without policies, on every Postgres table,** so Supabase's public API gives nothing. The server connects as the owner and bypasses it: this layer does not protect against a mistake in our own queries.
+5. **Row level security is on, without policies, on every Postgres table,** so Supabase's public API gives nothing. Its public roles (`anon`, `authenticated`) also have no rights on our tables. The server connects as the owner and bypasses it: this layer does not protect against a mistake in our own queries.
 6. **`test/tenants.test.js`** tries 22 changes to another customer's data and listens on both sockets. Four protections were removed on purpose, one at a time, and the tests failed each time.
 
 A new endpoint needs `req.user.orgId` in its query and a line in that test.
 
+**Inside one customer: branches and roles.** A branch is optional. What has no branch belongs to the whole organization, and only a company admin works with it. `server/src/scope.js` is the one place that says what a role may do and where:
+
+- An `/admin` route is for the company admin unless it says `can('...')`. A forgotten rule closes a door instead of opening one.
+- Lists are filtered in the query (`scopeSql`), single rows in `ownRow` and `ownPart`, new things in `pickBranch`, live messages per person in `realtime.js`. An event without a rule is not sent to people of a branch.
+- Someone may be allowed to follow the buses of all branches. That shows positions on the map, and no names, trips or people.
+- The web hides what a role may not do (`web/src/place.jsx`), but only the server decides.
+- `test/branches.test.js` tries it all as a branch admin and as a dispatcher.
+
+**Vendors.** A company that rents out buses can have its own login: role `admin` with the level `vendor`. It has no permission and no branch, so every `/admin` route refuses it or gives it nothing. It uses only `/vendor`, where each query asks for its own `vendor_id`. A driver that a vendor writes down waits until the office lets them in.
+
+**Access with an end.** A driver can have a last day (`access_until`). After it every request is refused, and what they still have open is closed within a minute.
+
+**Riders and parcels.** Parcel and charter trips are not shown to riders, in lists or in live messages (`forRiders` in `scope.js`). A rider sees which seats are taken, not by whom. A driver sees only the parcels of their own trips, and never the receiver's code. `test/transport.test.js` tries these.
+
+**Pictures and papers.** Logo, faces, vehicle photos, vehicle and driver papers, payment receipts and proof of delivery all lie in one private bucket, `media`.
+
+- `server/src/files.js` stores the bytes: over **S3** when `S3_*` is set (Supabase, Cloudflare R2, AWS and others), else with Supabase's secret key into the same bucket, else on disk with SQLite. Moving to another provider is a change of settings and a copy of the files.
+- `server/src/media.js` says whose a file is (table `files`) and who may see and change it, in one function, `rights`. Proof of delivery hangs on its parcel (`transport.js`).
+- Nobody gets an address of the storage. Every file comes through our server, which checks organization, branch and role each time. Papers are never kept by the browser; pictures are, because a file never changes (a new one has a new id), and that saves traffic.
+- The browser makes pictures small and so drops the place a camera wrote into them. The server looks at the bytes: JPEG, PNG, and PDF for papers. Limits: 500 KB, 3 MB for a paper, 100 MB for an organization (`ORG_FILES_MB`).
+- Proof is deleted 90 days after the delivery. Files of a deleted bus or person go with the daily clean-up.
+- A paper can have an end date: Today warns 30 days before.
+
+**What we use of Supabase, on the free plan** (limits read on 2026-12-23):
+
+| Part | Used for | Free limit |
+|---|---|---|
+| Postgres | everything saved | 500 MB; positions are deleted after 30 days |
+| Auth | login, password reset; an admin's new accounts work at once (needs `SUPABASE_SECRET_KEY`) | 50,000 people a month |
+| Storage | all pictures and papers, over its S3 address | 1 GB: about 10,000 deliveries in 90 days, less what the papers take |
+| Traffic out | database and pictures together | 5 GB a month |
+| Email | links to confirm and to reset | the built-in sender only writes to our own team, 2 an hour: **set up own SMTP before customers sign up** |
+
+Not used on purpose: *Realtime* (2 million messages a month would be gone quickly with a position every second; Socket.IO on our server has no such limit), *pg_cron* (the server cleans up itself, also with SQLite), *Google login* (an admin can make an account for any email address, so linking by email first needs a check that its owner agreed).
+
+`npm run backup` saves the database with the logins in one private file; `npm run restore -- <file>` puts it into an empty project named by `RESTORE_URL`. The free plan makes no backups itself. Files and driven paths are not in it; any S3 tool, like rclone, can copy the bucket.
+
 ## 5. Data
 
 ```
-organizations 1--* users          (org_id empty until the person joins)
+organizations 1--* branches       optional; each has its own join code
+      |       1--* users          (org_id empty until the person joins)
+      |                 *--* branches    user_branches: where an admin works
       |       1--* routes 1--* stops, schedules
-      |       1--* buses          default route, default driver
-      |       1--* dispatches     one trip: route + bus + driver
+      |       1--* transport_types    category, seats, weight limit, what its trips use
+      |       1--* buses          type, default route, default driver, seats out of service
+      |       1--* dispatches     one trip: bus + driver, and a route or its own places
       |                 1--* trip_path, trip_events
+      |                 1--* trip_seats   who has which seat
+      |       1--* parcels        waiting, or on one trip, then delivered or failed
       |       1--* trip_log, stop_log, notices
+      |       1--* trip_plans 1--* planned_runs   a trip that repeats, and one day of it
+      |       1--* holidays, shifts               of a branch, or of everyone
+      |       1--* vendors        some buses and drivers belong to one
+      |       1--* fuel_logs, trip_costs          money spent on a bus
+      |       1--* activity 1--* activity_items   who changed what, and the things it was about
+
+routes *--* users (route_riders)    regular riders, with their stop and direction
+routes 1--* parcels                 a parcel may wait for a trip of one route
 ```
 
 `payments`: amount in BDT, method, transaction id, and the period it buys.
 
-`organizations`: name, join code, base position, status (`active`, `suspended`), bus limit, price per bus, end of the trial. Number plates and member ids are unique within an organization, not across all.
+`organizations`: name, join code, base position, status (`active`, `suspended`), bus limit, price per bus, end of the trial, phone number that started the trial. Number plates and member ids are unique within an organization, not across all.
+
+**What a trip carries.** A trip is `passenger`, `parcel`, `mixed` or `charter`, and the type of the vehicle must suit it (`kindOf` in `transport.js`). The trip copies its seats and weight limit when it starts, so editing a type does not change a running trip. Free seats are not stored: they are the seats offered, minus those booked or boarded, minus the people the driver counted without a booking. Booking a seat and loading a parcel wait in a queue per trip (`inTurn`), so two people cannot take the last seat or go over the limit together. For seats a unique index guards this too; the weight limit relies on there being one server.
+
+A parcel can be delivered after its trip has ended, because a trip ends by itself on arrival. After five wrong receiver codes only the office can finish it.
+
+**Trips that repeat** (`planner.js`). Every minute the server looks at the plans:
+
+1. Twelve hours before it leaves, a run is written down. The office sees at once which run has no driver, and can change or skip that one day.
+2. Half an hour before it leaves, the run becomes a normal trip, by the same function as a trip made by hand. When that is refused (the bus is still on the road, or blocked), the reason is shown and it tries again.
+3. An hour after it should have left it counts as missed.
+
+A run is not a trip from the start, because a bus and a driver can have only one open trip. A unique index on plan and day stops a second run after a restart. Times are in the server's time zone (`TZ`); there is one for all customers.
+
+**Rules, and one judge** (`rules.js`, `checks.js`). The company sets each rule to Allow, Warn or Stop: the route's own list, another branch, papers of the vehicle and of the driver, service, rest between trips, hours on the road, parcels of another branch. A route can name the kinds of trip, vehicle types and drivers it takes. `examine` applies all of this. The form asks it before the start (`POST /admin/trips/check`), and the start itself uses it too, by hand, by a driver or by a plan, so the screen and the server cannot disagree. A warning lets the trip go and is written down.
+
+**What gets on by itself.** With the rules of the route switched on, its regular riders get a seat and its waiting parcels are loaded when a trip starts (`fillTrip`). Who or what did not fit is named with the reason.
+
+**A change on the road** (`relations.js`). A running trip can get another vehicle or driver. It stays the same trip: bookings, parcels and passed stops remain. The earlier vehicles are kept in the trip's plan as `legs`, so the state is right after a restart. Riders and parcels can also move to another trip. Two trips are always locked in the order of their ids, so two moves cannot wait for each other.
+
+**Who changed what** (`activity.js`). Each change by the office is one sentence with links to the things it was about, shown on the page of each thing and under Reports, Changes, inside the branches of the reader. Names are copied, so a line stays readable after a delete. Writing it never makes the change itself fail. Lines are deleted after 180 days.
+
+**What a trip cost** (`fleet.js`). Fuel and other costs are written down for a bus and a day, not for a trip, because that is how money is spent. A report divides them over the trips of that bus in that month, by distance. The distance comes from the phone's own track, or the length of the route if there is no track and the bus arrived. It is stored an hour after the trip, because tracks are deleted after 30 days. The fuel check compares litres with distance and only points at buses to look at: a full tank looks like too much over a few days. A vendor's penalty and bill are estimates.
 
 All customers share one database and its tables. The other choice, a database per customer, isolates better, but every schema change and backup would have to run once per customer.
 
@@ -121,11 +197,17 @@ REST under `/api`, JSON, `Authorization: Bearer <token>`.
 
 | Group | Examples | Who |
 |---|---|---|
-| Account | `POST /auth/login`, `POST /auth/register`, `GET /me`, `POST /join` | everyone |
+| Account | `POST /auth/login`, `POST /auth/register`, `GET /me`, `POST /join`, `POST /orgs` | everyone |
 | Reading | `GET /buses`, `/routes`, `/board`, `/history` | members (history: drivers and admins) |
 | Driving | `POST /driver/live`, `/driver/sync`, `/driver/status` | drivers |
-| Managing | `/admin/users`, `/admin/routes`, `/admin/buses`, `/admin/trips` | the customer's admins |
-| Plan | `GET /admin/billing`, also when the service has stopped | the customer's admins |
+| Managing | `/admin/users`, `/admin/routes`, `/admin/buses`, `/admin/trips`, `/admin/figures` | by role, in the person's branches |
+| Carrying | `/admin/types`, `/trips/:id/seats`, `/admin/parcels`, `/driver/parcels` | types: company admins; seats and parcels: the office and the trip's driver; `/trips/:id/seat`: riders, for themselves |
+| Connections | `/admin/links/:kind/:id`, `/admin/trips/check`, `PATCH /admin/trips/:id`, `/admin/trips/:id/move`, `/admin/parcels/:id/trips`, `/admin/routes/:id/riders`, `/admin/activity` | the office, in the person's branches; `/admin/rules`: changed by company admins; `/admin/routes/:id/rules`: by who may edit routes |
+| Company | `/admin/branches`, `/admin/team`, `/admin/users/:id/access`, `PATCH /admin/org` | company admins (a branch admin may change their own branch) |
+| Repeating | `/admin/planning`, `/admin/plans`, `/admin/runs/:id`, `/admin/holidays`, `/admin/shifts` | the office; holidays and shifts: branch admins |
+| Vehicles and money | `/admin/vendors`, `/admin/fleet`, `/admin/fuel`, `/admin/costs`, `/admin/reports/*`, `/admin/compliance`, `/driver/fuel` | branch admins; vendors and their prices: company admins |
+| Vendor | `/vendor`, `/vendor/drivers`, `/vendor/buses/:id/driver` | that vendor |
+| Plan | `GET /admin/billing`, also when the service has stopped | company admins |
 | Customers | `/super/orgs`, `/super/orgs/:id/payments`, `/super/logs` | Routewell only |
 
 A person who may not enter gets 403 with a `code`: `join_required`, `pending`, `suspended`, `expired` or `no_org`. The app shows the right screen from it. More buses than the plan allows gives 402.
@@ -159,7 +241,7 @@ Positions in are easy for one server. Two things need attention before this size
 
 | Now | Because | The price | Change it when |
 |---|---|---|---|
-| One server, live state in memory | simple and fast | a restart is a short outage; cannot add a second server | messages out reach the limit in a load test, or a customer needs an uptime guarantee: move live state and rooms to Redis |
+| One server, live state in memory | simple and fast | a restart is a short outage; cannot add a second server | messages out reach the limit in a load test, or a customer needs an uptime guarantee: move live state, rooms and the queues for seats and weight to Redis |
 | Shared tables with `org_id` | one schema, one backup | one forgotten filter is a leak; the tests guard it | a customer's contract demands its own database |
 | Join code and approval | no email setup, works for any organization | the admin has to approve everyone | an admin complains: import a rider list, or trust an email domain |
 | Payments recorded by hand | few customers at first | manual work | about 10 customers: add bKash/SSLCommerz |
@@ -181,8 +263,10 @@ A cheap device sends its IMEI and no password, so anyone who knows an IMEI can s
 
 ## 12. Before the first customer goes live
 
-- [ ] Connect the server to Routewell's own Supabase project and set `PAY_TO` (the tables exist; sign-up with Supabase is not tried yet)
-- [ ] Daily database backup, and one restore that was really tried
+- [x] Connect the server to Routewell's own Supabase project
+- [ ] Set `PAY_TO`
+- [ ] Own SMTP, Site URL and redirect address in Supabase Auth; then try sign-up and password reset with a real email
+- [ ] Run `npm run backup` every day by itself, keep a copy elsewhere, and restore once into a new project (tried only on an in-memory Postgres)
 - [ ] Uptime monitor on `/readyz` that calls or messages someone
 - [ ] Own or paid road routing and map tiles
 - [ ] Phone apps with the join screen, released under their own signing key

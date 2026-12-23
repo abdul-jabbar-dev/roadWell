@@ -12,11 +12,19 @@ import { rateLimit } from 'express-rate-limit';
 import { api } from './api.js';
 import { requireAuth, authenticate, noEntry } from './auth.js';
 import { superApi } from './super.js';
-import { attach, toOrg, busUpdate, roomOf, dropOrg } from './realtime.js';
+import { attach, toOrg, busUpdate, welcome, dropOrg } from './realtime.js';
+import { filesIn } from './files.js';
+import { mediaApi, forgetLostFiles } from './media.js';
+import { branchApi } from './branches.js';
+import { transportApi, forgetOldProof } from './transport.js';
+import { plannerApi, startPlanner } from './planner.js';
+import { fleetApi, fillKm } from './fleet.js';
+import { relationsApi } from './relations.js';
+import { forgetActivity } from './activity.js';
 import { allOrgs } from './orgs.js';
 import { billingOf } from './billing.js';
 import { get } from './db.js';
-import { ingest, closeTrip, activeTrip, snapshot, everyBus, busForDriver, busFor, validFix } from './tracking.js';
+import { ingest, closeTrip, activeTrip, everyBus, busForDriver, busFor, validFix } from './tracking.js';
 import { ensureDebugDriver } from './debug-driver.js';
 
 import { onWaiting, counts } from './waiting.js';
@@ -89,6 +97,12 @@ app.post('/api/driver/stop', requireAuth(['driver']), (req, res) => {
 });
 
 app.use('/api/super', superApi);
+app.use('/api/admin', branchApi);
+app.use('/api', transportApi);
+app.use('/api', mediaApi);
+app.use('/api', plannerApi);
+app.use('/api', fleetApi);
+app.use('/api', relationsApi);
 app.use('/api', api);
 app.use('/api', (err, req, res, _next) => {
   addLog({ source: 'api', level: 'error', message: err.message, detail: err.stack ?? '', route: `${req.method} ${req.originalUrl}` });
@@ -115,13 +129,14 @@ onWaiting((org) => toOrg(org, 'waiting', counts(org)));
 riders.onRiders((org) => toOrg(org, 'riders', riders.summary(org)));
 // Requests of a customer whose time is over are refused at once; this closes the connections that are still open.
 setInterval(() => { for (const o of allOrgs()) if (billingOf(o).state === 'expired') dropOrg(o.id); }, 60_000).unref();
+const cleanUp = () => forgetOldProof().then(forgetLostFiles).then(forgetActivity).catch((e) => console.error('[files] clean-up:', e.message));
+cleanUp();
+setInterval(cleanUp, 86_400_000).unref();
+startPlanner();
+setInterval(() => fillKm().catch((e) => console.error('[fleet]', e.message)), 3_600_000).unref();
 setInterval(() => riders.prune(everyBus()), 10_000).unref();
 io.on('connection', (socket) => {
-  const { id, orgId } = socket.data.user;
-  socket.join([roomOf(orgId), `user:${id}`]); // it hears its own organization and nothing else
-  socket.emit('buses:snapshot', snapshot(orgId));
-  socket.emit('waiting', counts(orgId));
-  socket.emit('riders', riders.summary(orgId));
+  welcome(socket);
   let last = 0;
   socket.on('driver:location', (fix, ack) => {
     if (socket.data.user.role !== 'driver') return ack?.({ error: 'forbidden' });
@@ -144,7 +159,7 @@ if (fs.existsSync(dist)) {
 }
 
 await ensureDebugDriver();
-server.listen(PORT, () => console.log(`Routewell server on http://localhost:${PORT}`));
+server.listen(PORT, () => console.log(`Routewell server on http://localhost:${PORT}, files in ${filesIn}`));
 
 // The host asks us to stop before a new version starts: finish what is being answered, then go.
 process.on('SIGTERM', () => {

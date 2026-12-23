@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import { api, fmtDelay, fmtTime } from './api.js';
 import Table from './Table.jsx';
+import { TRIP_TYPE, DRIVER_TYPE } from './load.jsx';
+import { csv, download } from './csv.js';
+import { usePlace } from './place.jsx';
 import DayPicker, { dayOf, dayTitle } from './DayPicker.jsx';
 
 const unique = (list) => [...new Set(list.filter(Boolean))].sort();
@@ -34,7 +37,10 @@ const Activity = ({ trip }) => (trip.topSpeed == null && !trip.events?.length ? 
 
 export default function History({ isAdmin }) {
   const [date, setDate] = useState(() => dayOf(Date.now()));
-  const [trips, setTrips] = useState(null);
+  const { inPlace } = usePlace();
+  const [all, setTrips] = useState(null);
+  const [kind, setKind] = useState('');
+  const trips = all?.filter((t) => !isAdmin || (inPlace(t.branch_id) && (!kind || t.driver_type === kind)));
   const [error, setError] = useState('');
   const [stop, setStop] = useState('');
 
@@ -57,17 +63,22 @@ export default function History({ isAdmin }) {
     { key: 'took', label: 'Time taken', value: (t) => end(t) - t.started, cell: (t) => minutes(end(t) - t.started) },
     { key: 'route_name', label: 'Route' },
     bus,
+    { key: 'type', label: 'Kind', value: (t) => TRIP_TYPE[t.trip_type]?.[0] ?? '—' },
     ...(isAdmin ? [{ key: 'driver_name', label: 'Driver' }] : []),
     { key: 'stops', label: 'Stops passed', value: (t) => t.stops.length },
     { key: 'topSpeed', label: 'Top speed', value: (t) => t.topSpeed ?? -1, cell: (t) => kmh(t.topSpeed) },
     { key: 'delay', label: 'Timetable', value: (t) => t.stops.at(-1)?.delay_sec, cell: (t) => <Delay sec={t.stops.at(-1)?.delay_sec} /> },
   ];
+  const save = () => download(`trips-${date}.csv`, csv([
+    ['Started', 'Ended', 'Minutes', 'Kind', 'Route', 'Bus', 'Plate', 'Driver', 'Driver type', 'Stops passed', 'Top speed km/h', 'Late at the last stop (min)'],
+    ...trips.map((t) => [fmtTime(t.started), t.ended ? fmtTime(t.ended) : '', Math.round((end(t) - t.started) / 60_000), TRIP_TYPE[t.trip_type]?.[0], t.route_name, t.bus_name, t.plate, t.driver_name, DRIVER_TYPE[t.driver_type], t.stops.length, t.topSpeed == null ? '' : Math.round(t.topSpeed * 3.6), t.stops.at(-1)?.delay_sec == null ? '' : Math.round(t.stops.at(-1).delay_sec / 60)]),
+  ]));
   // One row for every time a bus passed the chosen stop.
   const atStop = (trips ?? []).flatMap((t) => t.stops.filter((s) => s.stop_name === stop).map((s) => ({ ...t, at: s.ts, delay: s.delay_sec, id: `${t.bus_id}-${s.ts}` })));
 
   return (
     <div className="page wide-page">
-      <h2 className="page-title">{isAdmin ? 'Trip History' : 'My Trip History'}</h2>
+      <header className="head"><div><h1>{isAdmin ? 'Trip history' : 'My history'}</h1><p>{isAdmin ? 'Every trip of a day, with its stops and delays' : 'Your trips of a day'}</p></div></header>
       <DayPicker day={date} onChange={setDate} max={dayOf(Date.now())} />
       <h3 className="day-title">{dayTitle(date)}</h3>
       {error && <div className="error">{error}</div>}
@@ -77,12 +88,14 @@ export default function History({ isAdmin }) {
           sort={{ key: stop ? 'at' : 'started', down: !stop }}
           columns={stop ? [{ key: 'at', label: `Time at ${stop}`, cell: (t) => <strong>{fmtTime(t.at)}</strong> }, { key: 'route_name', label: 'Route' }, bus, { key: 'driver_name', label: 'Driver' }, { key: 'delay', label: 'Timetable', cell: (t) => <Delay sec={t.delay} /> }] : columns}
           detail={stop ? undefined : (t) => <><StopTable stops={t.stops} /><Activity trip={t} /></>}
-          tools={(
+          tools={(<>
             <select value={stop} onChange={(e) => setStop(e.target.value)} aria-label="Stop">
               <option value="">All stops</option>
               {unique(trips.flatMap((t) => t.stops.map((s) => s.stop_name))).map((o) => <option key={o}>{o}</option>)}
             </select>
-          )} />
+            {isAdmin && <select value={kind} onChange={(e) => setKind(e.target.value)} aria-label="Type of driver"><option value="">All drivers</option>{Object.entries(DRIVER_TYPE).map(([k, t]) => <option key={k} value={k}>{t} drivers</option>)}</select>}
+            {isAdmin && !stop && trips.length > 0 && <button className="ghost" onClick={save}>Export CSV</button>}
+          </>)} />
       )}
     </div>
   );

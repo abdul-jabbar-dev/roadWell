@@ -8,6 +8,7 @@ import { useLiveBuses } from './useLiveBuses.jsx';
 import { isGoodFix, speedBetween, smoothParked, MAX_ERROR_M } from './accuracy.js';
 import { HEARTBEAT_MS, shouldResend } from './heartbeat.js';
 import { pathOf } from './line.js';
+import { OnBoard, MyParcels } from './DriverLoad.jsx';
 import Tester from './Tester.jsx';
 import { tester, useTester } from './tester.js';
 
@@ -215,6 +216,8 @@ export default function Driver({ focus }) {
         {me?.bus && <p className="wide-only">Bus: <strong>{me.bus.name}</strong> <span className="muted">({me.bus.plate})</span></p>}
         {tripId && <NextStops bus={mine} />}
         {tripId && <TripCard bus={mine} route={lineOf(mine)} />}
+        {tripId && <OnBoard key={tripId} trip={mine.trip} />}
+        <MyParcels tripId={tripId} />
         {(sharing || tripId) && mine && (
           <div className="status-pick" role="group" aria-label="Bus status">
             {Object.entries(BUS_STATUS).map(([key, [tone, text]]) => (
@@ -222,6 +225,7 @@ export default function Driver({ focus }) {
             ))}
           </div>
         )}
+        {me?.bus && <Fuel bus={me.bus} />}
         {!tripId && me?.resume && <button className="big" onClick={resumeTrip}>↻ Go on with {me.resume.routeName}</button>}
         {finished && <div className="summary">✓ Trip finished. Location sharing is off.</div>}
         <button className={sharing ? 'danger big' : 'big'} disabled={!me?.bus} onClick={sharing ? endTrip : start}>
@@ -254,5 +258,32 @@ export default function Driver({ focus }) {
       <BusMap lines={lines} lineOf={lineOf} buses={buses} focus={focus} mainRoute={mine?.routeId} myBusId={myBusId} autoFollow={sharing ? myBusId : null} labels
         draw={me?.developer && tt.on && tt.mode === 'drawn' ? { on: tt.drawing, points: tt.drawn.points, onAdd: tester.addPoint } : null} />
     </div>
+  );
+}
+
+/** The driver writes down what went into the tank. */
+function Fuel({ bus }) {
+  const [open, setOpen] = useState(false);
+  const [f, setF] = useState({ litres: '', cost: '', odometer: '' });
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  async function submit(e) {
+    e.preventDefault(); setBusy(true); setText('');
+    try {
+      await api('/driver/fuel', { method: 'POST', body: { litres: Number(f.litres), cost: Number(f.cost), odometer: f.odometer ? Number(f.odometer) : null } });
+      setText(`✓ ${f.litres} litres written down for ${bus.name}.`); setF({ litres: '', cost: '', odometer: '' }); setOpen(false);
+    } catch (e2) { setText(e2.message); }
+    setBusy(false);
+  }
+  return (
+    <>
+      {!open && <button className="ghost" onClick={() => { setText(''); setOpen(true); }}>Write down fuel</button>}
+      {open && <form className="summary builder" onSubmit={submit}><strong>Fuel for {bus.name}</strong>
+        <div className="pair"><label>Litres<input type="number" inputMode="decimal" step="0.1" min="0.1" max="2000" value={f.litres} onChange={set('litres')} required /></label><label>Paid (৳)<input type="number" inputMode="numeric" min="0" value={f.cost} onChange={set('cost')} required /></label></div>
+        <label>Odometer, km (optional)<input type="number" inputMode="numeric" min="0" value={f.odometer} onChange={set('odometer')} /></label>
+        <div className="row end"><button type="button" className="ghost" onClick={() => setOpen(false)}>Cancel</button><button disabled={busy}>{busy ? 'Saving…' : 'Save'}</button></div></form>}
+      {text && <p className="small" role="status">{text}</p>}
+    </>
   );
 }

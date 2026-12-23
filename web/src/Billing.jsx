@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from './api.js';
+import { useFiles, FileList, SendPaper } from './media.jsx';
 import Table from './Table.jsx';
 import { taka, METHODS, day, lastDay, STATE, reminder } from './money.js';
 
@@ -16,6 +17,7 @@ export const paymentColumns = [
 export default function Billing() {
   const [b, setB] = useState(null);
   const [err, setErr] = useState('');
+  const receipts = useFiles('receipt');
   useEffect(() => { api('/admin/billing').then(setB).catch((e) => setErr(e.message)); }, []);
   if (err) return <div className="error">{err}</div>;
   if (!b) return <p className="muted">Loading…</p>;
@@ -29,7 +31,12 @@ export default function Billing() {
         <div><span>Buses in the plan</span><strong>{b.maxBuses}</strong></div>
         <div><span>Per month</span><strong>{taka(b.monthly)}</strong><small>{b.maxBuses} × {taka(b.pricePerBus)}</small></div>
       </div>
-      <div className="summary"><strong>How to pay</strong><span className="pay-to">{b.payTo ?? 'Contact Routewell for the payment details.'}</span><span className="muted small">Send us the transaction ID afterwards. For more buses or another plan, contact us too.</span></div>
+      <div className="summary"><strong>How to pay</strong><span className="pay-to">{b.payTo ?? 'Contact Routewell for the payment details.'}</span><span className="muted small">Send us the receipt below afterwards. For more buses or another plan, contact us too.</span></div>
+      <section className="box"><h2>Send a receipt</h2><p className="muted">A screenshot of the payment. We look at it and extend your plan.</p>
+        <SendPaper kind="receipt" label="Transaction ID" button="Send receipt" onDone={receipts.reload} />
+        {receipts.error && <div className="error" role="alert">{receipts.error}</div>}
+        <FileList files={receipts.list} />
+      </section>
       <Table rows={b.payments} rowKey={(p) => p.id} empty="No payments yet." columns={paymentColumns} />
     </>
   );

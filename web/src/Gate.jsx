@@ -3,14 +3,16 @@ import { api } from './api.js';
 import { PRODUCT } from './brand.js';
 
 const Billing = lazy(() => import('./Billing.jsx'));
+const StartOrg = lazy(() => import('./StartOrg.jsx')); // has a map, which someone who only joins need not load
 
 /** For someone who has an account but may not see any bus: no organization yet, waiting for its admin, or the service stopped. */
-export default function Gate({ user, refresh, onLogout }) {
+export default function Gate({ user, refresh, onLogout, start }) {
   const { code, error } = user.blocked;
   const [text, setText] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [other, setOther] = useState(false); // waiting at the wrong organization
+  const [starting, setStarting] = useState(!!start && code === 'join_required');
 
   // Opens by itself when the admin lets them in.
   useEffect(() => {
@@ -31,7 +33,7 @@ export default function Gate({ user, refresh, onLogout }) {
   }
 
   // The admin of a customer whose time is over sees what to pay.
-  if (code === 'expired' && user.role === 'admin') {
+  if (code === 'expired' && user.can?.includes('company')) {
     return (
       <div className="page wide-page">
         <h2 className="page-title">{user.org.name}: Plan &amp; Billing</h2>
@@ -40,6 +42,8 @@ export default function Gate({ user, refresh, onLogout }) {
       </div>
     );
   }
+
+  if (starting) return <Suspense fallback={<p className="muted page">Loading…</p>}><StartOrg onDone={refresh} onCancel={() => setStarting(false)} /></Suspense>;
 
   const form = code === 'join_required' || other;
   return (
@@ -52,6 +56,7 @@ export default function Gate({ user, refresh, onLogout }) {
             <input id="code" className="code" placeholder="ABCD2345" value={text} onChange={(e) => setText(e.target.value.toUpperCase())} required minLength={4} maxLength={20} autoComplete="off" autoFocus />
             {err && <div className="error">{err}</div>}
             <button disabled={busy}>{busy ? 'Please wait…' : 'Join'}</button>
+            <button type="button" className="ghost" onClick={() => setStarting(true)}>No code? Start your own organization</button>
           </>
         ) : (
           <>

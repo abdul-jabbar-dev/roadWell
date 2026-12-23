@@ -8,30 +8,35 @@ import Timetable from './Timetable.jsx';
 import History from './History.jsx';
 import Dashboard from './Dashboard.jsx';
 import Gate from './Gate.jsx';
-import { reminder } from './money.js';
+import { FromEmail, ChangePassword } from './Password.jsx';
+import Icon, { Mark } from './icons.jsx';
+import { MyFace, Pic } from './media.jsx';
 import { LiveProvider } from './useLiveBuses.jsx';
 
 // Riders and drivers never need the admin code, so it is downloaded only when used.
-const Admin = lazy(() => import('./Admin.jsx'));
-const Billing = lazy(() => import('./Billing.jsx'));
+const AdminApp = lazy(() => import('./AdminApp.jsx'));
+const VendorApp = lazy(() => import('./VendorApp.jsx'));
+const Landing = lazy(() => import('./Landing.jsx'));
 const Customers = lazy(() => import('./Customers.jsx'));
 
+const isApp = !!window.Capacitor?.isNativePlatform?.() || window.matchMedia?.('(display-mode: standalone)').matches;
 const MENU = {
-  rider: [['map', '🗺️', 'Live Map'], ['home', '📅', 'Bus Schedule'], ['timetable', '🛣️', 'Routes']],
-  driver: [['map', '🚌', 'My Trip'], ['home', '📅', 'Bus Schedule'], ['history', '📋', 'My History'], ['timetable', '🛣️', 'Routes']],
-  admin: [['home', '📅', 'Dashboard'], ['trips', '🚦', 'Active Trips'], ['routes', '🛣️', 'Routes & Stops'], ['buses', '🚌', 'Buses'], ['users', '👥', 'Users'], ['history', '📋', 'Trip History'], ['billing', '💳', 'Plan & Billing']],
+  rider: [['map', 'map', 'Live map'], ['home', 'schedules', 'Bus schedule'], ['timetable', 'routes', 'Routes']],
+  driver: [['map', 'transport', 'My trip'], ['home', 'schedules', 'Bus schedule'], ['history', 'reports', 'My history'], ['timetable', 'routes', 'Routes']],
 };
 
 export default function App() {
   const [user, setUser] = useState(() => session.get()?.user || null);
   useLayoutEffect(() => wear(user?.role), [user?.role]);
   const [page, setPage] = useState(null);
-  const [focus, setFocus] = useState(null); // trip to show on the map, from the dashboard
-  const [newTrip, setNewTrip] = useState(0);
+  const [focus, setFocus] = useState(null); // trip to show on the map, from the schedule
+  const [door, setDoor] = useState(isApp ? 'login' : null); // the installed app has no use for the public page
+  const [link, setLink] = useState(!!auth.link); // opened from an email
+  const [trial, setTrial] = useState(false); // came to start an organization, not to join one
   const [open, setOpen] = useState(() => window.innerWidth > 760);
 
   // What was saved at login can be old: the role, the organization and whether it is paid are asked again.
-  const signedIn = !!user;
+  const signedIn = !!user && !link;
   const refresh = useCallback(async () => {
     const me = await api('/me');
     const s = session.get();
@@ -47,14 +52,21 @@ export default function App() {
     return () => window.removeEventListener('membership', again);
   }, [signedIn, refresh]);
 
-  if (!user) {
-    return <Login onLogin={(s) => { session.set(s); setUser(s.user); setPage(null); }} />;
+  const enter = (s) => { session.set(s); setUser(s.user); setPage(null); };
+  if (link) {
+    const leave = () => { window.history.replaceState(null, '', window.location.pathname); setLink(false); };
+    return <FromEmail onLogin={(s) => { leave(); enter(s); }} onCancel={() => { leave(); setDoor('login'); }} />;
   }
-  const logout = () => { auth.logout(); setUser(null); };
+  if (!user) {
+    if (!door) return <Suspense fallback={null}><Landing onLogin={() => { setTrial(false); setDoor('login'); }} onStart={() => { setTrial(true); setDoor('register'); }} /></Suspense>;
+    return <Login first={door} trial={trial} onBack={isApp ? null : () => setDoor(null)} onLogin={enter} />;
+  }
+  const logout = () => { auth.logout(); setUser(null); setDoor('login'); setTrial(false); if (window.location.hash) window.history.replaceState(null, '', window.location.pathname); };
   if (user.role === 'superadmin') return <Suspense fallback={<p className="muted page">Loading…</p>}><Customers user={user} onLogout={logout} /></Suspense>;
-  if (user.blocked) return <Gate user={user} refresh={refresh} onLogout={logout} />;
+  if (user.blocked) return <Gate user={user} refresh={refresh} onLogout={logout} start={trial} />;
   if (!user.org) return <p className="muted page">Loading…</p>;
-  const due = user.billing && reminder(user.billing); // only an admin gets `billing`
+  if (user.role === 'admin' && user.level === 'vendor') return <OrgContext.Provider value={user.org}><Suspense fallback={<p className="muted page">Loading…</p>}><VendorApp user={user} refresh={refresh} onLogout={logout} /></Suspense></OrgContext.Provider>;
+  if (user.role === 'admin') return <OrgContext.Provider value={user.org}><Suspense fallback={<p className="muted page">Loading…</p>}><AdminApp user={user} refresh={refresh} onLogout={logout} /></Suspense></OrgContext.Provider>;
   const menu = MENU[user.role] ?? [];
   const current = page ?? menu[0]?.[0];
   const go = (p) => {
@@ -62,41 +74,39 @@ export default function App() {
     if (window.innerWidth <= 760) setOpen(false);
   };
 
-  const showOnMap = (trip) => { setFocus({ busId: trip.active ? trip.busId : null, routeId: trip.routeId }); go(user.role === 'admin' ? 'trips' : 'map'); };
+  const showOnMap = (trip) => { setFocus({ busId: trip.active ? trip.busId : null, routeId: trip.routeId }); go('map'); };
 
   return (
     <OrgContext.Provider value={user.org}>
     <LiveProvider key={user.role}>
     <div className="app">
       <header className="topbar">
-        <button className="ghost burger" onClick={() => setOpen(!open)} aria-label="Menu">☰</button>
-        <img className="logo" src="/icon.svg" alt="" />
+        <button className="ghost burger" onClick={() => setOpen(!open)} aria-label="Menu" aria-expanded={open}><Icon name="menu" /></button>
+        <span className="mark"><Pic id={user.logo} alt=""><Mark /></Pic></span>
         <div className="brand"><strong>{user.org.name}</strong><span>{PRODUCT}</span></div>
         <div className="user">
-          <span className="avatar">{user.name.slice(0, 1)}</span>
+          <MyFace user={user} refresh={refresh} />
           <div><strong>{user.name}</strong><span>{user.role}</span></div>
         </div>
       </header>
-      {due && current !== 'billing' && <button className="due" onClick={() => go('billing')}>{due} <u>Plan &amp; Billing</u></button>}
       <div className="body">
         {open && (
           <nav className="sidebar">
             {menu.map(([id, icon, label]) => (
               <button key={id} className={current === id ? 'item active' : 'item'} onClick={() => go(id)}>
-                <span>{icon}</span> {label}
+                <Icon name={icon} /> {label}
               </button>
             ))}
-            <button className="item" onClick={logout}><span>🚪</span> Logout</button>
+            <ChangePassword />
+            <button className="item" onClick={logout}><Icon name="logout" /> Logout</button>
           </nav>
         )}
         <main>
           {/* The map stays mounted under the timetable, so a driver's trip keeps running. */}
           {user.role === 'driver' && <Driver focus={focus} />}
           {user.role === 'rider' && <RiderMap focus={focus} onSchedule={() => go('home')} />}
-          {user.role === 'admin' && <Suspense fallback={<p className="muted page">Loading…</p>}><Admin tab={current} go={setPage} focus={focus} newTrip={newTrip} /></Suspense>}
-          {current === 'home' && <div className="overlay"><Dashboard isAdmin={user.role === 'admin'} onMap={showOnMap} onNewTrip={user.role === 'admin' ? () => { setNewTrip((n) => n + 1); go('trips'); } : null} /></div>}
-          {current === 'history' && <div className="overlay"><History isAdmin={user.role === 'admin'} /></div>}
-          {current === 'billing' && <div className="overlay"><div className="page wide-page"><h2 className="page-title">Plan &amp; Billing</h2><Suspense fallback={<p className="muted">Loading…</p>}><Billing key={user.billing?.until} /></Suspense></div></div>}
+          {current === 'home' && <div className="overlay"><Dashboard onMap={showOnMap} /></div>}
+          {current === 'history' && <div className="overlay"><History /></div>}
           {current === 'timetable' && <div className="overlay"><Timetable /></div>}
         </main>
         {open && <div className="scrim" onClick={() => setOpen(false)} />}

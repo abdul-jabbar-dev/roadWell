@@ -1,6 +1,7 @@
 // For us: one customer's price, trial and payments.
 import { useCallback, useEffect, useState } from 'react';
 import { api } from './api.js';
+import { useFiles, FileList } from './media.jsx';
 import Table from './Table.jsx';
 import { paymentColumns } from './Billing.jsx';
 import { taka, METHODS, lastDay } from './money.js';
@@ -33,6 +34,7 @@ export default function Account({ o, change, reload, confirm }) {
     });
   };
   const last = payments[0];
+  const receipts = useFiles('receipt', { org: o.id });
 
   return (
     <div className="account">
@@ -55,6 +57,7 @@ export default function Account({ o, change, reload, confirm }) {
           </form>
         )}
       </div>
+      {receipts.list.length > 0 && <><h3>Receipts they sent</h3><FileList files={receipts.list} /></>}
       <Table rows={payments} rowKey={(p) => p.id} empty="No payments yet." columns={[...paymentColumns, { key: 'x', label: '', cell: (p) => p === last && <button className="ghost small" disabled={busy} onClick={() => confirm(`Remove the payment of ${taka(p.amount)}? ${o.name} loses the time until ${lastDay(p.until)}.`, 'Remove', () => act(() => api(`/super/orgs/${o.id}/payments/${p.id}`, { method: 'DELETE' })))}>Remove</button> }]} />
     </div>
   );

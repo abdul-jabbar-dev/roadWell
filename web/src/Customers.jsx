@@ -1,10 +1,9 @@
 // For us, the people who run Routewell: customers, their plans, and the system log.
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
-import { MapContainer, TileLayer, CircleMarker, useMapEvents } from 'react-leaflet';
+import { ChangePassword } from './Password.jsx';
 import { api } from './api.js';
 import { PRODUCT } from './brand.js';
-import { tileProps, Resize } from './BusMap.jsx';
-import PlaceSearch from './PlaceSearch.jsx';
+import BasePicker from './BasePicker.jsx';
 import Table from './Table.jsx';
 import ConfirmModal from './ConfirmModal.jsx';
 import Account from './Account.jsx';
@@ -37,6 +36,7 @@ export default function Customers({ user, onLogout }) {
         <img className="logo" src="/icon.svg" alt="" />
         <div className="brand"><strong>{PRODUCT}</strong><span>{user.name}</span></div>
         <div className="seg" role="group" aria-label="Page">{[['orgs', 'Customers'], ['log', 'System log']].map(([k, t]) => <button key={k} className={tab === k ? 'on' : ''} aria-pressed={tab === k} onClick={() => setTab(k)}>{t}</button>)}</div>
+        <ChangePassword className="ghost" />
         <button className="ghost" onClick={onLogout}>Logout</button>
       </header>
       <main>
@@ -59,6 +59,7 @@ export default function Customers({ user, onLogout }) {
                 columns={[
                   { key: 'name', label: 'Customer', cell: (o) => <strong>{o.name}</strong> },
                   { key: 'joinCode', label: 'Code', cell: (o) => <span className="code">{o.joinCode}</span> },
+                  { key: 'trialPhone', label: 'Phone', cell: (o) => o.trialPhone ? <a href={`tel:${o.trialPhone}`}>{o.trialPhone}</a> : '—' },
                   { key: 'buses', label: 'Buses', cell: (o) => <Limit key={o.maxBuses} o={o} save={(max_buses) => change(o, { max_buses })} /> },
                   { key: 'plan', label: 'Plan', value: (o) => STATE[o.billing.state][1], cell: (o) => <span className={`pill ${STATE[o.billing.state][0]}`}>{STATE[o.billing.state][1]}</span> },
                   { key: 'until', label: 'Until', value: (o) => o.billing.until, cell: (o) => lastDay(o.billing.until) },
@@ -94,18 +95,12 @@ function Limit({ o, save }) {
   );
 }
 
-function Pick({ onPick }) {
-  useMapEvents({ click: (e) => onPick(e.latlng) });
-  return null;
-}
-
 function NewCustomer({ onDone, onCancel }) {
   const [f, setF] = useState({ name: '', max_buses: 5, price: 400, trial: 30, baseName: '', admin: '', email: '', password: '' });
   const [at, setAt] = useState(null);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const field = (k, label, props) => <label>{label}<input value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} required {...props} /></label>;
-  const pick = (p) => { setAt({ lat: p.lat, lng: p.lng }); if (p.name) setF((x) => ({ ...x, baseName: x.baseName || p.name })); };
 
   async function submit(e) {
     e.preventDefault();
@@ -120,17 +115,7 @@ function NewCustomer({ onDone, onCancel }) {
   return (
     <form className="card builder" onSubmit={submit}>
       <div className="row wrap">{field('name', 'Customer', { placeholder: 'Company, academy, school or other organization', minLength: 2, autoFocus: true })}{field('max_buses', 'Buses in the plan', { type: 'number', min: 1, max: 1000 })}{field('price', 'Price per bus a month (৳)', { type: 'number', min: 0, max: 100000 })}{field('trial', 'Free trial, days', { type: 'number', min: 0, max: 365 })}</div>
-      {field('baseName', 'Name of the main location', { placeholder: 'Shown as the last stop of every route', maxLength: 80 })}
-      <span className="muted small">Main location (office, academy, factory): search or click the map. Every route starts or ends here; it cannot move once there are routes.</span>
-      <div style={{ height: 320 }}>
-        <MapContainer center={[23.7808, 90.4071]} zoom={11} className="map">
-          <TileLayer {...tileProps} />
-          <Resize />
-          <Pick onPick={pick} />
-          <PlaceSearch onPick={pick} />
-          {at && <CircleMarker center={at} radius={9} pathOptions={{ color: '#0d443e', fillOpacity: 0.9 }} />}
-        </MapContainer>
-      </div>
+      <BasePicker name={f.baseName} setName={(baseName) => setF((x) => ({ ...x, baseName }))} at={at} setAt={setAt} />
       <div className="row wrap">{field('admin', 'First admin', { placeholder: 'Name', minLength: 2 })}{field('email', 'Email', { type: 'email' })}{field('password', 'First password', { type: 'text', minLength: 8, autoComplete: 'off' })}</div>
       {err && <div className="error">{err}</div>}
       <div className="row"><button disabled={busy}>{busy ? 'Please wait…' : 'Create customer'}</button><button type="button" className="ghost" onClick={onCancel}>Cancel</button></div>

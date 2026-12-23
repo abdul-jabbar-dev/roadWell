@@ -1,5 +1,8 @@
 export const dayOf = (ms) => new Date(ms).toLocaleDateString('en-CA'); // YYYY-MM-DD, local time
 export const shiftDay = (day, n) => { const d = new Date(`${day}T12:00:00`); d.setDate(d.getDate() + n); return dayOf(d); };
+/** A thing that is valid until this day counts to its end, so the next midnight is stored; and back. */
+export const endOfDay = (day) => { const [y, m, d] = day.split('-').map(Number); return new Date(y, m - 1, d + 1).getTime(); };
+export const lastDayOf = (until) => (until == null ? '' : dayOf(until - 1));
 export const dayTitle = (day) => new Date(`${day}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
 /** Choose a day: step, tap one of the days around it, or use the calendar. `max`: the last day allowed. */

@@ -1,0 +1,41 @@
+// What a person inside an organization may do, and in which branches.
+// A company admin works everywhere. A branch admin and a dispatcher work only in the branches they were given.
+import { snapshot, branchOfStop } from './tracking.js';
+import { counts } from './waiting.js';
+import * as riders from './riders.js';
+
+export const LEVELS = ['company', 'branch', 'dispatcher', 'vendor'];
+/** Everything not named here is for the company admin only. */
+const MAY = {
+  branch: new Set(['view', 'routes', 'buses', 'people', 'approve', 'trips', 'branch']),
+  dispatcher: new Set(['view', 'approve', 'trips']),
+  vendor: new Set(), // an outside company: nothing here, only its own page (fleet.js, /vendor)
+};
+const levelOf = (u) => (u.role === 'admin' ? u.level : u.developer ? 'company' : null);
+export const isScoped = (u) => u.role === 'admin' && u.level !== 'company';
+export const may = (u, what) => levelOf(u) === 'company' || !!MAY[levelOf(u)]?.has(what);
+export const permissions = (u) => (levelOf(u) === 'company' ? ['company', ...MAY.branch] : [...(MAY[levelOf(u)] ?? [])]);
+
+/** May work with something of this branch. Something in no branch belongs to the company admin. */
+export const inScope = (u, branchId) => !isScoped(u) || u.branchIds.includes(branchId);
+/** May see it move on the map. Some may follow the buses of every branch, and change nothing there. */
+export const canSee = (u, branchId) => inScope(u, branchId) || !!u.trackAll;
+/** The same rule for a query: [sql, ...parameters] */
+export function scopeSql(u, column) {
+  if (!isScoped(u)) return [''];
+  return u.branchIds.length ? [` AND ${column} IN (${u.branchIds.map(() => '?').join(',')})`, ...u.branchIds] : [' AND 1 = 0'];
+}
+
+/** A van with parcels or a hired bus is not there for riders. */
+export const forRiders = (tripType) => tripType !== 'parcel' && tripType !== 'charter';
+export const isRider = (u) => u.role === 'rider' && !u.developer;
+export const busesFor = (u) => snapshot(u.orgId).filter((b) => canSee(u, b.branchId) && (!isRider(u) || forRiders(b.trip?.type)));
+export const waitingFor = (u) => Object.fromEntries(Object.entries(counts(u.orgId)).filter(([stop]) => inScope(u, branchOfStop(Number(stop)))));
+/** Riders carry names, so following all buses is not enough to see them. */
+const seesRider = (u) => {
+  if (!isScoped(u)) return () => true;
+  const own = new Set(snapshot(u.orgId).filter((b) => inScope(u, b.branchId)).map((b) => b.busId));
+  return (r) => (r.busId != null ? own.has(r.busId) : inScope(u, r.branchId));
+};
+export const ridersFor = (u) => riders.summary(u.orgId, seesRider(u));
+export const riderDetailFor = (u) => riders.detail(u.orgId, seesRider(u));

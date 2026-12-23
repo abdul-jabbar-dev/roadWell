@@ -72,3 +72,10 @@ export default function Table({ rows, columns, rowKey, search, empty = 'Nothing 
     </div>
   );
 }
+
+/** Text in a table that saves when you leave the box or press Enter. */
+export function Cell({ value: saved, label, save, ...rest }) {
+  const [value, setValue] = useState(saved ?? '');
+  const commit = () => { if (value.trim() !== (saved ?? '')) save(value.trim()); };
+  return <input className="cell" aria-label={label} value={value} onChange={(e) => setValue(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') e.target.blur(); }} {...rest} />;
+}

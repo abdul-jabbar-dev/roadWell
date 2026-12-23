@@ -37,7 +37,7 @@ export function around(me, lines, buses, now = Date.now()) {
     const stop = l.stops.reduce((a, b) => (metres(me, b) < metres(me, a) ? b : a));
     const road = locate(path, cum, [me.lat, me.lng]);
     const coming = buses.filter((b) => b.online && !b.waiting && b.lat != null && (l.tripId ? b.trip?.id === l.tripId : !b.trip && b.routeId === l.id));
-    const key = `${l.id}-${l.direction ?? 'incoming'}`;
+    const key = `${l.id ?? `trip${l.tripId}`}-${l.direction ?? 'incoming'}`;
     const entry = found.get(key) ?? {
       key, routeId: l.id, name: l.name, color: l.color, outgoing: l.direction === 'outgoing', stop,
       walk: Math.round(metres(me, stop)), roadWalk: Math.round(road.off), point: { lat: road.point[0], lng: road.point[1] },

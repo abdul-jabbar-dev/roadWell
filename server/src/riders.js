@@ -52,7 +52,7 @@ export function update(user, fix, buses, now = Date.now()) {
   let r = riders.get(user.id);
   const wasState = r?.state, wasWants = r?.wants;
   if (!r) {
-    r = { id: user.id, orgId: user.orgId, ...cleanProfile(user.profile, user.name), email: user.email ?? null, state: 'waiting', wants: user.wants !== false, busId: null, since: now, near: null, far: null };
+    r = { id: user.id, orgId: user.orgId, branchId: user.branchId ?? null, ...cleanProfile(user.profile, user.name), email: user.email ?? null, state: 'waiting', wants: user.wants !== false, busId: null, since: now, near: null, far: null };
     riders.set(user.id, r);
   } else {
     Object.assign(r, cleanProfile(user.profile, r.name));
@@ -114,8 +114,9 @@ const byPriority = (a, b) => Number(b.priority) - Number(a.priority) || a.since 
 const publicOf = (r) => ({ name: r.name, memberId: r.memberId, priority: r.priority });
 
 /** Public: what every rider and driver may see. Counts, plus the name and ID people chose to show. */
-export function summary(orgId) {
-  const own = [...riders.values()].filter((r) => r.orgId === orgId);
+/** `sees`: which of them this person may see; see scope.js. */
+export function summary(orgId, sees = () => true) {
+  const own = [...riders.values()].filter((r) => r.orgId === orgId && sees(r));
   const waiting = own.filter((r) => r.state === 'waiting' && r.wants).sort(byPriority);
   const onboard = {};
   for (const r of own.filter((x) => x.state === 'onboard').sort(byPriority)) (onboard[r.busId] ??= []).push(publicOf(r));
@@ -126,9 +127,9 @@ export function summary(orgId) {
 }
 
 /** For drivers and admins only: the same list with e-mail and where each person stands. */
-export function detail(orgId) {
+export function detail(orgId, sees = () => true) {
   const out = (r) => ({ ...publicOf(r), email: r.email, phone: r.phone ?? null, avatarUrl: r.avatarUrl ?? null, state: r.state, busId: r.busId, lat: r.lat, lng: r.lng, ageSec: Math.round((Date.now() - r.at) / 1000) });
-  return [...riders.values()].filter((r) => r.orgId === orgId && (r.state === 'onboard' || r.wants)).sort(byPriority).map(out);
+  return [...riders.values()].filter((r) => r.orgId === orgId && sees(r) && (r.state === 'onboard' || r.wants)).sort(byPriority).map(out);
 }
 
 /** Test helper. */

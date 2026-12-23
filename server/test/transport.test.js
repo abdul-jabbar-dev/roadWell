@@ -1,0 +1,294 @@
+// Transport types, the kinds of trip, seats and parcels. And that none of it is seen or changed from outside.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn, execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { io } from 'socket.io-client';
+import Database from 'better-sqlite3';
+
+const PORT = 3189, BASE = `http://localhost:${PORT}`;
+let tmp, proc, env;
+const T = {}, U = {}, type = {}, bus = {}, S = {};
+
+async function call(method, p, token, body) {
+  const res = await fetch(`${BASE}/api${p}`, { method, headers: { 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }) }, body: body && JSON.stringify(body) });
+  return { status: res.status, data: await res.json().catch(() => null) };
+}
+const ok = async (...a) => { const r = await call(...a); assert.ok(r.status < 300, `${a[0]} ${a[1]}: ${r.status} ${JSON.stringify(r.data)}`); return r.data; };
+const no = async (status, ...a) => { const r = await call(...a); assert.equal(r.status, status, `${a[0]} ${a[1]}: ${JSON.stringify(r.data)}`); assert.notEqual(r.data?.error, 'Invalid input', `${a[1]}: ${r.data?.details}`); return r.data; };
+const login = async (email) => (await call('POST', '/auth/login', null, { email, password: 'password123' })).data.token;
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const listen = (token) => new Promise((resolve, reject) => {
+  const s = io(BASE, { auth: { token }, transports: ['websocket'], reconnection: false }), heard = [];
+  s.onAny((e, d) => heard.push([e, d]));
+  s.on('connect', () => resolve({ s, heard }));
+  s.on('connect_error', reject);
+});
+const person = async (key, role, extra = {}) => {
+  U[key] = (await ok('POST', '/admin/users', T.boss, { name: `${key} person`, email: `${key}@demo.test`, password: 'password123', role, ...extra })).id;
+  T[key] = await login(`${key}@demo.test`);
+};
+const trip = (d, token = T.boss) => call('POST', '/admin/trips', token, d);
+const end = (id) => ok('POST', `/admin/trips/${id}/end`, T.boss);
+const live = async (busId, token = T.boss) => (await ok('GET', '/buses', token)).find((b) => b.busId === busId);
+const A = { name: 'Depot gate', lat: 23.90, lng: 90.30 }, B = { name: 'Karwan Bazar', lat: 23.75, lng: 90.39 };
+const adhoc = () => [{ ...A, at: Date.now() }, { ...B, at: Date.now() + 3_600_000 }];
+const box = (more = {}) => ({ item: 'Books', weight_kg: 40, sender_name: 'Store', receiver_name: 'Rahim', receiver_phone: '01711111111', pickup: 'Depot', dropoff: 'Karwan Bazar', ...more });
+
+before(async () => {
+  tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'routewell-transport-'));
+  env = { ...process.env, DB_FILE: path.join(tmp, 't.sqlite'), PORT: String(PORT), JWT_SECRET: 'test-secret', ROAD_URL: '' };
+  delete env.DATABASE_URL; delete env.SUPABASE_URL;
+  execFileSync('node', ['src/seed.js'], { env, stdio: 'ignore' });
+  proc = spawn('node', ['src/index.js'], { env, stdio: 'ignore' });
+  let up = false;
+  for (let i = 0; i < 50 && !up; i++) {
+    try { up = (await fetch(`${BASE}/readyz`)).ok; } catch { /* retry */ }
+    if (!up) await wait(100);
+  }
+  assert.ok(up, 'server did not start');
+  T.boss = await login('admin@demo.test');
+  T.rider = await login('rider@demo.test');
+  S.route = (await ok('GET', '/routes', T.boss))[0].id;
+  for (const [key, name] of [['north', 'North'], ['south', 'South']]) S[key] = (await ok('POST', '/admin/branches', T.boss, { name, code: key.toUpperCase() })).id;
+  await person('driver1', 'driver');
+  await person('driver2', 'driver');
+  await person('rider2', 'rider');
+  await person('desk', 'admin', { access: { level: 'dispatcher', branch_ids: [S.north] } });
+  // Another customer, to try things from outside.
+  T.owner = await login('owner@demo.test');
+  await ok('POST', '/super/orgs', T.owner, { name: 'Other', base: { name: 'B', lat: 22.36, lng: 91.78 }, max_buses: 2, admin: { name: 'Other admin', email: 'admin@o.test', password: 'password123' } });
+  T.other = await login('admin@o.test');
+});
+after(() => { proc?.kill(); fs.rmSync(tmp, { recursive: true, force: true }); });
+
+test('transport types: the usual ones, own ones, and who may change them', async () => {
+  assert.deepEqual(await ok('GET', '/admin/types', T.boss), []);
+  await ok('POST', '/admin/types/usual', T.boss);
+  await no(409, 'POST', '/admin/types/usual', T.boss);
+  const list = await ok('GET', '/admin/types', T.boss);
+  assert.ok(['passenger', 'parcel', 'mixed'].every((c) => list.some((t) => t.category === c)));
+  type.small = (await ok('POST', '/admin/types', T.boss, { name: 'Tiny bus', category: 'passenger', seats: 5, needs: ['seats'] })).id;
+  type.van = (await ok('POST', '/admin/types', T.boss, { name: 'Van', category: 'parcel', load_kg: 100, needs: ['cod', 'code'] })).id;
+  type.mix = (await ok('POST', '/admin/types', T.boss, { name: 'Mix', category: 'mixed', seats: 4, load_kg: 50, needs: [] })).id;
+  type.draft = (await ok('POST', '/admin/types', T.boss, { name: 'Later', category: 'passenger', seats: 9, status: 'draft' })).id;
+  await no(409, 'POST', '/admin/types', T.boss, { name: 'Van', category: 'parcel', load_kg: 1 });
+  await no(400, 'POST', '/admin/types', T.boss, { name: 'No seats', category: 'passenger' });
+  await no(400, 'POST', '/admin/types', T.boss, { name: 'No load', category: 'mixed', seats: 4 });
+  assert.ok((await ok('GET', '/admin/types', T.desk)).length >= 4, 'a dispatcher reads them');
+  await no(403, 'POST', '/admin/types', T.desk, { name: 'Mine', category: 'passenger', seats: 4 });
+  await no(403, 'GET', '/admin/types', T.rider);
+  assert.deepEqual(await ok('GET', '/admin/types', T.other), [], 'another customer has none of them');
+  await no(404, 'PATCH', `/admin/types/${type.van}`, T.other, { name: 'taken' });
+  await no(404, 'DELETE', `/admin/types/${type.van}`, T.other);
+
+  for (const [key, id] of [['small', type.small], ['van', type.van], ['mix', type.mix], ['plain', null]]) bus[key] = (await ok('POST', '/admin/buses', T.boss, { name: `${key} bus`, plate: `P-${key}`, type_id: id })).id;
+  await no(400, 'PATCH', `/admin/buses/${bus.plain}`, T.boss, { type_id: type.draft });
+  await no(400, 'POST', '/admin/buses', T.other, { name: 'x', plate: 'X-1', type_id: type.van });
+  assert.equal((await live(bus.small)).typeId, type.small);
+  await no(409, 'DELETE', `/admin/types/${type.van}`, T.boss);
+  await ok('DELETE', `/admin/types/${type.draft}`, T.boss);
+});
+
+test('the kind of trip must suit the vehicle, and a trip may have no route', async () => {
+  const d = { route_id: S.route, driver_id: U.driver1 };
+  assert.equal((await trip({ ...d, bus_id: bus.small, type: 'parcel' })).status, 400);
+  assert.equal((await trip({ ...d, bus_id: bus.van, type: 'passenger' })).status, 400);
+  assert.equal((await trip({ ...d, bus_id: bus.plain, type: 'parcel' })).status, 400);
+  assert.equal((await trip({ ...d, bus_id: bus.small, seats: 6 })).status, 400, 'more seats than it has');
+  assert.equal((await trip({ driver_id: U.driver1, route_id: null, bus_id: bus.small })).status, 400, 'no route needs its own stops');
+  const old = await trip({ ...d, bus_id: bus.plain });
+  assert.equal(old.status, 201, 'a bus without a type works as before');
+  assert.deepEqual([(await live(bus.plain)).trip.type, (await live(bus.plain)).trip.seats], ['passenger', null]);
+  await end(old.data.id);
+
+  const plan = await ok('POST', '/admin/plan', T.boss, { route_id: null, points: [A, B] });
+  assert.equal(plan.stops.length, 2);
+  assert.ok(plan.meters > 10_000 && plan.stops[1].offset > 0);
+  const { id } = (await trip({ route_id: null, driver_id: U.driver1, bus_id: bus.van, type: 'parcel', stops: adhoc() })).data;
+  const row = (await ok('GET', '/board', T.boss)).trips.find((t) => t.id === id);
+  assert.deepEqual([row.type, row.routeId, row.routeName, row.custom, row.stops.length], ['parcel', null, 'Depot gate → Karwan Bazar', false, 2]);
+  // It is driven to its end like any other.
+  for (const p of [A, { lat: 23.8, lng: 90.35 }, B]) { await ok('POST', '/driver/location', T.driver1, { ...p, accuracy: 5 }); await wait(600); }
+  assert.equal((await live(bus.van)).trip, null, 'arrived');
+  const day = new Date(), pad = (n) => String(n).padStart(2, '0');
+  const log = await ok('GET', `/history?date=${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`, T.boss);
+  assert.equal(log.find((t) => t.bus_id === bus.van).route_name, 'Depot gate → Karwan Bazar');
+});
+
+test('riders see neither parcel trips nor hired buses', async () => {
+  const r = await listen(T.rider), a = await listen(T.boss);
+  const { id } = (await trip({ route_id: null, driver_id: U.driver1, bus_id: bus.small, type: 'charter', stops: adhoc() })).data;
+  await wait(200);
+  assert.equal((await live(bus.small)).trip.type, 'charter');
+  assert.equal(await live(bus.small, T.rider), undefined);
+  assert.equal((await ok('GET', '/board', T.rider)).trips.some((t) => t.id === id), false);
+  assert.equal(r.heard.filter(([e]) => e === 'buses:snapshot').at(-1)[1].some((b) => b.busId === bus.small), false);
+  r.heard.length = a.heard.length = 0;
+  await ok('POST', '/driver/location', T.driver1, { ...A, accuracy: 5 });
+  await wait(200);
+  assert.ok(a.heard.some(([e, d]) => e === 'bus:update' && d.busId === bus.small));
+  assert.deepEqual(r.heard, []);
+  await no(404, 'GET', `/trips/${id}/seats`, T.rider);
+  await end(id);
+  await wait(200);
+  assert.ok(await live(bus.small, T.rider), 'after it the bus is theirs again');
+  r.s.close(); a.s.close();
+});
+
+test('seats: book, board, move, absent, people without a booking', async () => {
+  const { id } = (await trip({ route_id: S.route, driver_id: U.driver1, bus_id: bus.small, seats: 4 })).data;
+  const map = (token = T.boss) => ok('GET', `/trips/${id}/seats`, token);
+  assert.deepEqual((await map()).seats.map((s) => s.seat), ['1A', '1B', '1C', '1D', '1E']);
+  assert.equal((await map()).free, 4);
+  await ok('POST', `/trips/${id}/seat`, T.rider, { seat: '1A' });
+  await no(409, 'POST', `/trips/${id}/seat`, T.rider, { seat: '1B' });
+  await no(409, 'POST', `/trips/${id}/seat`, T.rider2, { seat: '1A' });
+  await no(400, 'POST', `/trips/${id}/seat`, T.rider2, { seat: '9Z' });
+  assert.equal((await ok('POST', `/trips/${id}/seat`, T.rider2, {})).seat, '1B', 'the first free one');
+  const seen = await map(T.rider);
+  assert.equal(seen.mine.seat, '1A');
+  assert.equal(JSON.stringify(seen).includes('rider2'), false, 'a rider does not learn who sits where');
+  assert.equal((await live(bus.small, T.rider)).trip.seats.free, 2);
+
+  const one = (await map(T.driver1)).seats.find((s) => s.seat === '1A').booking;
+  await no(404, 'PATCH', `/trips/${id}/seats/${one.id}`, T.driver2, { state: 'boarded' });
+  await no(404, 'PATCH', `/trips/${id}/seats/${one.id}`, T.rider2, { state: 'boarded' });
+  await ok('PATCH', `/trips/${id}/seats/${one.id}`, T.driver1, { state: 'boarded' });
+  await no(409, 'DELETE', `/trips/${id}/seat`, T.rider);
+  await no(409, 'PATCH', `/trips/${id}/seats/${one.id}`, T.boss, { seat: '1B' });
+  await ok('PATCH', `/trips/${id}/seats/${one.id}`, T.boss, { seat: '1C' });
+  await ok('POST', `/trips/${id}/walk-on`, T.driver1, { count: 1 });
+  let m = await map();
+  assert.deepEqual([m.boarded, m.reserved, m.walkOn, m.free], [1, 1, 1, 1]);
+  await ok('POST', `/trips/${id}/seats`, T.boss, { seat: '1D', name: 'Guest' });
+  await no(409, 'POST', `/trips/${id}/seats`, T.boss, { seat: '1A', name: 'One too many' });
+  const two = (await map()).seats.find((s) => s.seat === '1B').booking;
+  await ok('PATCH', `/trips/${id}/seats/${two.id}`, T.boss, { state: 'absent' });
+  assert.equal((await map()).free, 1);
+  await ok('PATCH', `/trips/${id}/seats/${two.id}`, T.boss, { state: 'boarded' }); // came after all
+  assert.equal((await map()).free, 0);
+  await ok('PATCH', `/trips/${id}/seats/${two.id}`, T.boss, { state: 'absent' });
+
+  await no(409, 'PUT', `/admin/buses/${bus.small}/seats-out`, T.boss, { seats: ['1C'] });
+  await no(400, 'PUT', `/admin/buses/${bus.small}/seats-out`, T.boss, { seats: ['7A'] });
+  await no(403, 'PUT', `/admin/buses/${bus.small}/seats-out`, T.desk, { seats: ['1E'] });
+  await ok('PUT', `/admin/buses/${bus.small}/seats-out`, T.boss, { seats: ['1E'] });
+  await no(409, 'POST', `/trips/${id}/seat`, T.rider2, { seat: '1E' });
+
+  const outside = [['GET', `/trips/${id}/seats`], ['POST', `/trips/${id}/seats`, { seat: '1A', name: 'x' }], ['PATCH', `/trips/${id}/seats/${one.id}`, { state: 'absent' }], ['DELETE', `/trips/${id}/seats/${one.id}`], ['POST', `/trips/${id}/walk-on`, { count: 0 }], ['PUT', `/admin/buses/${bus.small}/seats-out`, { seats: [] }]];
+  for (const [method, p, body] of outside) await no(404, method, p, T.other, body);
+  for (const [method, p, body] of outside.slice(0, 5)) await no(404, method, p, T.desk, body); // the trip is in no branch of theirs
+  await end(id);
+  await no(409, 'POST', `/trips/${id}/seat`, T.rider2, {});
+  assert.equal((await trip({ route_id: S.route, driver_id: U.driver1, bus_id: bus.small, seats: 5 })).status, 400, 'one seat is out of service');
+});
+
+test('a seat that breaks on the way is not free', async () => {
+  await ok('PUT', `/admin/buses/${bus.small}/seats-out`, T.boss, { seats: [] });
+  const { id } = (await trip({ route_id: S.route, driver_id: U.driver1, bus_id: bus.small })).data;
+  await ok('PUT', `/admin/buses/${bus.small}/seats-out`, T.boss, { seats: ['1E'] });
+  const m = await ok('GET', `/trips/${id}/seats`, T.boss);
+  assert.deepEqual([m.offered, m.free, (await live(bus.small)).trip.seats.free], [4, 4, 4]);
+  await end(id);
+});
+
+test('two riders press the last seat at the same time: one gets it', async () => {
+  const { id } = (await trip({ route_id: S.route, driver_id: U.driver1, bus_id: bus.small, seats: 1 })).data;
+  const both = await Promise.all([call('POST', `/trips/${id}/seat`, T.rider, { seat: '1A' }), call('POST', `/trips/${id}/seat`, T.rider2, { seat: '1B' })]);
+  assert.deepEqual(both.map((r) => r.status).sort(), [201, 409]);
+  await end(id);
+});
+
+test('a priority trip is booked by priority riders only, and only where booking is on', async () => {
+  let id = (await trip({ route_id: S.route, driver_id: U.driver1, bus_id: bus.small, audience: 'priority' })).data.id;
+  await no(403, 'POST', `/trips/${id}/seat`, T.rider, {});
+  await end(id);
+  id = (await trip({ route_id: S.route, driver_id: U.driver1, bus_id: bus.mix, type: 'mixed' })).data.id;
+  await no(409, 'POST', `/trips/${id}/seat`, T.rider, {});
+  assert.equal((await live(bus.mix)).trip.seats.free, 4, 'counted all the same');
+  await end(id);
+});
+
+test('parcels: weight limit, cash, receiver code, delivered after arrival', async () => {
+  const add = async (more) => (await ok('POST', '/admin/parcels', T.boss, box(more))).id;
+  const [a, b, c] = [await add({ weight_kg: 60, cod_amount: 500 }), await add({ weight_kg: 50 }), await add({ weight_kg: 30 })];
+  const { id } = (await trip({ route_id: null, driver_id: U.driver1, bus_id: bus.van, type: 'parcel', stops: adhoc() })).data;
+  const row = async (x) => (await ok('GET', '/admin/parcels', T.boss)).find((p) => p.id === x);
+  await ok('POST', `/admin/parcels/${a}/load`, T.boss, { trip_id: id });
+  assert.match((await no(409, 'POST', `/admin/parcels/${b}/load`, T.boss, { trip_id: id })).error, /10 kg over/);
+  const both = await Promise.all([b, c].map((x) => call('PATCH', `/admin/parcels/${x}`, T.boss, { weight_kg: 25 }).then(() => call('POST', `/admin/parcels/${x}/load`, T.boss, { trip_id: id }))));
+  assert.deepEqual(both.map((r) => r.status).sort(), [200, 409], 'the limit holds for two at once');
+  assert.deepEqual((await live(bus.van)).trip.load, { limit: 100, kg: 85, parcels: 2, delivered: 0 });
+  await no(409, 'PATCH', `/admin/parcels/${a}`, T.boss, { weight_kg: 1 });
+  await no(409, 'DELETE', `/admin/parcels/${a}`, T.boss);
+
+  const mine = await ok('GET', '/driver/parcels', T.driver1);
+  assert.equal(mine.length, 2);
+  assert.equal(JSON.stringify(mine).includes((await row(a)).code), false, 'the driver is not told the code');
+  assert.equal(mine.find((p) => p.id === a).needsCode, true);
+  assert.deepEqual(await ok('GET', '/driver/parcels', T.driver2), []);
+  await end(id); // arrived: parcels are handed over after it
+  const { code } = await row(a);
+  const give = { received_by: 'Rahim', code, cash_taken: true };
+  await no(404, 'POST', `/driver/parcels/${a}/deliver`, T.driver2, give);
+  await no(409, 'POST', `/driver/parcels/${a}/deliver`, T.driver1, { ...give, code: '0000' === code ? '1111' : '0000' });
+  await no(409, 'POST', `/driver/parcels/${a}/deliver`, T.driver1, { ...give, cash_taken: false });
+  await ok('POST', `/driver/parcels/${a}/deliver`, T.driver1, give);
+  await no(409, 'POST', `/driver/parcels/${a}/deliver`, T.driver1, give);
+  const done = await row(a);
+  assert.deepEqual([done.status, done.receivedBy, done.cashTaken], ['delivered', 'Rahim', 500]);
+
+  const second = mine.find((p) => p.id !== a).id;
+  await ok('POST', `/driver/parcels/${second}/failed`, T.driver1, { reason: 'Nobody home' });
+  assert.deepEqual([(await row(second)).status, (await row(second)).note], ['failed', 'Nobody home']);
+  await ok('POST', `/admin/parcels/${second}/unload`, T.boss);
+  assert.equal((await row(second)).status, 'waiting');
+  await ok('DELETE', `/admin/parcels/${second}`, T.boss);
+});
+
+test('the receiver code cannot be guessed', async () => {
+  const p = (await ok('POST', '/admin/parcels', T.boss, box())).id;
+  const { id } = (await trip({ route_id: null, driver_id: U.driver1, bus_id: bus.van, type: 'parcel', stops: adhoc() })).data;
+  await ok('POST', `/admin/parcels/${p}/load`, T.boss, { trip_id: id });
+  const { code } = (await ok('GET', '/admin/parcels', T.boss)).find((x) => x.id === p);
+  const wrong = code === '1234' ? '4321' : '1234';
+  await Promise.all(Array.from({ length: 5 }, () => no(409, 'POST', `/driver/parcels/${p}/deliver`, T.driver1, { received_by: 'x', code: wrong })));
+  assert.match((await no(409, 'POST', `/driver/parcels/${p}/deliver`, T.driver1, { received_by: 'x', code })).error, /office/);
+  await ok('POST', `/admin/parcels/${p}/deliver`, T.boss, { received_by: 'Rahim' });
+  await end(id);
+});
+
+test('parcels stay inside their customer and branch', async () => {
+  const north = (await ok('POST', '/admin/parcels', T.desk, box())).id; // one branch: it need not be named
+  const south = (await ok('POST', '/admin/parcels', T.boss, box({ branch_id: S.south }))).id;
+  assert.deepEqual((await ok('GET', '/admin/parcels', T.desk)).map((p) => p.id), [north]);
+  assert.deepEqual(await ok('GET', '/admin/parcels', T.other), []);
+  const van = (await ok('POST', '/admin/buses', T.boss, { name: 'North van', plate: 'N-VAN', type_id: type.van, branch_id: S.north })).id;
+  const { id } = (await trip({ route_id: null, driver_id: U.driver2, bus_id: van, type: 'parcel', stops: adhoc() })).data;
+  await no(409, 'POST', `/admin/parcels/${south}/load`, T.boss, { trip_id: id });
+  for (const who of ['desk', 'other']) {
+    for (const [m, p, b] of [['PATCH', '', { item: 'x' }], ['DELETE', ''], ['POST', '/load', { trip_id: id }], ['POST', '/unload'], ['POST', '/deliver', { received_by: 'x' }]]) await no(404, m, `/admin/parcels/${south}${p}`, T[who], b);
+  }
+  await no(400, 'POST', '/admin/parcels', T.desk, box({ branch_id: S.south }));
+  await no(403, 'GET', '/admin/parcels', T.rider);
+  const otherParcel = (await ok('POST', '/admin/parcels', T.other, box())).id;
+  await no(400, 'POST', `/admin/parcels/${otherParcel}/load`, T.other, { trip_id: id });
+  await ok('POST', `/admin/parcels/${north}/load`, T.desk, { trip_id: id });
+  await end(id);
+});
+
+test('a database file from before gets the new columns and keeps its trips', async () => {
+  const file = path.join(tmp, 'old.sqlite'), db = new Database(file);
+  const old = fs.readFileSync(new URL('./old-dispatches.sql', import.meta.url), 'utf8');
+  db.exec(old);
+  db.close();
+  execFileSync('node', ['--input-type=module', '-e', "import('./src/db.js')"], { env: { ...env, DB_FILE: file } });
+  const now = new Database(file);
+  assert.deepEqual(now.prepare('SELECT id, route_id, trip_type FROM dispatches').all(), [{ id: 7, route_id: 1, trip_type: 'passenger' }]);
+  assert.equal(now.pragma('table_info(dispatches)').find((c) => c.name === 'route_id').notnull, 0);
+  assert.throws(() => now.prepare('INSERT INTO dispatches (org_id,route_id,bus_id,driver_id,created_at,start_at,expected_end) VALUES (1,1,1,1,1,1,1)').run(), /UNIQUE/, 'one trip per bus still holds');
+  now.close();
+});

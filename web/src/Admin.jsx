@@ -5,31 +5,47 @@ import Trips from './Trips.jsx';
 import RouteBuilder from './RouteBuilder.jsx';
 import { waypoints } from './EditablePath.jsx';
 import { tileProps, Resize } from './BusMap.jsx';
-import Table from './Table.jsx';
+import Table, { Cell } from './Table.jsx';
 import { routeColumns } from './Timetable.jsx';
 import { BUS_ICONS, BUS_TYPES, iconOf } from './busIcons.js';
 import ConfirmModal from './ConfirmModal.jsx';
 import { useOrg } from './brand.js';
+import { usePlace, homeBranch, BranchSelect } from './place.jsx';
+import { endOfDay, lastDayOf } from './DayPicker.jsx';
+import { endState } from './Fleet.jsx';
+import { day } from './money.js';
+import { JoinCode } from './Branches.jsx';
+import { AccessForm } from './Team.jsx';
+import Modal from './Modal.jsx';
+import Types from './Types.jsx';
+import { To } from './links.jsx';
+import { Consequences } from './Item.jsx';
+import { capacityOf, DRIVER_TYPE } from './load.jsx';
+import { Face, Pic, MediaModal, useFiles } from './media.jsx';
 
 function useLoad() {
-  const [data, setData] = useState({ routes: [], buses: [], users: [], depots: [], base: null, org: null });
+  const { inPlace, can } = usePlace(), office = can('buses');
+  const [data, setData] = useState({ routes: [], buses: [], users: [], depots: [], base: null, org: null, types: null, fleet: [], vendors: [] });
   const [err, setErr] = useState('');
   const load = useCallback(async () => {
     try {
-      const [routes, buses, users, depots, base, org] = await Promise.all([api('/routes'), api('/buses'), api('/admin/users'), api('/depots'), api('/base'), api('/admin/org')]);
-      setData({ routes, buses, users, depots, base, org });
+      const [routes, buses, users, depots, base, org, types, fleet, vendors] = await Promise.all([api('/routes'), api('/buses'), api('/admin/users'), api('/depots'), api('/base'), api('/admin/org'), api('/admin/types'), api('/admin/fleet'), office ? api('/admin/vendors') : []]);
+      setData({ routes, buses, users, depots, base, org, types, fleet, vendors });
     } catch (e) { setErr(e.message); }
-  }, []);
+  }, [office]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
     const s = connectSocket();
-    s.on('config:changed', () => { load(); window.dispatchEvent(new Event('membership')); }); // the plan may have changed too
+    s.on('config:changed', load);
     return () => s.close();
   }, [load]);
-  return { ...data, err, setErr, load };
+  return {
+    ...data, err, setErr, load,
+    routes: data.routes.filter((r) => inPlace(r.branch_id)), buses: data.buses.filter((b) => inPlace(b.branchId)), users: data.users.filter((u) => inPlace(u.branchId)),
+  };
 }
 
-export default function Admin({ tab, go, focus, newTrip }) {
+export default function Admin({ tab, sub, go, focus, formKey, prefill }) {
   const d = useLoad();
   const [building, setBuilding] = useState(false);
   const [ask, setAsk] = useState(null);
@@ -38,24 +54,30 @@ export default function Admin({ tab, go, focus, newTrip }) {
     d.setErr('');
     try { await fn(...a); await d.load(); } catch (e) { d.setErr(e.message); }
   };
-  const run = (fn, confirmMsg) => async (...a) => {
-    if (confirmMsg) return setAsk({ message: confirmMsg, onConfirm: async () => { await exec(fn, a); setAsk(null); } });
+  const [started, setStarted] = useState(null); // what the last new trip said, until another page or form is opened
+  useEffect(() => { if (tab !== 'trips' || sub === 'new') setStarted(null); }, [tab, sub]);
+  /** `about`: { kind, id } of what is deleted, to show what goes with it. */
+  const run = (fn, confirmMsg, about) => async (...a) => {
+    if (confirmMsg) return setAsk({ about, message: confirmMsg, onConfirm: async () => { await exec(fn, a); setAsk(null); } });
     await exec(fn, a);
   };
 
   return (
     <div className="admin">
       {d.err && <div className="error">{d.err}</div>}
-      {tab === 'trips' && <Trips onNewRoute={newRoute} focus={focus} newTrip={newTrip} />}
+      {tab === 'trips' && <Trips key={formKey} types={d.types ?? []} onSeats={(id) => go(`trips/seats-${id}`)} onNewRoute={newRoute} focus={focus} form={formKey > 0} prefill={prefill} onForm={(open, result = null) => { setStarted(result); go(open ? 'trips/new' : 'trips'); }} started={started} />}
       {tab === 'routes' && <Routes d={d} run={run} building={building} setBuilding={setBuilding} />}
-      {tab === 'buses' && <Buses d={d} run={run} />}
-      {tab === 'users' && <Users d={d} run={run} />}
-      <ConfirmModal open={!!ask} {...(!/^Delete/.test(ask?.message) && { title: 'Are you sure?', confirmText: 'Yes' })} message={ask?.message} onConfirm={ask?.onConfirm} onCancel={() => setAsk(null)} />
+      {tab === 'transport' && (sub === 'types' ? <Types types={d.types} buses={d.buses} reload={d.load} go={go} /> : <Buses d={d} run={run} go={go} />)}
+      {tab === 'people' && <People d={d} run={run} />}
+      <ConfirmModal open={!!ask} {...(!/^Delete/.test(ask?.message) && { title: 'Are you sure?', confirmText: 'Yes' })} message={ask?.message} onConfirm={ask?.onConfirm} onCancel={() => setAsk(null)}>{ask?.about && <Consequences {...ask.about} />}</ConfirmModal>
     </div>
   );
 }
 
+const branchName = (place, id) => place.branches.find((b) => b.id === id)?.name ?? 'Whole organization';
+
 function Routes({ d, run, building, setBuilding }) {
+  const place = usePlace();
   const { base } = useOrg();
   const [hover, setHover] = useState(null);
   const [slot, setSlot] = useState(null); // where the route form is shown
@@ -67,7 +89,7 @@ function Routes({ d, run, building, setBuilding }) {
     await api(`/admin/routes/${editing.id}`, { method: 'DELETE' });
     setEditing(null);
     setHover(null);
-  }, editing && `Delete route "${editing.name}" with its stops?`);
+  }, editing && `Delete route "${editing.name}" with its stops?`, editing && { kind: 'route', id: editing.id });
 
   return (
     <div className={`split admin-split${open ? '' : ' over-table'}`}>
@@ -75,7 +97,7 @@ function Routes({ d, run, building, setBuilding }) {
       {!open && (
         <section className="under">
           <Table rows={d.routes} rowKey={(r) => r.id} search="Search a route or stop" empty="No routes yet."
-            columns={[...routeColumns, { key: 'edit', label: '', cell: () => <button className="ghost small" tabIndex={-1}>✎ Edit</button> }]}
+            columns={[...routeColumns, ...(place.id === 'all' && place.branches.length ? [{ key: 'branch', label: 'Branch', value: (r) => branchName(place, r.branch_id) }] : []), { key: 'edit', label: '', cell: (r) => <span className="row"><To kind="route" id={r.id} className="button-link">Connections</To><button className="ghost small" onClick={() => setEditing(r)}>✎ Edit</button></span> }]}
             onRow={setEditing} onHover={(r) => setHover(r?.id ?? null)}
             tools={<button onClick={() => setBuilding(true)}>+ New route</button>} />
         </section>
@@ -85,7 +107,7 @@ function Routes({ d, run, building, setBuilding }) {
         <TileLayer {...tileProps} />
         <Resize />
         {open ? slot && (
-          <RouteBuilder key={editing?.id ?? 'new'} panel={slot} base={d.base} depots={d.depots} count={d.routes.length} route={editing}
+          <RouteBuilder key={editing?.id ?? 'new'} panel={slot} base={d.base} depots={d.depots} count={d.routes.length} route={editing} branch={editing ? editing.branch_id ?? null : homeBranch(place)}
             onCancel={close} onDelete={remove}
             onDone={async () => { await d.load(); close(); }} />
         ) : <>
@@ -103,125 +125,179 @@ function Routes({ d, run, building, setBuilding }) {
   );
 }
 
-function Buses({ d, run }) {
-  const blank = { name: '', plate: '', icon: 'bus', audience: 'all', default_route_id: '', default_driver_id: '' };
+function Buses({ d, run, go }) {
+  const place = usePlace();
+  const [open, setOpen] = useState(false);
+  const [branch, setBranch] = useState(() => homeBranch(place));
+  const [error, setError] = useState('');
+  const blank = { name: '', plate: '', icon: 'bus', audience: 'all', type_id: '', default_route_id: '', default_driver_id: '' };
+  const kindOptions = (now) => <><option value="">No type</option>{(d.types ?? []).filter((t) => t.status === 'active' || t.id === now).map((t) => <option key={t.id} value={t.id}>{t.name}, {capacityOf(t)}</option>)}</>;
   const [f, setF] = useState(blank);
   const [adding, setAdding] = useState(false);
+  const photos = useFiles('bus');
+  const facts = (b) => d.fleet.find((f) => f.id === b.busId) ?? {};
+  const soon = d.buses.filter((b) => facts(b).serviceDue != null && facts(b).serviceDue <= Date.now() + 7 * 86_400_000);
+  const [media, setMedia] = useState(null); // the bus whose picture and papers are open
   const drivers = d.users.filter((u) => u.role === 'driver');
   const patch = (id, body) => run(() => api(`/admin/buses/${id}`, { method: 'PATCH', body }))();
   const num = (v) => (v === '' ? null : Number(v));
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
-  const routeOptions = <><option value="">No default</option>{d.routes.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</>;
-  const driverOptions = <><option value="">No default</option>{drivers.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</>;
+  const routeOptions = <><option value="">None</option>{d.routes.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</>;
+  const driverOptions = <><option value="">None</option>{drivers.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</>;
   const iconOptions = Object.entries(BUS_ICONS).map(([k, i]) => <option key={k} value={k}>{i.emoji} {i.label}</option>);
   const typeOptions = Object.entries(BUS_TYPES).map(([k, label]) => <option key={k} value={k}>{label}</option>);
   const nameOf = (list, id) => list.find((x) => x.id === id)?.name ?? '';
 
   return (
     <div className="page wide-page">
-      <h2 className="page-title">Buses</h2>
-      <p className="muted">The default route and driver are filled in when you choose the bus for a new trip. You can still change them there.</p>
-      <Table rows={d.buses} rowKey={(b) => b.busId} search="Search bus, plate, route or driver" empty="No buses yet. Add one below."
+      <header className="head"><div><h1>Transport</h1><p><button className="link" onClick={() => go('transport/types')}>Transport types</button> · The usual route and driver are filled in for a new trip.</p></div><button onClick={() => { setError(''); setOpen(true); }}>Add a bus</button></header>
+      {soon.length > 0 && <p className="note">Service due: {soon.map((b) => `${b.name}, ${day(facts(b).serviceDue - 1)}`).join('; ')}</p>}
+      <Table rows={d.buses} rowKey={(b) => b.busId} detail={(b) => <BusFacts bus={b} f={facts(b)} vendors={d.vendors} save={(body) => patch(b.busId, body)} />} search="Search bus, plate, route or driver" empty="No buses yet. Add the first one."
         columns={[
           { key: 'icon', label: 'Icon', value: (b) => iconOf(b).label, cell: (b) => <span className="icon-pick" title={iconOf(b).label}>{iconOf(b).emoji}<select aria-label={`Icon of ${b.name}`} value={b.icon ?? 'bus'} onChange={(e) => patch(b.busId, { icon: e.target.value })}>{iconOptions}</select></span> },
+          { key: 'photo', label: 'Photo and papers', cell: (b) => <button type="button" className="thumb" aria-label={`Photo and papers of ${b.name}`} onClick={() => setMedia(b)}><Pic id={photos.of(b.busId)} alt="">📷</Pic></button> },
           { key: 'name', label: 'Name', cell: (b) => <Cell key={b.name} value={b.name} label={`Name of ${b.name}`} save={(name) => name && patch(b.busId, { name })} /> },
+          ...(d.vendors.length ? [{ key: 'vendor', label: 'Owner', value: (b) => facts(b).vendor ?? 'Own bus' }] : []),
+          { key: 'links', label: '', cell: (b) => <To kind="bus" id={b.busId} className="button-link">Connections</To> },
           { key: 'plate', label: 'Plate', cell: (b) => <Cell key={b.plate} value={b.plate} label={`Plate of ${b.name}`} save={(plate) => plate && patch(b.busId, { plate })} /> },
-          { key: 'audience', label: 'Type', value: (b) => BUS_TYPES[b.audience === 'priority' ? 'priority' : 'all'], cell: (b) => <select aria-label={`Type of ${b.name}`} className={b.audience === 'priority' ? 'fc-select' : ''} value={b.audience === 'priority' ? 'priority' : 'all'} onChange={(e) => patch(b.busId, { audience: e.target.value })}>{typeOptions}</select> },
-          { key: 'route', label: 'Default route', value: (b) => nameOf(d.routes, b.defaultRouteId), cell: (b) => <select aria-label={`Default route of ${b.name}`} value={b.defaultRouteId ?? ''} onChange={(e) => patch(b.busId, { default_route_id: num(e.target.value) })}>{routeOptions}</select> },
-          { key: 'driver', label: 'Default driver', value: (b) => nameOf(drivers, b.defaultDriverId), cell: (b) => <select aria-label={`Default driver of ${b.name}`} value={b.defaultDriverId ?? ''} onChange={(e) => patch(b.busId, { default_driver_id: num(e.target.value) })}>{driverOptions}</select> },
+          { key: 'type', label: 'Type', value: (b) => nameOf(d.types ?? [], b.typeId), cell: (b) => <select aria-label={`Transport type of ${b.name}`} value={b.typeId ?? ''} onChange={(e) => patch(b.busId, { type_id: num(e.target.value) })}>{kindOptions(b.typeId)}</select> },
+          { key: 'audience', label: 'For', value: (b) => BUS_TYPES[b.audience === 'priority' ? 'priority' : 'all'], cell: (b) => <select aria-label={`Who ${b.name} is for`} className={b.audience === 'priority' ? 'fc-select' : ''} value={b.audience === 'priority' ? 'priority' : 'all'} onChange={(e) => patch(b.busId, { audience: e.target.value })}>{typeOptions}</select> },
+          { key: 'route', label: 'Usual route', value: (b) => nameOf(d.routes, b.defaultRouteId), cell: (b) => <select aria-label={`Default route of ${b.name}`} value={b.defaultRouteId ?? ''} onChange={(e) => patch(b.busId, { default_route_id: num(e.target.value) })}>{routeOptions}</select> },
+          { key: 'driver', label: 'Usual driver', value: (b) => nameOf(drivers, b.defaultDriverId), cell: (b) => <select aria-label={`Default driver of ${b.name}`} value={b.defaultDriverId ?? ''} onChange={(e) => patch(b.busId, { default_driver_id: num(e.target.value) })}>{driverOptions}</select> },
           { key: 'now', label: 'Now', value: (b) => (b.trip ? `On a trip ${b.trip.driverName}` : 'Free'), cell: (b) => (b.trip ? <><span className={`pill ${b.online ? 'ok' : 'wait'}`}>{b.paused ? 'Paused' : 'On a trip'}</span> <span className="muted small">{nameOf(d.routes, b.routeId)} · {b.trip.driverName}</span></> : <span className="pill done">Free</span>) },
+          { key: 'service', label: 'Next service', value: (b) => facts(b).serviceDue, cell: (b) => { const u = facts(b).serviceDue; return <span className="pills">{u == null ? <span className="muted">Not set</span> : endState(u)[0] === 'ok' ? day(u - 1) : <span className={`pill ${endState(u)[0]}`}>{day(u - 1)}</span>}{facts(b).blocked && <span className="pill bad">Trips blocked</span>}</span>; } },
           { key: 'status', label: 'Condition', value: (b) => b.status ?? '', cell: (b) => (
             <select aria-label={`Condition of ${b.name}`} value={b.status ?? ''} onChange={(e) => patch(b.busId, { status: e.target.value || null })}>
               <option value="">Working</option>
               {Object.entries(BUS_STATUS).map(([k, [, text]]) => <option key={k} value={k}>{text}</option>)}
             </select>) },
-          { key: 'x', label: '', cell: (b) => <button className="ghost small" aria-label={`Delete ${b.name}`} onClick={run(() => api(`/admin/buses/${b.busId}`, { method: 'DELETE' }), `Delete ${b.name}?`)}>✕</button> },
+          ...((place.company ? place.branches.length : place.branches.length > 1) ? [{ key: 'branch', label: 'Branch', value: (b) => branchName(place, b.branchId), cell: (b) => <BranchSelect bare label={`Branch of ${b.name}`} value={b.branchId} onChange={(id) => patch(b.busId, { branch_id: id })} /> }] : []),
+          { key: 'x', label: '', cell: (b) => <button className="ghost small" aria-label={`Delete ${b.name}`} onClick={run(() => api(`/admin/buses/${b.busId}`, { method: 'DELETE' }), `Delete ${b.name}?`, { kind: 'bus', id: b.busId })}>✕</button> },
         ]} />
-      <form className="card add" onSubmit={async (e) => { e.preventDefault(); setAdding(true); try { await run(async () => { await api('/admin/buses', { method: 'POST', body: { ...f, default_route_id: num(f.default_route_id), default_driver_id: num(f.default_driver_id) } }); setF(blank); })(); } finally { setAdding(false); } }}>
-        <h3>Add a bus</h3>
-        <label>Icon<select value={f.icon} onChange={set('icon')}>{iconOptions}</select></label>
-        <label>Type<select value={f.audience} onChange={set('audience')}>{typeOptions}</select></label>
-        <label>Name<input placeholder="Bus 3" value={f.name} onChange={set('name')} required /></label>
-        <label>Plate<input placeholder="DHAKA-METRO-03" value={f.plate} onChange={set('plate')} required /></label>
-        <label>Default route<select value={f.default_route_id} onChange={set('default_route_id')}>{routeOptions}</select></label>
-        <label>Default driver<select value={f.default_driver_id} onChange={set('default_driver_id')}>{driverOptions}</select></label>
-        <button disabled={adding}>{adding ? 'Adding…' : 'Add bus'}</button>
-      </form>
+      {media && <MediaModal title={media.name} kind="bus" paper="bus_paper" owner={media.busId} id={photos.of(media.busId)} onChange={photos.reload} onClose={() => setMedia(null)} />}
+      {open && <Modal title="Add a bus" onClose={() => setOpen(false)}><form className="builder" onSubmit={async (e) => {
+        e.preventDefault(); setAdding(true); setError('');
+        try { await api('/admin/buses', { method: 'POST', body: { ...f, branch_id: branch, type_id: num(f.type_id), default_route_id: num(f.default_route_id), default_driver_id: num(f.default_driver_id) } }); setF(blank); setOpen(false); await d.load(); } catch (e2) { setError(e2.message); }
+        setAdding(false);
+      }}>
+        <div className="pair"><label>Name<input placeholder="Bus 3" value={f.name} onChange={set('name')} required autoFocus /></label><label>Plate<input placeholder="DHAKA-METRO-03" value={f.plate} onChange={set('plate')} required /></label></div>
+        <label>Transport type<select value={f.type_id} onChange={set('type_id')}>{kindOptions()}</select></label>
+        <div className="pair"><label>Icon<select value={f.icon} onChange={set('icon')}>{iconOptions}</select></label><label>For<select value={f.audience} onChange={set('audience')}>{typeOptions}</select></label></div>
+        <div className="pair"><label>Usual route<select value={f.default_route_id} onChange={set('default_route_id')}>{routeOptions}</select></label><label>Usual driver<select value={f.default_driver_id} onChange={set('default_driver_id')}>{driverOptions}</select></label></div>
+        <BranchSelect value={branch} onChange={setBranch} />
+        {error && <div className="error" role="alert">{error}</div>}
+        <div className="row end"><button type="button" className="ghost" onClick={() => setOpen(false)}>Cancel</button><button disabled={adding}>{adding ? 'Adding…' : 'Add bus'}</button></div>
+      </form></Modal>}
     </div>
   );
 }
 
-/** Text in a table that saves when you leave the box or press Enter. */
-function Cell({ value: saved, label, save, ...rest }) {
-  const [value, setValue] = useState(saved ?? '');
-  const commit = () => { if (value.trim() !== (saved ?? '')) save(value.trim()); };
-  return <input className="cell" aria-label={label} value={value} onChange={(e) => setValue(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') e.target.blur(); }} {...rest} />;
+/** What only the office needs to know about a bus. */
+function BusFacts({ bus, f, vendors, save }) {
+  return (
+    <div className="add">
+      <label>Owner<select value={f.vendorId ?? ''} onChange={(e) => save({ vendor_id: Number(e.target.value) || null })}><option value="">Our own bus</option>{vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select></label>
+      <label>Drives per litre, in km<Cell key={`k${f.kmPerL}`} type="number" step="0.1" min="0.1" placeholder="Not set" value={f.kmPerL == null ? '' : String(f.kmPerL)} label={`Km per litre of ${bus.name}`} save={(v) => save({ km_per_l: v === '' ? null : Number(v) })} /></label>
+      <label>Next service<Cell key={`s${f.serviceDue}`} type="date" value={lastDayOf(f.serviceDue)} label={`Next service of ${bus.name}`} save={(v) => save({ service_due: v === '' ? null : endOfDay(v) })} /></label>
+      <label className="check"><input type="checkbox" checked={!!f.blocked} onChange={(e) => save({ blocked: e.target.checked })} />Block trips of this bus</label>
+    </div>
+  );
 }
 
-function Users({ d, run }) {
-  const [f, setF] = useState({ name: '', email: '', phone: '', password: '', role: 'driver' });
-  const [done, setDone] = useState('');
+function People({ d, run }) {
+  const place = usePlace();
   const [role, setRole] = useState('');
   const [adding, setAdding] = useState(false);
-  const waiting = d.users.filter((u) => u.status === 'pending'), members = d.users.filter((u) => u.status !== 'pending');
+  const [promote, setPromote] = useState(null);
+  const [done, setDone] = useState('');
+  const faces = useFiles('avatar');
+  const [media, setMedia] = useState(null);
+  const waiting = d.users.filter((u) => u.status === 'pending'), members = d.users.filter((u) => u.status !== 'pending' && u.role !== 'admin');
+  const count = (r) => members.filter((u) => u.role === r).length;
+  const patch = (u, body, ask) => run(() => api(`/admin/users/${u.id}`, { method: 'PATCH', body }), ask)();
+  const code = place.branch?.joinCode ?? d.org?.joinCode;
+  const branches = place.company || place.branches.length > 1 ? place.branches : [];
   return (
     <div className="page wide-page">
-      <h2 className="page-title">Users</h2>
-      {d.org && <div className="summary"><span>Code to join <strong className="code">{d.org.joinCode}</strong></span><span className="muted small">Give it to your riders. They create an account, enter the code, and wait here until you let them in.</span></div>}
+      <header className="head"><div><h1>People</h1><p>{count('rider')} {count('rider') === 1 ? 'rider' : 'riders'} · {count('driver')} {count('driver') === 1 ? 'driver' : 'drivers'}</p></div><button onClick={() => { setDone(''); setAdding(true); }}>Add a driver</button></header>
+      {done && <div className="summary" role="status">{done}</div>}
+      {code && <JoinCode code={code} who={`Give it to your riders${place.branch ? ` of ${place.branch.name}` : ''}. They create an account, enter the code, and wait here until you let them in.`} />}
       {waiting.length > 0 && (
-        <section aria-label="Waiting to be let in">
-          <h4>Waiting to be let in ({waiting.length})</h4>
+        <section className="box">
+          <h2>Waiting to join ({waiting.length})</h2>
           {waiting.map((u) => (
-            <div className="bus-row" key={u.id}>
-              <span><strong>{u.name}</strong> <span className="muted">{u.email}</span></span>
-              <span className="chips">
-                <button onClick={run(() => api(`/admin/users/${u.id}`, { method: 'PATCH', body: { status: 'active' } }))}>Let in</button>
-                <button className="ghost" onClick={run(() => api(`/admin/users/${u.id}`, { method: 'DELETE' }), `Turn away ${u.email}?`)}>Turn away</button>
-              </span>
+            <div className="need" key={u.id}>
+              <div><strong>{u.name}</strong><span>{u.email}{u.role === 'driver' && ` · driver${u.vendorId ? ` of ${d.vendors.find((v) => v.id === u.vendorId)?.name ?? 'a vendor'}` : ''}`}</span></div>
+              {branches.length > 0 && <BranchSelect bare label={`Branch of ${u.name}`} value={u.branchId} onChange={(b) => patch(u, { branch_id: b })} />}
+              <button onClick={() => patch(u, { status: 'active' })}>Let in</button>
+              <button className="ghost" onClick={run(() => api(`/admin/users/${u.id}`, { method: 'DELETE' }), `Turn away ${u.email}?`)}>Turn away</button>
             </div>
           ))}
         </section>
       )}
-      <Table rows={role ? members.filter((u) => u.role === role) : members} rowKey={(u) => u.id} search="Search name, email or phone" empty="No users."
-        tools={<div className="seg" role="group" aria-label="Role">{[['', 'All'], ['driver', 'Drivers'], ['rider', 'Riders'], ['admin', 'Admins']].map(([k, t]) => <button key={k} className={role === k ? 'on' : ''} aria-pressed={role === k} onClick={() => setRole(k)}>{t}</button>)}</div>}
+      {media && <MediaModal title={media.name} kind="avatar" paper={media.role === 'driver' ? 'person_paper' : null} owner={media.id} id={faces.of(media.id)} onChange={faces.reload} onClose={() => setMedia(null)} />}
+      <Table rows={role ? members.filter((u) => u.role === role) : members} rowKey={(u) => u.id} search="Search name, ID, email or phone" empty="Nobody yet."
+        tools={<div className="seg" role="group" aria-label="Role">{[['', 'All'], ['rider', 'Riders'], ['driver', 'Drivers']].map(([k, t]) => <button key={k} className={role === k ? 'on' : ''} aria-pressed={role === k} onClick={() => setRole(k)}>{t}</button>)}</div>}
         columns={[
-          { key: 'name', label: 'Name', cell: (u) => <span className="person"><i className="avatar">{u.name.slice(0, 1)}</i><strong>{u.name}</strong></span> },
-          { key: 'email', label: 'Email' },
-          { key: 'phone', label: 'Phone', cell: (u) => <Cell key={u.phone} type="tel" placeholder="Add number" value={u.phone} label={`Phone of ${u.name}`} save={(phone) => run(() => api(`/admin/users/${u.id}`, { method: 'PATCH', body: { phone } }))()} /> },
+          { key: 'name', label: 'Name', value: (u) => `${u.name} ${u.email}`, cell: (u) => <span className="person"><button type="button" className="face-button" aria-label={u.role === 'driver' ? `Picture and papers of ${u.name}` : `Picture of ${u.name}`} onClick={() => setMedia(u)}><Face name={u.name} id={faces.of(u.id)} /></button><span><To kind="person" id={u.id}><strong>{u.name}</strong></To><small className="block muted">{u.email}</small>{u.role === 'driver' && <button type="button" className="link small" onClick={() => setMedia(u)}>Papers</button>}</span></span> },
+          { key: 'memberId', label: 'ID' },
+          { key: 'phone', label: 'Phone', cell: (u) => <Cell key={u.phone} type="tel" placeholder="Add number" value={u.phone} label={`Phone of ${u.name}`} save={(phone) => patch(u, { phone })} /> },
           { key: 'role', label: 'Role', cell: (u) => (
-            <select aria-label={`Role of ${u.name}`} value={u.role} onChange={(e) => { const role = e.target.value; run(() => api(`/admin/users/${u.id}`, { method: 'PATCH', body: { role } }), `Make ${u.email} a ${role}?`)(); /* the list shows the old role again before the answer */ }}>
-              <option value="rider">rider</option><option value="driver">driver</option><option value="admin">admin</option>
+            <select aria-label={`Role of ${u.name}`} value={u.role} onChange={(e) => { const next = e.target.value; if (next === 'admin') setPromote(u); else patch(u, { role: next }, `Make ${u.email} a ${next}?`); /* the list shows the old role again before the answer */ }}>
+              <option value="rider">Rider</option><option value="driver">Driver</option>{place.company && <option value="admin">Take into the team…</option>}
             </select>) },
-          { key: 'priority', label: 'Type', cell: (u) => u.role !== 'rider' ? <span className="muted">—</span> : (
-            <select aria-label={`Type of ${u.name}`} value={u.priority ? 'priority' : 'regular'} onChange={(e) => run(() => api(`/admin/users/${u.id}`, { method: 'PATCH', body: { priority: e.target.value === 'priority' } }))()}>
+          { key: 'priority', label: 'Type', value: (u) => (u.role === 'rider' ? (u.priority ? 'Priority' : 'Regular') : `${DRIVER_TYPE[u.driverType]} ${d.vendors.find((v) => v.id === u.vendorId)?.name ?? ''}`), cell: (u) => u.role !== 'rider' ? (
+            <span className="driver-kind">
+              <select aria-label={`Contract of ${u.name}`} value={u.driverType} onChange={(e) => patch(u, { driver_type: e.target.value })}>{Object.entries(DRIVER_TYPE).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>
+              {d.vendors.length > 0 && u.driverType !== 'permanent' && <select aria-label={`Vendor of ${u.name}`} value={u.vendorId ?? ''} onChange={(e) => patch(u, { vendor_id: Number(e.target.value) || null })}><option value="">No vendor</option>{d.vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select>}
+              {(u.driverType !== 'permanent' || u.accessUntil != null) && <span className="until"><small className={u.accessUntil != null && u.accessUntil <= Date.now() ? 'low' : 'muted'}>{u.accessUntil == null ? 'Access until' : u.accessUntil <= Date.now() ? 'Access ended' : 'Access until'}</small><Cell key={u.accessUntil} type="date" value={lastDayOf(u.accessUntil)} label={`Access of ${u.name} until`} save={(v) => patch(u, { access_until: v === '' ? null : endOfDay(v) })} /></span>}
+            </span>) : (
+            <select aria-label={`Type of ${u.name}`} value={u.priority ? 'priority' : 'regular'} onChange={(e) => patch(u, { priority: e.target.value === 'priority' })}>
               <option value="regular">Regular</option><option value="priority">Priority</option>
             </select>) },
-          { key: 'x', label: '', cell: (u) => <button className="ghost small" aria-label={`Delete ${u.name}`} onClick={run(() => api(`/admin/users/${u.id}`, { method: 'DELETE' }), `Delete ${u.email}?`)}>✕</button> },
+          ...(branches.length ? [{ key: 'branch', label: 'Branch', value: (u) => branchName(place, u.branchId), cell: (u) => <BranchSelect bare label={`Branch of ${u.name}`} value={u.branchId} onChange={(b) => patch(u, { branch_id: b })} /> }] : []),
+          { key: 'x', label: '', cell: (u) => <button className="ghost small" aria-label={`Delete ${u.name}`} onClick={run(() => api(`/admin/users/${u.id}`, { method: 'DELETE' }), `Delete ${u.email}?`, { kind: 'person', id: u.id })}>✕</button> },
         ]} />
-      <h4>Register a new driver</h4>
-      <p className="muted small">Choose a password and give it to the driver with the email. To promote someone already listed, change their role above. A rider with the type “Priority” (an officer, teacher or manager, for example) is picked up first; only an admin can set it.</p>
-      {done && <div className="summary">{done}</div>}
-      <form className="row wrap" onSubmit={async (e) => {
-        e.preventDefault();
-        setDone('');
-        setAdding(true);
-        try {
-          await run(async () => {
-            await api('/admin/users', { method: 'POST', body: f });
-            setDone(`✓ ${f.name} registered as ${f.role}. They can log in with ${f.email}.`);
-            setF({ ...f, name: '', email: '', phone: '', password: '' });
-          })();
-        } finally { setAdding(false); }
-      }}>
-        <input placeholder="Name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required />
-        <input type="email" placeholder="Email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} required />
-        <input type="tel" placeholder="Phone, e.g. 01700000000" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} required={f.role === 'driver'} />
-        <input type="password" placeholder="Password (min 8)" minLength={8} value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} required />
-        <select value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}>
-          <option value="driver">driver</option><option value="admin">admin</option>
-        </select>
-        <button disabled={adding}>{adding ? 'Registering…' : 'Register'}</button>
-      </form>
+      <p className="muted small">A rider with the type “Priority” (an officer, teacher or manager, for example) is picked up first.{place.company && ' People with admin rights are under Team.'}</p>
+      {adding && <AddDriver vendors={d.vendors} onClose={() => setAdding(false)} onDone={(text) => { setAdding(false); setDone(text); d.load(); }} />}
+      {promote && <AccessForm promote person={{ ...promote, level: undefined, branchIds: promote.branchId ? [promote.branchId] : undefined }} onClose={() => setPromote(null)} onDone={() => { setDone(`${promote.name} is in the team now.`); setPromote(null); d.load(); }} />}
     </div>
+  );
+}
+
+function AddDriver({ vendors, onClose, onDone }) {
+  const place = usePlace();
+  const [f, setF] = useState({ name: '', email: '', phone: '', password: '' });
+  const [kind, setKind] = useState('permanent');
+  const [until, setUntil] = useState('');
+  const [vendor, setVendor] = useState('');
+  const [branch, setBranch] = useState(() => homeBranch(place));
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  async function submit(e) {
+    e.preventDefault();
+    setError(''); setBusy(true);
+    try {
+      await api('/admin/users', { method: 'POST', body: { ...f, role: 'driver', branch_id: branch, driver_type: kind, ...(kind !== 'permanent' && { vendor_id: Number(vendor) || null, access_until: until ? endOfDay(until) : null }) } });
+      onDone(`${f.name} is a driver now. They log in with ${f.email} and the password you chose.`);
+    } catch (e2) { setError(e2.message); setBusy(false); }
+  }
+  return (
+    <Modal title="Add a driver" onClose={onClose}>
+      <form className="builder" onSubmit={submit}>
+        <div className="pair"><label>Name<input value={f.name} onChange={set('name')} required minLength={2} autoFocus /></label><label>Phone<input type="tel" placeholder="01700000000" value={f.phone} onChange={set('phone')} required /></label></div>
+        <div className="pair"><label>Email<input type="email" value={f.email} onChange={set('email')} required autoComplete="off" /></label><label>Password (8 or more)<input type="password" minLength={8} value={f.password} onChange={set('password')} required autoComplete="new-password" /></label></div>
+        <label>Contract<select value={kind} onChange={(e) => setKind(e.target.value)}><option value="permanent">Permanent, our own driver</option><option value="contract">Contract, from a vendor or on a contract</option><option value="temporary">Temporary, for some days</option></select></label>
+        {kind !== 'permanent' && <div className={vendors.length ? 'pair' : undefined}>
+          {vendors.length > 0 && <label>Vendor<select value={vendor} onChange={(e) => setVendor(e.target.value)}><option value="">No vendor</option>{vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select></label>}
+          <label>Last day of access{kind === 'contract' && ' (optional)'}<input type="date" value={until} onChange={(e) => setUntil(e.target.value)} required={kind === 'temporary'} /></label>
+        </div>}
+        <BranchSelect value={branch} onChange={setBranch} />
+        <p className="muted small">Give the driver the email and the password. Someone who already has an account joins with the code; change their role in the list then.</p>
+        {error && <div className="error" role="alert">{error}</div>}
+        <div className="row end"><button type="button" className="ghost" onClick={onClose}>Cancel</button><button disabled={busy}>{busy ? 'Adding…' : 'Add driver'}</button></div>
+      </form>
+    </Modal>
   );
 }

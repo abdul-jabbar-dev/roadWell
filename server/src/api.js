@@ -2,21 +2,34 @@ import express from 'express';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { rateLimit } from 'express-rate-limit';
-import { billingOf, paymentView, GRACE_DAYS } from './billing.js';
+import { billingOf, paymentView, GRACE_DAYS, trialEnd, TRIAL_DAYS, PRICE_PER_BUS } from './billing.js';
 import { all, get, run, isDuplicate, isPg } from './db.js';
+import { facesOf } from './media.js';
 import { signToken, requireAuth, noEntry, forgetSessions, createAccount, useSupabase, SUPABASE_URL, SUPABASE_KEY } from './auth.js';
-import { snapshot, busForDriver, busFor, reload, estimate, activeTrip, resetBus, closeTrip, makePlan, numberStops, isCustom, parsePlan, setStatus, setPaused, reopen, stopsFor, hasStop, setReport, orgOfBus } from './tracking.js';
+import { snapshot, busForDriver, busFor, reload, estimate, activeTrip, resetBus, closeTrip, makePlan, numberStops, isCustom, parsePlan, setStatus, setPaused, reopen, stopsFor, hasStop, setReport } from './tracking.js';
 import { setWaiting, waitingAt } from './waiting.js';
 import * as riders from './riders.js';
 import { sync, live, MAX_ITEMS } from './sync.js';
 import { roadPath, roadSoon, isCurrent, withVia, waypoints } from './roads.js';
 import { haversine } from './geo.js';
 import { addLog } from './logs.js';
-import { baseOf, orgOf, orgByCode } from './orgs.js';
+import { baseOf, orgOf, orgByCode, loadOrgs, newJoinCode } from './orgs.js';
 import { toOrg, busUpdate, dropUser } from './realtime.js';
+import { may, permissions, isScoped, inScope, canSee, scopeSql, busesFor, ridersFor, riderDetailFor, isRider, forRiders } from './scope.js';
+import { TRIP_TYPES, fillTrip } from './transport.js';
+import { routeRules } from './rules.js';
+import { examine } from './checks.js';
+import { note, diff } from './activity.js';
+import { pickBranch, accessSchema, badAccess, giveAccess } from './branches.js';
 
 export const api = express.Router();
-const admin = requireAuth(['admin']);
+// Without more, an admin route is for the company admin. can('…') also lets in the branch roles that may do this (scope.js);
+// which branch it is about is checked by ownRow, ownPart and pickBranch.
+const can = (what) => {
+  const login = requireAuth(['admin']);
+  return (req, res, next) => login(req, res, () => (may(req.user, what) ? next() : res.status(403).json({ error: 'Your role does not allow this' })));
+};
+const admin = can('company');
 const anyUser = requireAuth();
 
 const parse = (schema, body, res) => {
@@ -42,20 +55,23 @@ const name80 = z.string().trim().min(1).max(80);
 // '' removes the number.
 const phone = z.string().trim().regex(/^(\+?[\d -]{6,20})?$/, 'Enter a valid phone number');
 const optionalId = z.number().int().nullable().optional();
+const when = z.number().int().min(0).max(4_102_444_800_000).nullable().optional();
 
 // ---------- whose data ----------
 // Ids are easy to guess, so an id from a request is used only together with the organization of the person who sent it.
 const TABLES = new Set(['routes', 'buses', 'notices', 'users', 'dispatches']);
-/** The row, if it belongs to this person's organization. */
-const ownRow = (table, id, req) => {
+/** The row, if it belongs to this person's organization, and to a branch where they work. */
+const ownRow = async (table, id, req) => {
   if (!TABLES.has(table)) throw new Error(`no org_id in ${table}`);
   const n = Number(id);
-  return Number.isSafeInteger(n) && n > 0 ? get(`SELECT * FROM ${table} WHERE id = ? AND org_id = ?`, n, req.user.orgId) : undefined;
+  const row = Number.isSafeInteger(n) && n > 0 ? await get(`SELECT * FROM ${table} WHERE id = ? AND org_id = ?`, n, req.user.orgId) : undefined;
+  return row && inScope(req.user, row.branch_id) ? row : undefined;
 };
-/** Stops and timetable slots belong to a route, and through it to an organization. */
-const ownPart = (table, id, req) => {
+/** Stops and timetable slots belong to a route, and through it to an organization and a branch. */
+const ownPart = async (table, id, req) => {
   const n = Number(id);
-  return Number.isSafeInteger(n) && n > 0 ? get(`SELECT x.* FROM ${table} x JOIN routes r ON r.id = x.route_id WHERE x.id = ? AND r.org_id = ?`, n, req.user.orgId) : undefined;
+  const row = Number.isSafeInteger(n) && n > 0 ? await get(`SELECT x.*, r.branch_id FROM ${table} x JOIN routes r ON r.id = x.route_id WHERE x.id = ? AND r.org_id = ?`, n, req.user.orgId) : undefined;
+  return row && inScope(req.user, row.branch_id) ? row : undefined;
 };
 const base = (req) => baseOf(req.user.orgId);
 /** Are the route and driver named in this request ours? Answers the request when not. */
@@ -76,14 +92,14 @@ const registerSchema = z.object({
 });
 
 // The web app asks which sign-in to use. The publishable key is meant to be public.
-api.get('/config', (_req, res) => res.json(useSupabase ? { auth: 'supabase', url: SUPABASE_URL, key: SUPABASE_KEY } : { auth: 'local' }));
+api.get('/config', (_req, res) => res.json({ pricePerBus: PRICE_PER_BUS, trialDays: TRIAL_DAYS, ...(useSupabase ? { auth: 'supabase', url: SUPABASE_URL, key: SUPABASE_KEY } : { auth: 'local' }) }));
 
 const localOnly = (_req, res, next) => (useSupabase ? res.status(400).json({ error: 'Accounts are managed by Supabase' }) : next());
 
 // Self-registration creates RIDERS only. An admin grants other roles.
-async function createUser(d, role, orgId = null) {
+async function createUser(d, role, orgId = null, branchId = null, level = 'company') {
   if (await get('SELECT 1 AS x FROM users WHERE email = ?', d.email)) return null;
-  return insert('INSERT INTO users (name,email,password_hash,role,org_id) VALUES (?,?,?,?,?)', d.name, d.email, await bcrypt.hash(d.password, 10), role, orgId);
+  return insert('INSERT INTO users (name,email,password_hash,role,org_id,branch_id,admin_level) VALUES (?,?,?,?,?,?,?)', d.name, d.email, await bcrypt.hash(d.password, 10), role, orgId, branchId, level);
 }
 
 api.post('/auth/register', localOnly, async (req, res) => {
@@ -108,18 +124,51 @@ api.post('/join', requireAuth(['rider'], { outside: true }), rateLimit({ windowM
   const d = parse(z.object({ code: z.string().trim().toUpperCase().min(4).max(20) }), req.body, res);
   if (!d) return;
   if (req.user.orgId != null && req.user.status === 'active') return res.status(409).json({ error: 'You already belong to an organization' });
-  const org = orgByCode(d.code);
+  const branch = orgByCode(d.code) ? null : await get('SELECT id, org_id FROM branches WHERE join_code = ?', d.code);
+  const org = branch ? orgOf(branch.org_id) : orgByCode(d.code);
   if (!org || org.status !== 'active') return res.status(404).json({ error: 'No organization has this code. Check it with your admin.' });
-  await run("UPDATE users SET org_id = ?, status = 'pending', member_id = NULL WHERE id = ?", org.id, req.user.id);
+  await run("UPDATE users SET org_id = ?, branch_id = ?, status = 'pending', member_id = NULL WHERE id = ?", org.id, branch?.id ?? null, req.user.id);
   forgetSessions();
   toOrg(org.id, 'config:changed');
   res.json({ ok: true, org: { name: org.name } });
 });
 
+// Someone with an account and no organization starts their own, with the free trial, and becomes its first admin.
+// The account is made first (here or with Supabase), so this works the same with both sign-ins.
+const bdMobile = z.string().trim().max(30).transform((v) => v.replace(/[\s()-]/g, '').replace(/^(\+|00)?88(?=01)/, ''))
+  .refine((v) => /^01[3-9]\d{8}$/.test(v), 'Enter a Bangladeshi mobile number, like 01712345678');
+api.post('/orgs', requireAuth(['rider'], { outside: true }), rateLimit({ windowMs: 15 * 60_000, limit: 20, keyGenerator: (r) => String(r.user.id) }), async (req, res) => {
+  const d = parse(z.object({ name: z.string().trim().min(2).max(120), phone: bdMobile, base: z.object({ name: name80, ...coordinates }) }), req.body, res);
+  if (!d) return;
+  const already = () => res.status(409).json({ error: 'You already belong to an organization' });
+  if (req.user.orgId != null && req.user.status === 'active') return already();
+  let org;
+  try {
+    org = await get('INSERT INTO organizations (name,join_code,base_name,base_lat,base_lng,price_per_bus,trial_until,trial_phone,created_at) VALUES (?,?,?,?,?,?,?,?,?) RETURNING id, join_code',
+      d.name, newJoinCode(), d.base.name, d.base.lat, d.base.lng, PRICE_PER_BUS, trialEnd(TRIAL_DAYS), d.phone, Date.now());
+  } catch (e) {
+    // The database decides, not a check before it: two requests at the same time cannot both pass.
+    if (isDuplicate(e) && String(e.constraint ?? e.message).includes('trial_phone')) return res.status(409).json({ error: 'This phone number already started a free trial. Contact us to go on.' });
+    throw e;
+  }
+  let mine;
+  try {
+    // Only while they are still nobody's member: a second click must not move them again.
+    mine = await get("UPDATE users SET org_id = ?, role = 'admin', admin_level = 'company', branch_id = NULL, status = 'active', member_id = NULL, priority = FALSE WHERE id = ? AND role = 'rider' AND (org_id IS NULL OR status = 'pending') RETURNING id", org.id, req.user.id);
+  } finally {
+    if (!mine) await run('DELETE FROM organizations WHERE id = ?', org.id); // never leave a customer without an admin
+  }
+  if (!mine) return already();
+  await loadOrgs();
+  forgetSessions();
+  if (req.user.orgId != null) toOrg(req.user.orgId, 'config:changed'); // they were waiting there: that request is gone
+  res.status(201).json({ id: org.id, joinCode: org.join_code });
+});
+
 const RESUME_MS = 3 * 3_600_000;
 /** The trip this driver ended before its last stop, while it can still go on; else null. */
 async function lastEnded(driverId) {
-  const d = await get(`SELECT d.*, r.name AS route_name, b.name AS bus_name FROM dispatches d JOIN routes r ON r.id = d.route_id JOIN buses b ON b.id = d.bus_id
+  const d = await get(`SELECT d.*, r.name AS route_name, b.name AS bus_name FROM dispatches d LEFT JOIN routes r ON r.id = d.route_id JOIN buses b ON b.id = d.bus_id
     WHERE d.driver_id = ? ORDER BY d.id DESC LIMIT 1`, driverId);
   return d?.ended_at && d.end_reason === 'driver' && Date.now() - d.ended_at < RESUME_MS ? d : null;
 }
@@ -129,7 +178,9 @@ api.get('/me', requireAuth(undefined, { outside: true }), async (req, res) => {
   const out = { ...req.user, developer: !!req.user.developer, org: org && { id: org.id, name: org.name, base: baseOf(org.id) }, blocked: noEntry(req.user) };
   // The type (rider or priority) is set by an admin, so it is read fresh and never trusted from the phone.
   const row = await get('SELECT * FROM users WHERE id = ?', req.user.id);
-  if (org && req.user.role === 'admin') out.billing = billingOf(org);
+  Object.assign(out, await facesOf(req.user));
+  if (req.user.role === 'admin') out.can = permissions(req.user);
+  if (org && may(req.user, 'company') && req.user.role === 'admin') out.billing = billingOf(org);
   out.priority = !!row?.priority;
   out.email = row?.email ?? null;
   out.phone = row?.phone ?? null;
@@ -140,7 +191,7 @@ api.get('/me', requireAuth(undefined, { outside: true }), async (req, res) => {
     const usual = snapshot(req.user.orgId).find((b) => b.defaultDriverId === req.user.id);
     out.usual = usual ? { busId: usual.busId, routeId: usual.defaultRouteId } : null;
     const last = await lastEnded(req.user.id);
-    out.resume = last ? { id: last.id, routeName: last.route_name, busName: last.bus_name, endedAt: last.ended_at } : null;
+    out.resume = last ? { id: last.id, routeName: last.route_name ?? parsePlan(last.plan)?.title, busName: last.bus_name, endedAt: last.ended_at } : null;
   }
   res.json(out);
 });
@@ -182,10 +233,12 @@ api.get('/routes', anyUser, async (req, res) => {
     all('SELECT s.* FROM stops s JOIN routes r ON r.id = s.route_id WHERE r.org_id = ? ORDER BY s.route_id, s.seq', req.user.orgId),
     all('SELECT s.* FROM schedules s JOIN routes r ON r.id = s.route_id WHERE r.org_id = ? ORDER BY s.route_id, s.departure', req.user.orgId),
   ]);
-  res.json(await Promise.all(routes.map(async (r) => {
+  res.json(await Promise.all(routes.filter((r) => canSee(req.user, r.branch_id)).map(async (r) => {
     const own = stops.filter((s) => s.route_id === r.id).map(withVia);
+    const { rules, bill, ...open } = r; // what a trip costs and who may drive it is not for riders
     return {
-      ...r,
+      ...open,
+      ...(may(req.user, 'view') && { bill, rules: routeRules(r) }),
       estimate: estimate(r.id),
       stops: own,
       path: await roadSoonAndNotify(waypoints(own), req), // null => fallback until background fetch finishes
@@ -196,7 +249,7 @@ api.get('/routes', anyUser, async (req, res) => {
 });
 
 // Road path for a route that is still being drawn.
-api.post('/admin/road', admin, async (req, res) => {
+api.post('/admin/road', can('routes'), async (req, res) => {
   const d = parse(z.object({ points: z.array(z.object({ ...coordinates, through: z.boolean().optional() })).min(2).max(200) }), req.body, res);
   if (d) res.json({ path: await roadPath(d.points) });
 });
@@ -204,31 +257,33 @@ api.post('/admin/road', admin, async (req, res) => {
 api.get('/base', anyUser, async (req, res) => res.json(base(req)));
 // A route has one depot: its first stop.
 api.get('/depots', anyUser, async (req, res) => {
-  const rows = await all(`SELECT s.id, s.name, s.lat, s.lng FROM stops s JOIN routes r ON r.id = s.route_id
+  const rows = await all(`SELECT s.id, s.name, s.lat, s.lng, r.branch_id FROM stops s JOIN routes r ON r.id = s.route_id
     WHERE r.org_id = ? AND r.direction = 'incoming' AND s.seq = (SELECT MIN(seq) FROM stops WHERE route_id = r.id) ORDER BY s.name`, req.user.orgId);
-  res.json([...new Map(rows.map((d) => [`${d.name}|${d.lat}|${d.lng}`, d])).values()]);
+  res.json([...new Map(rows.filter((d) => inScope(req.user, d.branch_id)).map((d) => [`${d.name}|${d.lat}|${d.lng}`, d])).values()]);
 });
-api.get('/buses', anyUser, (req, res) => res.json(snapshot(req.user.orgId)));
+api.get('/buses', anyUser, (req, res) => res.json(busesFor(req.user)));
 
 // ---------- dashboard ----------
 // Trips since midnight, and any planned ahead or still running, with the stops and times each really has.
+const NO_ROUTE_COLOR = '#5666b0';
 api.get('/board', anyUser, async (req, res) => {
   const q = parse(z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }), req.query, res);
   if (!q) return;
   const day = q.date ? new Date(`${q.date}T00:00:00`) : new Date(new Date().setHours(0, 0, 0, 0));
   if (Number.isNaN(day.getTime())) return res.status(400).json({ error: 'Invalid date' });
   const from = day.getTime(), to = new Date(day).setDate(day.getDate() + 1);
+  const [tripScope, ...tripArgs] = scopeSql(req.user, 'd.branch_id');
   const [rows, notices] = await Promise.all([
     all(`SELECT d.*, u.name AS driver_name, u.phone AS driver_phone, b.name AS bus_name, b.plate, r.name AS route_name, r.color
-      FROM dispatches d JOIN users u ON u.id = d.driver_id JOIN buses b ON b.id = d.bus_id JOIN routes r ON r.id = d.route_id
-      WHERE d.org_id = ? AND (${q.date ? 'd.start_at >= ? AND d.start_at < ?' : 'd.start_at >= ? OR d.ended_at IS NULL'}) ORDER BY d.start_at`, req.user.orgId, ...(q.date ? [from, to] : [from])),
-    all('SELECT n.id, n.text, n.route_id, n.created_at, r.name AS route_name FROM notices n LEFT JOIN routes r ON r.id = n.route_id WHERE n.org_id = ? ORDER BY n.created_at DESC LIMIT 20', req.user.orgId),
+      FROM dispatches d JOIN users u ON u.id = d.driver_id JOIN buses b ON b.id = d.bus_id LEFT JOIN routes r ON r.id = d.route_id
+      WHERE d.org_id = ? AND (${q.date ? 'd.start_at >= ? AND d.start_at < ?' : 'd.start_at >= ? OR d.ended_at IS NULL'})${tripScope} ORDER BY d.start_at`, req.user.orgId, ...(q.date ? [from, to] : [from]), ...tripArgs),
+    all('SELECT n.id, n.text, n.route_id, n.branch_id, n.created_at, r.name AS route_name FROM notices n LEFT JOIN routes r ON r.id = n.route_id WHERE n.org_id = ? ORDER BY n.created_at DESC LIMIT 200', req.user.orgId),
   ]);
-  const trips = await Promise.all(rows.map(async (d) => {
+  const trips = await Promise.all(rows.filter((d) => !isRider(req.user) || forRiders(d.trip_type)).map(async (d) => {
     const plan = parsePlan(d.plan) ?? makePlan(d.route_id, d.direction, base(req)); // trips from before plans existed
     return {
-      id: d.id, busId: d.bus_id, routeId: d.route_id, direction: d.direction,
-      routeName: d.route_name, color: d.color, busName: d.bus_name, plate: d.plate,
+      id: d.id, branchId: d.branch_id ?? null, busId: d.bus_id, routeId: d.route_id, direction: d.direction,
+      type: d.trip_type, routeName: d.route_name ?? plan.title, color: d.color ?? NO_ROUTE_COLOR, busName: d.bus_name, plate: d.plate,
       mine: d.driver_id === req.user.id,
       driverName: d.driver_name, driverPhone: d.driver_phone,
       startAt: d.start_at, expectedEnd: d.expected_end, endedAt: d.ended_at, endReason: d.end_reason,
@@ -238,14 +293,16 @@ api.get('/board', anyUser, async (req, res) => {
       path: await roadSoonAndNotify(waypoints(plan.stops), req),
     };
   }));
-  res.json({ trips, notices });
+  res.json({ trips, notices: notices.filter((n) => (n.branch_id == null && req.user.level !== 'vendor') || inScope(req.user, n.branch_id)).slice(0, 20) });
 });
 
-api.post('/admin/notices', admin, async (req, res) => {
-  const d = parse(z.object({ text: z.string().trim().min(1).max(1500), route_id: optionalId }), req.body, res);
+api.post('/admin/notices', can('trips'), async (req, res) => {
+  const d = parse(z.object({ text: z.string().trim().min(1).max(1500), route_id: optionalId, branch_id: optionalId }), req.body, res);
   if (!d) return;
   if (await foreign(d, req, res)) return;
-  const id = await insert('INSERT INTO notices (org_id,text,route_id,created_at) VALUES (?,?,?,?)', req.user.orgId, d.text, d.route_id ?? null, Date.now());
+  const branch = await pickBranch(d.branch_id, req, res);
+  if (branch === undefined) return;
+  const id = await insert('INSERT INTO notices (org_id,branch_id,text,route_id,created_at) VALUES (?,?,?,?,?)', req.user.orgId, branch, d.text, d.route_id ?? null, Date.now());
   await changed(req);
   res.status(201).json({ id });
 });
@@ -261,10 +318,12 @@ api.get('/history', requireAuth(['admin', 'driver']), async (req, res) => {
   to.setDate(to.getDate() + 1);
   const range = [from.getTime(), to.getTime()];
   const own = req.user.role === 'driver';
+  const [scope, ...scopeArgs] = scopeSql(req.user, 'branch_id');
   const [trips, stops] = await Promise.all([
-    all(`SELECT * FROM trip_log WHERE org_id = ? AND started >= ? AND started < ?${own ? ' AND driver_id = ?' : ''} ORDER BY started DESC`, req.user.orgId, ...range, ...(own ? [req.user.id] : [])),
+    all(`SELECT * FROM trip_log WHERE org_id = ? AND started >= ? AND started < ?${own ? ' AND driver_id = ?' : ''}${scope} ORDER BY started DESC`, req.user.orgId, ...range, ...(own ? [req.user.id] : []), ...scopeArgs),
     all('SELECT * FROM stop_log WHERE org_id = ? AND started >= ? AND started < ? ORDER BY ts', req.user.orgId, ...range),
   ]);
+  const kinds = await all("SELECT id, driver_type FROM users WHERE org_id = ? AND role = 'driver'", req.user.orgId);
   // Speed and positions from the phone's own record, and what happened on the way.
   const events = await all('SELECT bus_id, ts, type, value FROM trip_events WHERE org_id = ? AND ts >= ? AND ts < ? ORDER BY ts', req.user.orgId, range[0], range[1] + 86_400_000);
   res.json(await Promise.all(trips.map(async (t) => {
@@ -272,6 +331,7 @@ api.get('/history', requireAuth(['admin', 'driver']), async (req, res) => {
     const speed = await get('SELECT MAX(speed) AS top FROM trip_path WHERE bus_id = ? AND ts BETWEEN ? AND ?', t.bus_id, t.started - 60_000, until);
     return {
       ...t,
+      driver_type: kinds.find((u) => u.id === t.driver_id)?.driver_type ?? null,
       stops: stops.filter((s) => s.bus_id === t.bus_id && s.started === t.started),
       events: events.filter((e) => e.bus_id === t.bus_id && e.ts >= t.started - 60_000 && e.ts <= until),
       topSpeed: speed.top,
@@ -300,80 +360,157 @@ api.post('/logs', rateLimit({ windowMs: 60_000, limit: 30 }), (req, res) => {
 // ---------- admin: users ----------
 const roleSchema = z.enum(['driver', 'admin', 'rider']);
 
-api.get('/admin/users', admin, async (req, res) => res.json((await all("SELECT * FROM users WHERE org_id = ? ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END, id", req.user.orgId))
-  .map((u) => ({ id: u.id, name: u.name, email: u.email, role: u.role, status: u.status, phone: u.phone, priority: !!u.priority, memberId: u.member_id ?? null }))));
+// Someone of a branch sees its riders and drivers. The team itself is the company admin's business.
+api.get('/admin/users', can('view'), async (req, res) => {
+  const [scope, ...args] = scopeSql(req.user, 'branch_id');
+  const rows = await all(`SELECT * FROM users WHERE org_id = ?${scope}${isScoped(req.user) ? " AND role <> 'admin'" : ''} ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END, id`, req.user.orgId, ...args);
+  res.json(rows.map((u) => ({ id: u.id, name: u.name, email: u.email, role: u.role, status: u.status, phone: u.phone, priority: !!u.priority, memberId: u.member_id ?? null, branchId: u.branch_id ?? null, driverType: u.driver_type, accessUntil: u.access_until ?? null, vendorId: u.vendor_id ?? null })));
+});
 
 // What the admin gives to riders, and what the customer pays for.
 // Also when the time is over: this is where the admin sees what to pay.
 api.get('/admin/billing', requireAuth(['admin'], { outside: true }), async (req, res) => {
   const o = orgOf(req.user.orgId);
-  if (!o || req.user.role !== 'admin' || req.user.status !== 'active') return res.status(403).json({ error: 'Not allowed' });
+  if (!o || req.user.role !== 'admin' || !may(req.user, 'company') || req.user.status !== 'active') return res.status(403).json({ error: 'Not allowed' });
   res.json({
     ...billingOf(o), graceDays: GRACE_DAYS, payTo: process.env.PAY_TO || null,
     payments: (await all('SELECT * FROM payments WHERE org_id = ? ORDER BY from_at DESC', o.id)).map(paymentView),
   });
 });
 
-api.get('/admin/org', admin, (req, res) => {
+api.get('/admin/org', can('view'), (req, res) => {
   const o = orgOf(req.user.orgId);
-  res.json({ name: o.name, joinCode: o.join_code, maxBuses: o.max_buses, buses: snapshot(o.id).length, base: base(req) });
+  res.json({ name: o.name, joinCode: may(req.user, 'company') ? o.join_code : null, maxBuses: o.max_buses, buses: busesFor(req.user).length, base: base(req) });
 });
 
-api.post('/admin/users', admin, async (req, res) => {
-  const d = parse(registerSchema.extend({ role: roleSchema, phone: phone.optional() }), req.body, res);
+api.patch('/admin/org', admin, async (req, res) => {
+  const d = parse(z.object({ name: name80.min(2).optional(), new_code: z.literal(true).optional() }), req.body, res);
   if (!d) return;
-  const taken = () => res.status(409).json({ error: 'This email already has an account. If the person is in your list, change the role there; else ask them to join with your code.' });
-  let id;
-  if (useSupabase) {
-    if (await get('SELECT 1 AS x FROM users WHERE email = ?', d.email)) return taken();
-    const authId = await createAccount(d.name, d.email, d.password);
-    if (!authId) return taken();
-    id = await insert("INSERT INTO users (name,email,password_hash,role,auth_id,org_id) VALUES (?,?,'',?,?,?)", d.name, d.email, d.role, authId, req.user.orgId);
-  } else {
-    id = await createUser(d, d.role, req.user.orgId);
-    if (id == null) return taken();
-  }
-  if (d.phone) await run('UPDATE users SET phone = ? WHERE id = ?', d.phone, id);
+  const o = orgOf(req.user.orgId);
+  await run('UPDATE organizations SET name = ?, join_code = ? WHERE id = ?', d.name ?? o.name, d.new_code ? newJoinCode() : o.join_code, o.id);
+  await loadOrgs();
   await changed(req);
+  const what = [await diff(o, { name: d.name ?? o.name }, { name: 'Name' }), d.new_code && 'A new join code'].filter(Boolean).join('. ');
+  if (what) await note(req.user, null, `Changed the organization. ${what}`);
+  res.json({ ok: true });
+});
+
+const ON_TIME_SEC = 120; // the web's history page uses the same limit
+/** Trips of the last days, and how late each one was at its last stop. A trip without a timetable is not measured. */
+api.get('/admin/figures', can('view'), async (req, res) => {
+  const d = parse(z.object({ days: z.coerce.number().int().min(1).max(92).default(7), branch: z.coerce.number().int().positive().optional() }), req.query, res);
+  if (!d) return;
+  if (d.branch && (!inScope(req.user, d.branch) || !(await get('SELECT 1 AS x FROM branches WHERE id = ? AND org_id = ?', d.branch, req.user.orgId)))) return res.status(404).json({ error: 'No such branch' });
+  const [scope, ...args] = d.branch ? [' AND t.branch_id = ?', d.branch] : scopeSql(req.user, 't.branch_id');
+  const rows = await all(`SELECT s.delay_sec AS delay FROM trip_log t
+    LEFT JOIN stop_log s ON s.org_id = t.org_id AND s.bus_id = t.bus_id AND s.started = t.started
+      AND s.seq = (SELECT MAX(x.seq) FROM stop_log x WHERE x.org_id = t.org_id AND x.bus_id = t.bus_id AND x.started = t.started)
+    WHERE t.org_id = ? AND t.started >= ?${scope}`, req.user.orgId, Date.now() - d.days * 86_400_000, ...args);
+  const late = rows.filter((r) => r.delay != null).map((r) => Math.max(0, r.delay));
+  res.json({ trips: rows.length, measured: late.length, onTime: late.filter((s) => s <= ON_TIME_SEC).length, delaySec: late.length ? Math.round(late.reduce((a, b) => a + b, 0) / late.length) : null });
+});
+
+export const EMAIL_TAKEN = 'This email already has an account. If the person is in your list, change the role there; else ask them to join with your code.';
+/** An account for someone else, in this organization. Returns its id, or null when the email is taken. */
+export async function addAccount(orgId, d, role, branch, level = 'company') {
+  if (!useSupabase) return createUser(d, role, orgId, branch, level);
+  if (await get('SELECT 1 AS x FROM users WHERE email = ?', d.email)) return null;
+  const authId = await createAccount(d.name, d.email, d.password);
+  return authId && insert("INSERT INTO users (name,email,password_hash,role,auth_id,org_id,branch_id,admin_level) VALUES (?,?,'',?,?,?,?,?)", d.name, d.email, role, authId, orgId, branch, level);
+}
+/** What a driver is to this organization. */
+const driverFields = { driver_type: z.enum(['permanent', 'contract', 'temporary']).optional(), access_until: when, vendor_id: optionalId };
+async function saveDriver(id, d) {
+  for (const k of Object.keys(driverFields)) if (d[k] !== undefined) await run(`UPDATE users SET ${k} = ? WHERE id = ?`, d[k], id);
+}
+const badVendor = async (id, req, res) => {
+  if (id == null || (await get('SELECT 1 AS x FROM vendors WHERE id = ? AND org_id = ?', id, req.user.orgId))) return false;
+  res.status(400).json({ error: 'No such vendor' });
+  return true;
+};
+
+api.post('/admin/users', can('people'), async (req, res) => {
+  const d = parse(registerSchema.extend({ role: roleSchema, phone: phone.optional(), branch_id: optionalId, access: accessSchema.optional(), ...driverFields }), req.body, res);
+  if (!d || (await badVendor(d.vendor_id, req, res))) return;
+  if (d.role === 'admin' && !may(req.user, 'company')) return res.status(403).json({ error: 'Only a company admin can add to the team' });
+  const branch = d.role === 'admin' ? null : await pickBranch(d.branch_id, req, res);
+  if (branch === undefined) return;
+  const why = d.role === 'admin' && d.access && (await badAccess(d.access, req.user.orgId));
+  if (why) return res.status(400).json({ error: why });
+  // A new team member starts without any branch, so stopping halfway cannot leave a company admin behind.
+  const level = d.role === 'admin' && d.access ? 'dispatcher' : 'company';
+  const id = await addAccount(req.user.orgId, d, d.role, branch, level);
+  if (id == null) return res.status(409).json({ error: EMAIL_TAKEN });
+  if (d.role === 'admin' && d.access) await giveAccess(id, d.access);
+  if (d.phone) await run('UPDATE users SET phone = ? WHERE id = ?', d.phone, id);
+  if (d.role === 'driver') await saveDriver(id, d);
+  await changed(req);
+  await note(req.user, branch, `Added ${d.name} as ${d.role === 'admin' ? 'a team member' : `a ${d.role}`}`, ['person', d.role === 'admin' ? null : id, d.name]);
   res.status(201).json({ id });
 });
 
-api.patch('/admin/users/:id', admin, async (req, res) => {
-  const d = parse(z.object({ role: roleSchema.optional(), phone: phone.optional(), priority: z.boolean().optional(), status: z.literal('active').optional() }), req.body, res);
-  if (!d) return;
+api.patch('/admin/users/:id', can('approve'), async (req, res) => {
+  const d = parse(z.object({ role: roleSchema.optional(), phone: phone.optional(), priority: z.boolean().optional(), status: z.literal('active').optional(), branch_id: optionalId, access: accessSchema.optional(), ...driverFields }), req.body, res);
+  if (!d || (await badVendor(d.vendor_id, req, res))) return;
+  if (d.access && d.role !== 'admin') return res.status(400).json({ error: 'Access is only for someone who joins the team' });
   const person = await ownRow('users', req.params.id, req);
   const id = person?.id;
   if (!person) return res.status(404).json({ error: 'User not found' });
+  // A dispatcher only lets people in. Someone of a branch never touches the team.
+  if (!may(req.user, 'people') && Object.keys(d).some((k) => k !== 'status')) return res.status(403).json({ error: 'Your role does not allow this' });
+  if (isScoped(req.user) && (person.role === 'admin' || d.role === 'admin')) return res.status(403).json({ error: 'Only a company admin can change the team' });
   if (d.role && id === req.user.id) return res.status(400).json({ error: "You can't change your own role" });
   if (person.status === 'pending' && d.role && d.role !== 'rider' && !d.status) return res.status(400).json({ error: 'Let this person in first' });
+  const why = d.access && (await badAccess(d.access, req.user.orgId));
+  if (why) return res.status(400).json({ error: why });
+  const branch = d.branch_id === undefined ? undefined : await pickBranch(d.branch_id, req, res);
+  if (d.branch_id !== undefined && branch === undefined) return;
   if (d.status) await run('UPDATE users SET status = ? WHERE id = ?', d.status, id);
+  if (branch !== undefined && person.role !== 'admin') await run('UPDATE users SET branch_id = ? WHERE id = ?', branch, id);
+  if (d.role && d.role !== person.role) { // rights of an earlier role never come back by themselves
+    await run('DELETE FROM user_branches WHERE user_id = ?', id);
+    await run("UPDATE users SET admin_level = 'company', track_all = ?, vendor_id = NULL, driver_type = 'permanent', access_until = NULL WHERE id = ?", isPg ? false : 0, id);
+  }
+  if (d.access) await giveAccess(id, d.access); // before the role: nobody is a company admin for a moment
   if (d.role) await run('UPDATE users SET role = ? WHERE id = ?', d.role, req.params.id);
+  if ((d.role ?? person.role) === 'driver') await saveDriver(id, d);
   if (d.phone !== undefined) await run('UPDATE users SET phone = ? WHERE id = ?', d.phone || null, req.params.id);
   if (d.priority !== undefined) await run('UPDATE users SET priority = ? WHERE id = ?', isPg ? d.priority : Number(d.priority), req.params.id);
   await changed(req);
+  const now = await get('SELECT * FROM users WHERE id = ?', id);
+  const what = await diff(person, now, { role: 'Role', branch_id: ['Branch', 'branches'], phone: ['Phone', 'hidden'], priority: ['Priority', 'yes'], driver_type: 'Contract', access_until: ['Access until', 'day'], vendor_id: ['Vendor', 'vendors'] });
+  const team = person.role === 'admin' || now.role === 'admin';
+  if (person.status === 'pending' && d.status) await note(req.user, now.branch_id, `Let ${person.name} in`, ['person', team ? null : id, person.name]);
+  if (what) await note(req.user, team ? null : now.branch_id, `Changed ${person.name}. ${what}`, ['person', team ? null : id, person.name]);
   if (d.role && d.role !== person.role) dropUser(id); // its open connection still has the old rights
   res.json({ ok: true });
 });
 
-api.delete('/admin/users/:id', admin, async (req, res) => {
+api.delete('/admin/users/:id', can('approve'), async (req, res) => {
   if (Number(req.params.id) === req.user.id) return res.status(400).json({ error: "You can't delete yourself" });
   const person = await ownRow('users', req.params.id, req);
   if (!person) return res.status(404).json({ error: 'User not found' });
+  if (person.status !== 'pending' && !may(req.user, 'people')) return res.status(403).json({ error: 'Your role does not allow this' });
+  if (isScoped(req.user) && person.role === 'admin') return res.status(403).json({ error: 'Only a company admin can change the team' });
   if (await get('SELECT 1 AS x FROM dispatches WHERE driver_id = ? AND ended_at IS NULL', person.id)) return res.status(409).json({ error: 'This driver is on a trip. End the trip first.' });
   // Someone who only asked to join is turned away; the account is theirs.
-  await run(person.status === 'pending' ? "UPDATE users SET org_id = NULL, status = 'active' WHERE id = ?" : 'DELETE FROM users WHERE id = ?', person.id);
+  await run(person.status === 'pending' ? "UPDATE users SET org_id = NULL, branch_id = NULL, status = 'active' WHERE id = ?" : 'DELETE FROM users WHERE id = ?', person.id);
   setWaiting(person.id, null);
   riders.remove(person.id);
   await changed(req);
+  await note(req.user, person.role === 'admin' ? null : person.branch_id, person.status === 'pending' ? `Turned ${person.name} away` : `Deleted ${person.name}, ${person.role}`);
   dropUser(person.id);
   res.status(204).end();
 });
 
 // ---------- admin: routes / stops / schedules / depots ----------
+const GONE = { routes: 'route', buses: 'vehicle' };
 const remove = (table) => async (req, res) => {
   if (!(await (TABLES.has(table) ? ownRow : ownPart)(table, req.params.id, req))) return res.status(404).json({ error: 'Not found' });
+  const gone = GONE[table] && (await ownRow(table, req.params.id, req));
   await run(`DELETE FROM ${table} WHERE id = ?`, req.params.id);
   await changed(req);
+  if (gone) await note(req.user, gone.branch_id, `Deleted the ${GONE[table]} ${gone.name}`);
   res.status(204).end();
 };
 // A route cannot change under a bus that is on a trip.
@@ -382,15 +519,15 @@ async function busy(req, res) {
   res.status(409).json({ error: 'A trip is running on this route. End the trip first.' });
   return true;
 }
-api.delete('/admin/routes/:id', admin, async (req, res) => {
-  if (!(await busy(req, res))) await remove('routes')(req, res);
+api.delete('/admin/routes/:id', can('routes'), async (req, res) => {
+  if ((await routeExists(req, res)) && !(await busy(req, res))) await remove('routes')(req, res);
 });
-api.delete('/admin/schedules/:id', admin, remove('schedules'));
-api.delete('/admin/buses/:id', admin, async (req, res) => {
-  if (orgOfBus(Number(req.params.id)) === req.user.orgId && activeTrip(Number(req.params.id))) return res.status(409).json({ error: 'This bus is on a trip. End the trip first.' });
+api.delete('/admin/schedules/:id', can('routes'), remove('schedules'));
+api.delete('/admin/buses/:id', can('buses'), async (req, res) => {
+  if ((await ownRow('buses', req.params.id, req)) && activeTrip(Number(req.params.id))) return res.status(409).json({ error: 'This bus is on a trip. End the trip first.' });
   await remove('buses')(req, res);
 });
-api.delete('/admin/notices/:id', admin, remove('notices'));
+api.delete('/admin/notices/:id', can('trips'), remove('notices'));
 
 const viaList = z.array(z.tuple([coordinates.lat, coordinates.lng])).max(30);
 const place = z.object({ name: name80, ...coordinates });
@@ -398,7 +535,7 @@ const routePoint = place.extend({ via: viaList.optional() });
 const clearVia = (routeId, seq) => run('UPDATE stops SET via = NULL WHERE route_id = ? AND seq = ?', routeId, seq);
 
 // Dragged points between this stop and the next one.
-api.put('/admin/stops/:id/via', admin, async (req, res) => {
+api.put('/admin/stops/:id/via', can('routes'), async (req, res) => {
   const d = parse(z.object({ via: viaList }), req.body, res);
   if (!d) return;
   if (!(await ownPart('stops', req.params.id, req))) return res.status(404).json({ error: 'No such stop' });
@@ -408,15 +545,20 @@ api.put('/admin/stops/:id/via', admin, async (req, res) => {
 });
 
 // Save an edited route. Stops keep their ids, so riders' chosen stops and learned travel times survive.
-api.put('/admin/routes/:id', admin, async (req, res) => {
+api.put('/admin/routes/:id', can('routes'), async (req, res) => {
   const point = routePoint.extend({ id: z.number().int().optional() });
   const d = parse(z.object({
     name: name80,
     color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
     depot: point,
     stops: z.array(point).max(60),
+    branch_id: optionalId,
   }), req.body, res);
   if (!d || !(await routeExists(req, res)) || (await busy(req, res))) return;
+  const was = await ownRow('routes', req.params.id, req);
+  const branch = d.branch_id === undefined ? undefined : await pickBranch(d.branch_id, req, res);
+  if (d.branch_id !== undefined && branch === undefined) return;
+  if (branch !== undefined) await run('UPDATE routes SET branch_id = ? WHERE id = ?', branch, req.params.id);
   const old = await all('SELECT id, lat, lng FROM stops WHERE route_id = ? ORDER BY seq', req.params.id);
   const points = [d.depot, ...d.stops];
   const last = old.at(-1); // the old base stop, unless the editor kept it as an ordinary stop
@@ -436,20 +578,25 @@ api.put('/admin/routes/:id', admin, async (req, res) => {
   for (const id of mine) if (!kept.has(id)) await run('DELETE FROM stops WHERE id = ?', id);
   await run("UPDATE routes SET name = ?, color = ?, direction = 'incoming' WHERE id = ?", d.name, d.color, req.params.id);
   await changed(req);
+  const what = [await diff(was, { name: d.name, branch_id: branch }, { name: 'Name', branch_id: ['Branch', 'branches'] }), JSON.stringify(old.map((p) => [p.lat, p.lng])) !== JSON.stringify(points.map((p) => [p.lat, p.lng])) && `Stops: ${old.length} → ${points.length}, or moved`].filter(Boolean).join('. ');
+  await note(req.user, branch === undefined ? was.branch_id : branch, `Changed the route ${d.name}${what ? `. ${what}` : ''}`, ['route', was.id, d.name]);
   res.json({ ok: true });
 });
 
 // With a depot, the whole route is made at once: depot -> stops -> base. Trips choose which way to drive it.
-api.post('/admin/routes', admin, async (req, res) => {
+api.post('/admin/routes', can('routes'), async (req, res) => {
   const d = parse(z.object({
     name: name80,
     color: z.string().regex(/^#[0-9a-fA-F]{6}$/).default('#2563eb'),
     depot: routePoint.optional(),
     stops: z.array(routePoint).max(60).default([]),
+    branch_id: optionalId,
   }), req.body, res);
   if (!d) return;
+  const branch = await pickBranch(d.branch_id, req, res);
+  if (branch === undefined) return;
   const points = d.depot ? [d.depot, ...d.stops, base(req)] : [];
-  const id = await insert('INSERT INTO routes (org_id,name,color,direction) VALUES (?,?,?,?)', req.user.orgId, d.name, d.color, d.depot ? 'incoming' : null); // 'incoming' marks fixed depot and base ends
+  const id = await insert('INSERT INTO routes (org_id,branch_id,name,color,direction) VALUES (?,?,?,?,?)', req.user.orgId, branch, d.name, d.color, d.depot ? 'incoming' : null); // 'incoming' marks fixed depot and base ends
   try {
     if (points.length) {
       await run(`INSERT INTO stops (route_id,name,lat,lng,seq) VALUES ${points.map(() => '(?,?,?,?,?)').join(',')}`,
@@ -463,13 +610,15 @@ api.post('/admin/routes', admin, async (req, res) => {
     throw e;
   }
   await changed(req);
+  await note(req.user, branch, `Added the route ${d.name}`, ['route', id, d.name]);
   res.status(201).json({ id });
 });
 
 // The depot and the base are the fixed ends of a route with a direction.
-api.delete('/admin/stops/:id', admin, async (req, res) => {
+api.delete('/admin/stops/:id', can('routes'), async (req, res) => {
   const s = await get(`SELECT s.seq, s.route_id, r.direction, (SELECT MIN(seq) FROM stops WHERE route_id = r.id) AS first, (SELECT MAX(seq) FROM stops WHERE route_id = r.id) AS last
     FROM stops s JOIN routes r ON r.id = s.route_id WHERE s.id = ? AND r.org_id = ?`, req.params.id, req.user.orgId);
+  if (s && !(await ownPart('stops', req.params.id, req))) return res.status(404).json({ error: 'Not found' });
   if (s?.direction && (s.seq === s.first || s.seq === s.last)) return res.status(400).json({ error: 'The start and end of a route cannot be removed' });
   if (s) await clearVia(s.route_id, (await get('SELECT MAX(seq) AS n FROM stops WHERE route_id = ? AND seq < ?', s.route_id, s.seq)).n);
   await remove('stops')(req, res);
@@ -481,7 +630,7 @@ const routeExists = async (req, res) => {
   return false;
 };
 
-api.post('/admin/routes/:id/stops', admin, async (req, res) => {
+api.post('/admin/routes/:id/stops', can('routes'), async (req, res) => {
   const d = parse(z.object({ name: name80, ...coordinates }), req.body, res);
   if (!d || !(await routeExists(req, res))) return;
   const { n } = await get('SELECT COALESCE(MAX(seq),0)+1 AS n FROM stops WHERE route_id = ?', req.params.id);
@@ -495,7 +644,7 @@ api.post('/admin/routes/:id/stops', admin, async (req, res) => {
   res.status(201).json({ id, seq });
 });
 
-api.post('/admin/routes/:id/schedules', admin, async (req, res) => {
+api.post('/admin/routes/:id/schedules', can('routes'), async (req, res) => {
   const d = parse(z.object({ departure: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), direction: z.string().max(20).default('outbound') }), req.body, res);
   if (!d || !(await routeExists(req, res))) return;
   const id = await insert('INSERT INTO schedules (route_id,departure,direction) VALUES (?,?,?)', req.params.id, d.departure, d.direction);
@@ -504,37 +653,52 @@ api.post('/admin/routes/:id/schedules', admin, async (req, res) => {
 });
 
 // ---------- admin: buses ----------
-const busExtras = { icon: z.enum(['bus', 'coach', 'mini', 'double', 'car', 'vip']).optional(), audience: z.enum(['all', 'regular', 'priority']).optional(), default_route_id: optionalId, default_driver_id: optionalId };
-api.post('/admin/buses', admin, async (req, res) => {
+const nameOf = async (table, id) => (id == null || !TABLES.has(table) ? null : (await get(`SELECT name FROM ${table} WHERE id = ?`, id))?.name);
+const busExtras = { icon: z.enum(['bus', 'coach', 'mini', 'double', 'car', 'vip', 'truck']).optional(), audience: z.enum(['all', 'regular', 'priority']).optional(), default_route_id: optionalId, default_driver_id: optionalId, branch_id: optionalId, type_id: optionalId, vendor_id: optionalId, km_per_l: z.number().min(0.1).max(100).nullable().optional(), service_due: when, blocked: z.boolean().optional() };
+/** A draft type is not used yet. Answers the request when this one cannot be given to a bus. */
+async function badType(id, req, res) {
+  if (id == null || (await get("SELECT 1 AS x FROM transport_types WHERE id = ? AND org_id = ? AND status = 'active'", id, req.user.orgId))) return false;
+  res.status(400).json({ error: 'No such transport type' });
+  return true;
+}
+api.post('/admin/buses', can('buses'), async (req, res) => {
   const d = parse(z.object({ name: z.string().trim().min(1).max(60), plate: z.string().trim().min(2).max(30), route_id: optionalId, driver_id: optionalId, ...busExtras }), req.body, res);
-  if (!d || (await foreign(d, req, res))) return;
+  if (!d || (await foreign(d, req, res)) || (await badType(d.type_id, req, res)) || (await badVendor(d.vendor_id, req, res))) return;
+  const branch = await pickBranch(d.branch_id, req, res);
+  if (branch === undefined) return;
   const { max_buses: max } = orgOf(req.user.orgId);
   if (snapshot(req.user.orgId).length >= max) return res.status(402).json({ error: `Your plan has ${max} buses. Contact Routewell to add more.` });
   try {
-    const id = await insert('INSERT INTO buses (org_id,name,plate,route_id,driver_id,icon,audience,default_route_id,default_driver_id) VALUES (?,?,?,?,?,?,?,?,?)', req.user.orgId, d.name, d.plate, d.route_id ?? null, d.driver_id ?? null, d.icon ?? null, d.audience ?? 'all', d.default_route_id ?? null, d.default_driver_id ?? null);
+    const id = await insert('INSERT INTO buses (org_id,branch_id,name,plate,route_id,driver_id,icon,audience,default_route_id,default_driver_id,type_id,vendor_id,km_per_l,service_due,blocked) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', req.user.orgId, branch, d.name, d.plate, d.route_id ?? null, d.driver_id ?? null, d.icon ?? null, d.audience ?? 'all', d.default_route_id ?? null, d.default_driver_id ?? null, d.type_id ?? null, d.vendor_id ?? null, d.km_per_l ?? null, d.service_due ?? null, Number(d.blocked ?? false));
     await changed(req);
+    await note(req.user, branch, `Added the vehicle ${d.name}, ${d.plate}`, ['bus', id, d.name]);
     res.status(201).json({ id });
   } catch (e) {
     res.status(400).json({ error: isDuplicate(e) ? 'Plate already exists' : 'Could not create bus' });
   }
 });
 
-api.patch('/admin/buses/:id', admin, async (req, res) => {
+api.patch('/admin/buses/:id', can('buses'), async (req, res) => {
   const d = parse(z.object({ name: z.string().trim().min(1).max(60).optional(), route_id: optionalId, driver_id: optionalId, status: statusSchema.optional(), plate: z.string().trim().min(2).max(30).optional(), ...busExtras }), req.body, res);
   if (!d) return;
   const cur = await ownRow('buses', req.params.id, req);
   if (cur && (await foreign(d, req, res))) return;
   if (!cur) return res.status(404).json({ error: 'No such bus' });
+  if ((await badType(d.type_id, req, res)) || (await badVendor(d.vendor_id, req, res))) return;
   if (activeTrip(cur.id) && (d.route_id !== undefined || d.driver_id !== undefined)) return res.status(409).json({ error: 'This bus is on a trip. End the trip first.' });
+  const branch = d.branch_id === undefined ? cur.branch_id : await pickBranch(d.branch_id, req, res);
+  if (branch === undefined) return;
   if (d.status !== undefined) await setStatus(cur.id, d.status);
-  const n = { ...cur, ...d };
+  const n = { ...cur, ...d, branch_id: branch };
   try {
-    await run('UPDATE buses SET name=?, plate=?, route_id=?, driver_id=?, icon=?, audience=?, default_route_id=?, default_driver_id=? WHERE id=?', n.name, n.plate, n.route_id, n.driver_id, n.icon, n.audience ?? 'all', n.default_route_id, n.default_driver_id, cur.id);
+    await run('UPDATE buses SET name=?, plate=?, route_id=?, driver_id=?, icon=?, audience=?, default_route_id=?, default_driver_id=?, branch_id=?, type_id=?, vendor_id=?, km_per_l=?, service_due=?, blocked=? WHERE id=?', n.name, n.plate, n.route_id, n.driver_id, n.icon, n.audience ?? 'all', n.default_route_id, n.default_driver_id, n.branch_id ?? null, n.type_id ?? null, n.vendor_id ?? null, n.km_per_l ?? null, n.service_due ?? null, Number(n.blocked), cur.id);
   } catch (e) {
     if (isDuplicate(e)) return res.status(409).json({ error: 'Plate already exists' });
     throw e;
   }
   await changed(req);
+  const what = await diff(cur, n, { name: 'Name', plate: 'Plate', type_id: ['Type', 'transport_types'], default_route_id: ['Usual route', 'routes'], default_driver_id: ['Usual driver', 'users'], branch_id: ['Branch', 'branches'], vendor_id: ['Owner', 'vendors'], audience: 'For', status: 'Condition', km_per_l: 'Km per litre', service_due: ['Next service', 'day'], blocked: ['Trips blocked', 'yes'] });
+  if (what) await note(req.user, n.branch_id, `Changed ${n.name}. ${what}`, ['bus', cur.id, n.name], ['route', n.default_route_id !== cur.default_route_id ? n.default_route_id : null, await nameOf('routes', n.default_route_id)], ['person', n.default_driver_id !== cur.default_driver_id ? n.default_driver_id : null, await nameOf('users', n.default_driver_id)]);
   res.json({ ok: true });
 });
 
@@ -544,11 +708,12 @@ const directionSchema = z.enum(['incoming', 'outgoing']);
 const planPoint = routePoint.extend({ id: z.number().int().optional() });
 
 // What a trip on this route would look like, optionally with changed stops, before it is created.
-api.post('/admin/plan', admin, async (req, res) => {
-  const d = parse(z.object({ route_id: z.number().int(), direction: directionSchema, points: z.array(planPoint).min(1).max(61).optional() }), req.body, res);
+api.post('/admin/plan', can('trips'), async (req, res) => {
+  const d = parse(z.object({ route_id: z.number().int().nullable(), direction: directionSchema.default('incoming'), points: z.array(planPoint).min(1).max(61).optional() })
+    .refine((v) => v.route_id != null || v.points?.length > 1, 'Without a route, name at least a start and an end'), req.body, res);
   if (!d || (await foreign(d, req, res))) return;
   const plan = makePlan(d.route_id, d.direction, base(req), d.points);
-  const last = await get('SELECT bus_id, driver_id, plan FROM dispatches WHERE route_id = ? AND direction = ? AND plan IS NOT NULL ORDER BY start_at DESC LIMIT 1', d.route_id, d.direction);
+  const last = d.route_id != null && await get('SELECT bus_id, driver_id, plan FROM dispatches WHERE route_id = ? AND direction = ? AND plan IS NOT NULL ORDER BY start_at DESC LIMIT 1', d.route_id, d.direction);
   const old = last && parsePlan(last.plan);
   res.json({
     ...plan,
@@ -559,9 +724,11 @@ api.post('/admin/plan', admin, async (req, res) => {
 
 // Instant mode: creating a trip makes it active at once. The driver then shares the bus's position.
 // `stops` (travel order, with times) is what this one trip does; the route itself is not changed.
-api.post('/admin/trips', admin, async (req, res) => {
+api.post('/admin/trips', can('trips'), async (req, res) => {
   const d = parse(z.object({
-    route_id: z.number().int(),
+    route_id: z.number().int().nullable(), // null: no fixed route, `stops` says where it goes
+    type: z.enum(TRIP_TYPES).optional(),   // else what the vehicle is made for
+    seats: z.number().int().min(0).max(200).optional(), // offered; else all that work
     bus_id: z.number().int(),
     driver_id: z.number().int(),
     direction: directionSchema.default('incoming'),
@@ -634,7 +801,7 @@ api.post('/here', requireAuth(['rider']), async (req, res) => {
   const row = await get('SELECT * FROM users WHERE id = ?', req.user.id);
   const priority = !!row?.priority; // the admin decides, not the phone
   const email = known?.email ?? (await get('SELECT email FROM users WHERE id = ?', req.user.id))?.email ?? null;
-  const out = riders.update({ id: req.user.id, orgId: req.user.orgId, name: req.user.name, email, profile: { ...d.profile, memberId: row?.member_id ?? d.profile?.memberId, avatarUrl: row?.avatar_url, phone: row?.phone, priority }, wants: d.waiting }, d, snapshot(req.user.orgId));
+  const out = riders.update({ id: req.user.id, orgId: req.user.orgId, branchId: req.user.branchId, name: req.user.name, email, profile: { ...d.profile, memberId: row?.member_id ?? d.profile?.memberId, avatarUrl: row?.avatar_url, phone: row?.phone, priority }, wants: d.waiting }, d, busesFor(req.user));
   res.json({ ...out, ...riders.summary(req.user.orgId) });
 });
 api.delete('/here', requireAuth(['rider']), (req, res) => { riders.remove(req.user.id); res.json({ ok: true }); });
@@ -645,7 +812,7 @@ api.get('/here', requireAuth(['rider']), (req, res) => {
 });
 // Names and IDs are public; e-mail and positions only for the driver and the admin.
 api.get('/riders', anyUser, (req, res) => {
-  res.json({ ...riders.summary(req.user.orgId), ...(['driver', 'admin'].includes(req.user.role) ? { people: riders.detail(req.user.orgId) } : {}) });
+  res.json({ ...ridersFor(req.user), ...(['driver', 'admin'].includes(req.user.role) ? { people: riderDetailFor(req.user) } : {}) });
 });
 
 api.post('/driver/sync', requireAuth(['driver']), async (req, res) => {
@@ -679,42 +846,47 @@ api.post('/driver/status', requireAuth(['driver']), async (req, res) => {
   if (!d) return;
   const bus = busFor(req.user, req.headers['x-bus-id']);
   if (!bus) return res.status(409).json({ error: 'Choose your ride first' });
+  const trip = activeTrip(bus.id), now = Date.now();
+  // For the history and the reports. A phone that saves up its events sends this through /driver/sync.
+  if (d.status === 'broken' && trip) await run('INSERT INTO trip_events (org_id,trip_id,bus_id,driver_id,phone_ts,ts,type,value) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING', req.user.orgId, trip.id, bus.id, trip.driver_id, now, now, 'status', d.status);
   busUpdate(await setStatus(bus.id, d.status));
   res.json({ ok: true });
 });
 
 async function createTrip(req, res, d) {
+  const r = await startTrip(req, d);
+  if (r.error) return res.status(r.status).json({ error: r.error });
+  res.status(201).json(r);
+}
+/** Starts a trip for a person of the office, a driver or the planner: only `req.user` is read. Returns {id} or {status, error}. */
+export async function startTrip(req, d) {
   const now = Date.now();
-  const [driver, bus, route] = [
-    await get("SELECT id FROM users WHERE id = ? AND org_id = ? AND role = 'driver'", d.driver_id, req.user.orgId),
-    await ownRow('buses', d.bus_id, req),
-    await ownRow('routes', d.route_id, req),
-  ];
-  if (!driver) return res.status(400).json({ error: 'Choose a driver' });
-  if (!bus) return res.status(400).json({ error: 'Choose a bus' });
-  if (!route) return res.status(400).json({ error: 'Choose a route' });
-  if (bus.status === 'broken') return res.status(409).json({ error: 'This bus is marked as broken. The admin can change that on the Buses page.' });
+  const x = await examine(req.user, d), stop = x.checks.find((c) => c.level === 'stop');
+  if (!stop && !x.route && !d.stops) return { status: 400, error: 'Without a route, say where the trip starts and ends' };
+  if (stop) return { status: stop.status, error: stop.text };
+  const { route, bus, driver, kind, branch } = x;
   let stops, startAt, end;
   if (d.stops) {
     stops = numberStops(d.route_id, d.stops);
-    if (stops.some((s, i) => i && s.at < stops[i - 1].at)) return res.status(400).json({ error: 'Each stop must be later than the one before it' });
+    if (stops.some((s, i) => i && s.at < stops[i - 1].at)) return { status: 400, error: 'Each stop must be later than the one before it' };
     startAt = stops[0].at;
     end = stops.at(-1).at;
   } else {
     const usual = makePlan(d.route_id, d.direction, base(req));
-    if (!usual.meters) return res.status(400).json({ error: 'This route needs at least a start and an end' });
+    if (!usual.meters) return { status: 400, error: 'This route needs at least a start and an end' };
     startAt = d.start_at ?? now;
     end = d.expected_end ?? startAt + usual.seconds * 1000;
     stops = usual.stops.map(({ offset, ...s }) => ({ ...s, at: Math.round(startAt + (offset / usual.seconds) * (end - startAt)) }));
   }
-  if (Math.abs(startAt - now) > 86_400_000) return res.status(400).json({ error: 'The start must be within a day of now' });
-  if (end <= startAt || end - startAt > 86_400_000) return res.status(400).json({ error: 'The end must be after the start, within a day' });
-  const plan = JSON.stringify({ custom: isCustom(d.route_id, d.direction, stops), note: d.note, audience: d.audience, self: d.self, stops });
+  if (Math.abs(startAt - now) > 86_400_000) return { status: 400, error: 'The start must be within a day of now' };
+  if (end <= startAt || end - startAt > 86_400_000) return { status: 400, error: 'The end must be after the start, within a day' };
+  const title = route ? undefined : `${stops[0].name} → ${stops.at(-1).name}`;
+  const plan = JSON.stringify({ title, capacity: kind.capacity, needs: kind.needs, custom: !!route && isCustom(d.route_id, d.direction, stops), note: d.note, audience: d.audience, self: d.self, stops });
   let id;
   try {
-    id = await insert('INSERT INTO dispatches (org_id,route_id,bus_id,driver_id,direction,created_at,start_at,expected_end,plan) VALUES (?,?,?,?,?,?,?,?,?)', req.user.orgId, d.route_id, d.bus_id, d.driver_id, d.direction, now, startAt, end, plan);
+    id = await insert('INSERT INTO dispatches (org_id,branch_id,route_id,bus_id,driver_id,direction,created_at,start_at,expected_end,plan,trip_type,seats,load_kg) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)', req.user.orgId, branch, d.route_id, d.bus_id, d.driver_id, d.direction, now, startAt, end, plan, kind.type, kind.seats, kind.load);
   } catch (e) {
-    if (isDuplicate(e)) return res.status(409).json({ error: 'This bus or driver is already on a trip' });
+    if (isDuplicate(e)) return { status: 409, error: 'This bus or driver is already on a trip' };
     throw e;
   }
   const previous = busForDriver(d.driver_id);
@@ -723,12 +895,17 @@ async function createTrip(req, res, d) {
   await run('UPDATE buses SET driver_id = NULL WHERE driver_id = ? AND id <> ?', d.driver_id, d.bus_id);
   await run('UPDATE buses SET route_id = ?, driver_id = ?, status = NULL, status_at = NULL WHERE id = ?', d.route_id, d.driver_id, d.bus_id);
   await changed(req);
-  res.status(201).json({ id });
+  const filled = route ? await fillTrip(id, route) : null, warnings = x.checks.map((c) => c.text);
+  const got = filled && [filled.seats && `Regular riders with a seat: ${filled.seats}`, filled.parcels && `Parcels that got on: ${filled.parcels}`, filled.left.length && `Not on it: ${filled.left.join('; ')}`].filter(Boolean);
+  await note(req.user, branch, [`Started ${bus.name} on ${route?.name ?? title} with ${driver.name}`, ...(got ?? []), ...warnings.map((w) => `Warning: ${w}`)].join('. '),
+    ['trip', id, `Trip ${id}`], ['bus', bus.id, bus.name], ['person', driver.id, driver.name], ['route', route?.id, route?.name]);
+  return { id, warnings, filled };
 }
 
-api.post('/admin/trips/:id/end', admin, async (req, res) => {
+api.post('/admin/trips/:id/end', can('trips'), async (req, res) => {
   const d = await ownRow('dispatches', req.params.id, req);
   if (!d || d.ended_at || activeTrip(d.bus_id)?.id !== Number(req.params.id)) return res.status(404).json({ error: 'This trip has already ended' });
   busUpdate(closeTrip(d.bus_id));
+  await note(req.user, d.branch_id, `Ended the trip of ${(await ownRow('buses', d.bus_id, req))?.name ?? 'a bus'}`, ['trip', d.id, `Trip ${d.id}`], ['bus', d.bus_id, (await get('SELECT name FROM buses WHERE id = ?', d.bus_id))?.name]);
   res.json({ ok: true });
 });

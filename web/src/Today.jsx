@@ -1,0 +1,167 @@
+import { useEffect, useState } from 'react';
+import { api, fmtEta, fmtTime, REPORTS } from './api.js';
+import { useLiveBuses } from './useLiveBuses.jsx';
+import { useGet } from './useGet.js';
+import { useOrg } from './brand.js';
+import { usePlace, BranchSelect } from './place.jsx';
+import { StatusPill, tripStatus, tripTone, isLate } from './TripCard.jsx';
+import Icon from './icons.jsx';
+import Modal from './Modal.jsx';
+import { useFiles, validity } from './media.jsx';
+
+const many = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
+const isLost = (b) => !b.online && !b.waiting;
+const isBroken = (b) => b.status === 'broken';
+
+function Tile({ icon, label, value, note }) {
+  return <div className="tile"><i><Icon name={icon} size={20} /></i><div><span>{label}</span><strong>{value}</strong>{note && <small>{note}</small>}</div></div>;
+}
+
+/** People who asked to join, let in or turned away one by one. */
+function Requests({ people, onClose, act }) {
+  const { can } = usePlace();
+  const [branch, setBranch] = useState({}); // person -> branch chosen here
+  return (
+    <Modal title="Waiting to join" onClose={onClose}>
+      {!people.length && <p className="muted">Nobody is waiting now.</p>}
+      {people.map((u) => (
+        <div className="need" key={u.id}>
+          <div><strong>{u.name}</strong><span>{u.email}</span></div>
+          {can('people') && <BranchSelect bare label={`Branch of ${u.name}`} value={branch[u.id] ?? u.branchId} onChange={(b) => setBranch({ ...branch, [u.id]: b })} />}
+          <button onClick={() => act(() => api(`/admin/users/${u.id}`, { method: 'PATCH', body: { status: 'active', ...(u.id in branch && { branch_id: branch[u.id] }) } }))}>Let in</button>
+          <button className="ghost" onClick={() => act(() => api(`/admin/users/${u.id}`, { method: 'DELETE' }))}>Turn away</button>
+        </div>
+      ))}
+    </Modal>
+  );
+}
+
+/** What a new organization or branch still needs before its first trip. */
+function Setup({ steps, go }) {
+  const left = steps.filter((s) => !s.done);
+  if (!left.length) return null;
+  return (
+    <section className="box">
+      <h2>To your first live trip</h2>
+      <ol className="steps">{steps.map((s) => (
+        <li key={s.page + s.title} className={s.done ? 'done' : ''}><div><strong>{s.title}</strong><span>{s.text}</span></div>{!s.done && <button className={s === left[0] ? '' : 'ghost'} onClick={() => go(s.page)}>{s.button}</button>}</li>
+      ))}</ol>
+    </section>
+  );
+}
+
+export default function Today({ go, onTrip, onMap }) {
+  const org = useOrg(), place = usePlace();
+  const { list, board, routes, lineOf, waiting, version, connected } = useLiveBuses();
+  const [people, setPeople] = useState(null);
+  const [days, setDays] = useState(7);
+  const [figures, setFigures] = useState(null);
+  const [review, setReview] = useState(false);
+  const [error, setError] = useState('');
+  const loadPeople = () => api('/admin/users').then(setPeople).catch((e) => setError(e.message));
+  useEffect(() => { loadPeople(); }, [version]);
+  const { id } = place;
+  const runs = (useGet('/admin/planning', 60_000).data?.runs ?? []).filter((r) => place.inPlace(r.branchId));
+  useEffect(() => {
+    let current = true;
+    api(`/admin/figures?days=${days}${id === 'all' ? '' : `&branch=${id}`}`).then((f) => current && setFigures(f)).catch((e) => current && setError(e.message));
+    return () => { current = false; };
+  }, [days, id, version]);
+  const act = async (fn) => { setError(''); try { await fn(); await loadPeople(); } catch (e) { setError(e.message); } };
+
+  const busPapers = useFiles('bus_paper', { on: place.can('buses') }), personPapers = useFiles('person_paper', { on: place.can('people') });
+  const mine = (people ?? []).filter((u) => place.inPlace(u.branchId));
+  const pending = mine.filter((u) => u.status === 'pending');
+  const running = list.filter((b) => b.trip);
+  const moving = running.filter((b) => b.online && !b.waiting && !isBroken(b));
+  const late = moving.filter(isLate), lost = running.filter((b) => isLost(b) && !isBroken(b));
+  const broken = list.filter(isBroken), reported = running.filter((b) => b.report && !isBroken(b));
+  const issues = broken.length + lost.length + reported.length;
+  const now = Date.now();
+  const next = (board?.trips ?? []).filter((t) => !t.endedAt && t.startAt > now).sort((a, b) => a.startAt - b.startAt)[0];
+  const waitingOn = (routeId) => (routes.find((r) => r.id === routeId)?.stops ?? []).reduce((n, s) => n + (waiting[s.id] ?? 0), 0);
+  const riders = routes.reduce((n, r) => n + waitingOn(r.id), 0);
+  const { branch } = place;
+  const drivers = mine.filter((u) => u.role === 'driver').length;
+
+  // Papers that ended or end within 30 days. A newer one with the same name takes over.
+  const ending = [
+    ...busPapers.list.map((f) => ({ f, page: 'transport', name: list.find((b) => b.busId === f.ownerId)?.name })),
+    ...personPapers.list.map((f) => ({ f, page: 'people', name: mine.find((u) => u.id === f.ownerId)?.name })),
+  ].filter(({ f, name }, i, a) => name && a.findIndex((x) => x.page === a[i].page && x.f.ownerId === f.ownerId && x.f.title.toLowerCase() === f.title.toLowerCase()) === i && f.until != null && validity(f.until)[0] !== 'ok')
+    .sort((x, y) => x.f.until - y.f.until);
+
+  // Runs of a schedule that cannot start as they are, and those that did not start in the last half day.
+  const stuck = runs.filter((r) => (r.state === 'waiting' && (!r.driverId || !r.busId || r.note)) || (r.state === 'missed' && r.startAt > now - 12 * 3_600_000));
+  const needs = [
+    ...broken.map((b) => {
+      const n = b.trip ? waitingOn(b.routeId) : 0, route = b.trip && lineOf(b);
+      return { key: `b${b.busId}`, title: `${b.name} broke down${route ? ` on ${route.name}` : ''}`, text: b.trip ? (n ? `${many(n, 'rider')} waiting on this route` : `Driver: ${b.trip.driverName}${b.trip.driverPhone ? `, ${b.trip.driverPhone}` : ''}`) : 'It cannot be used until its condition is changed.',
+        button: b.trip ? 'Send another bus' : place.can('buses') ? 'Open transport' : null, run: () => (b.trip ? onTrip({ route: b.trip.routeId ?? b.routeId, direction: b.trip.direction }) : go('transport')), main: !!b.trip };
+    }),
+    ...lost.map((b) => ({ key: `l${b.busId}`, title: `${b.name} sends no position`, text: `Driver: ${b.trip.driverName}${b.trip.driverPhone ? `, ${b.trip.driverPhone}` : ''}`, button: 'Show on map', run: () => onMap(b) })),
+    ...reported.map((b) => ({ key: `r${b.busId}`, title: `${b.name}: ${REPORTS[b.report.kind]}`, text: `Reported by ${b.trip.driverName}`, button: 'Show on map', run: () => onMap(b) })),
+    ...stuck.map((r) => ({ key: `s${r.id}`, title: r.state === 'missed' ? `${r.name} did not start` : `${r.name} has ${!r.busId ? 'no bus' : !r.driverId ? 'no driver' : 'a problem'}`, text: `${fmtTime(r.startAt)}${r.note ? ` · ${r.note}` : ''}`, button: 'Open schedules', run: () => go('schedules'), main: r.state === 'waiting' && r.startAt < now + 2 * 3_600_000 })),
+    ...ending.map(({ f, page, name }) => ({ key: `f${f.id}`, title: `${f.title} of ${name}`, text: validity(f.until)[1], button: 'Open', run: () => go(page) })),
+    ...(pending.length ? [{ key: 'join', title: `${many(pending.length, 'person wants', 'people want')} to join`, text: 'They see nothing until you let them in.', button: 'Review', run: () => setReview(true) }] : []),
+  ];
+
+  return (
+    <div className="page wide-page today">
+      <header className="head">
+        <div>
+          <h1>{branch?.name ?? org.name}</h1>
+          <p>{branch ? [branch.code, branch.address, branch.managers.length > 0 && `Manager ${branch.managers.join(', ')}`].filter(Boolean).join(' · ') : place.branches.length ? many(place.branches.length, 'branch', 'branches') : new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}
+            {branch && <span className={`tag ${branch.status === 'paused' ? 'off' : 'on'}`}>{branch.status === 'paused' ? 'Paused' : 'Active'}</span>}</p>
+        </div>
+      </header>
+      {error && <div className="error" role="alert">{error}</div>}
+      {people && place.can('routes') && <Setup go={go} steps={[
+        { page: 'routes', title: 'Draw a route', text: 'Put its stops on the map.', button: 'New route', done: routes.length > 0 },
+        { page: 'transport', title: 'Add a bus', text: 'Its name and number plate.', button: 'Add a bus', done: list.length > 0 },
+        { page: 'people', title: 'Give a driver a login', text: 'Their phone sends the position. No tracker needed.', button: 'Add a driver', done: drivers > 0 },
+        { page: 'people', title: 'Share the code', text: 'Riders enter it, and you let them in.', button: 'See the code', done: mine.some((u) => u.role === 'rider') },
+      ]} />}
+
+      <div className="today-top">
+        <div className="tiles">
+          <Tile icon={issues ? 'alert' : 'check'} label="Status" value={!connected ? 'Reconnecting…' : issues ? 'Needs attention' : running.length ? 'All running' : 'No trip now'} />
+          <Tile icon="transport" label="Buses on road" value={`${running.length} of ${list.length}`} />
+          <Tile icon="clock" label="On time" value={moving.length ? `${moving.length - late.length} of ${moving.length}` : '—'} note={late.length ? `${late.length} running late` : null} />
+          <Tile icon="schedules" label="Next departure" value={next ? fmtTime(next.startAt) : '—'} note={next?.routeName} />
+          <Tile icon="alert" label="Open issues" value={issues} note={needs[0] && issues ? needs[0].title : null} />
+          <Tile icon="people" label="Riders waiting" value={riders} note="at stops, now" />
+        </div>
+        <section className="box live">
+          <header><h2><i className={`beat${connected ? '' : ' off'}`} /> Live now</h2><button className="link" onClick={() => go('map')}>Open live map</button></header>
+          {!running.length && <p className="muted">No bus is on a trip.{place.can('trips') && ' Start one with “Start a trip”.'}</p>}
+          {running.map((b) => {
+            const stop = b.etas?.[0];
+            return (
+              <button className="live-row" key={b.busId} onClick={() => onMap(b)}>
+                <span><strong>{lineOf(b)?.name ?? 'Trip'}</strong><small>{b.name}{b.waiting ? ' · not started' : stop ? ` · next ${stop.name}` : ''}{b.trip.seats ? ` · ${b.trip.seats.free} seats free` : ''}{b.trip.load ? ` · ${b.trip.load.parcels - b.trip.load.delivered} to deliver` : ''}</small></span>
+                <b>{stop ? fmtEta(stop.seconds) : '—'}</b>
+                {isBroken(b) ? <StatusPill bus={b} /> : <span className={`pill ${tripTone(b)}`}>{tripStatus(b)}</span>}
+              </button>
+            );
+          })}
+          {running.length > 0 && <footer>On time <b>{moving.length - late.length}</b> Late <b>{late.length}</b> Broken <b>{running.filter(isBroken).length}</b> Full <b>{running.filter((b) => b.status === 'full').length}</b></footer>}
+        </section>
+      </div>
+
+      <section className="box">
+        <h2>Needs you</h2>
+        {!needs.length && <p className="muted">Nothing now.</p>}
+        {needs.map((n) => <div className="need" key={n.key}><div><strong>{n.title}</strong><span>{n.text}</span></div>{n.button && <button className={n.main ? '' : 'ghost'} onClick={n.run}>{n.button}</button>}</div>)}
+      </section>
+
+      <div className="week">
+        <span><strong>{figures?.trips ?? '—'}</strong> Trips</span>
+        <span><strong>{figures?.measured ? `${((100 * figures.onTime) / figures.measured).toFixed(1)}%` : '—'}</strong> On time</span>
+        <span><strong>{figures?.delaySec == null ? '—' : `${Math.round(figures.delaySec / 60)} min`}</strong> Average delay</span>
+        <select aria-label="Period" value={days} onChange={(e) => setDays(Number(e.target.value))}><option value={7}>Last 7 days</option><option value={30}>Last 30 days</option></select>
+      </div>
+      {review && <Requests people={pending} act={act} onClose={() => setReview(false)} />}
+    </div>
+  );
+}

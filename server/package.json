@@ -9,11 +9,14 @@
     "dev": "node --env-file-if-exists=.env --watch src/index.js",
     "seed": "node --env-file-if-exists=.env src/seed.js",
     "db:setup": "node --env-file-if-exists=.env src/db-setup.js",
+    "backup": "node --env-file-if-exists=.env src/backup.js",
+    "restore": "node --env-file-if-exists=.env src/backup.js restore",
     "make-superadmin": "node --env-file-if-exists=.env src/set-role.js superadmin",
     "test": "node --test"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.1",
+    "aws4fetch": "1.0.20",
     "bcryptjs": "^3.0.3",
     "better-sqlite3": "^13.2.0",
     "cors": "^2.8.6",

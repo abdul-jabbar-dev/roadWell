@@ -34,7 +34,7 @@ superApi.get('/orgs', async (_req, res) => {
       (SELECT MAX(d.created_at) FROM dispatches d WHERE d.org_id = o.id) AS last_trip
     FROM organizations o ORDER BY o.name`, Date.now() - 30 * 86_400_000);
   res.json(rows.map((o) => ({
-    id: o.id, name: o.name, joinCode: o.join_code, status: o.status, maxBuses: o.max_buses, createdAt: o.created_at,
+    id: o.id, name: o.name, joinCode: o.join_code, status: o.status, maxBuses: o.max_buses, createdAt: o.created_at, trialPhone: o.trial_phone,
     base: { name: o.base_name, lat: o.base_lat, lng: o.base_lng }, buses: o.buses, users: o.users, trips30: o.trips, lastTrip: o.last_trip, billing: billingOf(orgOf(o.id)),
   })));
 });

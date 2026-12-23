@@ -1,7 +1,10 @@
 import { iconOf, isPriority } from './busIcons.js';
+import { LoadLine } from './load.jsx';
 import { fmtDelay, fmtTime, BUS_STATUS, REPORTS } from './api.js';
 
 export const directionLabel = { incoming: 'Incoming → Base', outgoing: 'Outgoing ← Base' };
+/** `trip.title` is there only when the trip follows no route. */
+export const wayOf = (trip) => (trip.title ? 'No fixed route' : directionLabel[trip.direction]);
 
 /** How full the bus is, or that it is broken. Nothing when the driver has not said. */
 export function StatusPill({ bus }) {
@@ -9,7 +12,12 @@ export function StatusPill({ bus }) {
   return s ? <span className={`pill ${s[0]}`}>{s[1]}</span> : null;
 }
 
-export const tripStatus = (b) => (b.paused ? 'Paused by the driver' : b.waiting ? 'Waiting for driver' : !b.online ? 'No signal' : b.offRoute ? 'Off route' : fmtDelay(b.delaySec) ?? 'On the way');
+export const tripStatus = (b) => (b.status === 'broken' ? 'Stopped' : b.paused ? 'Paused by the driver' : b.waiting ? 'Waiting for driver' : !b.online ? 'No signal' : b.offRoute ? 'Off route' : fmtDelay(b.delaySec) ?? 'On the way');
+
+export const LATE_SEC = 120;
+export const isLate = (b) => b.online && !b.paused && !b.waiting && b.delaySec > LATE_SEC;
+/** The colour that goes with tripStatus. */
+export const tripTone = (b) => (b.status === 'broken' ? 'done' : b.waiting || b.paused ? 'wait' : !b.online ? 'bad' : b.offRoute || isLate(b) ? 'wait' : 'ok');
 
 /** One active trip. `route` is its line from useLiveBuses: the stops this trip really has, in travel order. */
 export default function TripCard({ bus, route, aside, children }) {
@@ -22,11 +30,12 @@ export default function TripCard({ bus, route, aside, children }) {
     <div className="trip" style={{ borderLeftColor: route?.color }}>
       {bus.report && <div className="report-note">{REPORTS[bus.report.kind]}: reported by the driver</div>}
       <div className="trip-head">
-        <div><strong>{isPriority(bus, trip) && <span className="pill fc">★</span>} {iconOf(bus).emoji} {bus.name}</strong> <span className="muted small">{bus.plate}</span><div>{route?.name}</div></div>
-        <div>{aside}<span className={`pill ${bus.waiting || bus.paused ? 'wait' : bus.online ? 'ok' : 'bad'}`}>{tripStatus(bus)}</span><StatusPill bus={bus} /></div>
+        <div><strong>{isPriority(bus, trip) && <span className="pill fc">★</span>} {iconOf(bus).emoji} {bus.name}</strong> <span className="muted small">{bus.plate}</span><div>{route?.name ?? trip.title}</div></div>
+        <div>{aside}<span className={`pill ${tripTone(bus)}`}>{tripStatus(bus)}</span><StatusPill bus={bus} /></div>
       </div>
-      <div className="muted small">{directionLabel[trip.direction]}{trip.driverName && ` · Driver: ${trip.driverName}`}{trip.driverPhone && <> · <a href={`tel:${trip.driverPhone.replace(/[^\d+]/g, '')}`}>📞 {trip.driverPhone}</a></>}</div>
+      <div className="muted small">{wayOf(trip)}{trip.driverName && ` · Driver: ${trip.driverName}`}{trip.driverPhone && <> · <a href={`tel:${trip.driverPhone.replace(/[^\d+]/g, '')}`}>📞 {trip.driverPhone}</a></>}</div>
       {route?.custom && <div className="small changed">⚠ Changed for this trip{route.note && `: ${route.note}`}</div>}
+      <LoadLine trip={trip} />
       <progress value={done} max={Math.max(1, stops.length - 1)} />
       <div className="trip-times small">
         <span>Start <strong>{fmtTime(trip.startAt)}</strong></span>

@@ -14,7 +14,7 @@ export default defineConfig(({ mode }) => ({
       manifest: {
         name: 'Routewell',
         short_name: 'Routewell',
-        theme_color: '#0d443e',
+        theme_color: '#171717',
         background_color: '#ffffff',
         display: 'standalone',
         start_url: '/',

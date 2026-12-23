@@ -7,6 +7,7 @@ import PlaceSearch from './PlaceSearch.jsx';
 import { RouteBubble } from './BusMap.jsx';
 import EditablePath, { justDragged, waypoints } from './EditablePath.jsx';
 
+import { BranchSelect } from './place.jsx';
 const COLORS = ['#3b17d6', '#2563eb', '#16a34a', '#ea580c', '#9333ea', '#0891b2', '#db2777', '#ca8a04', '#dc2626'];
 const at = (p) => [p.lat, p.lng];
 const pin = (text, kind, color) => L.divIcon({ className: '', html: `<div class="pin ${kind}"${color ? ` style="--route:${color}"` : ''}><span>${text}</span></div>`, iconSize: [28, 28], iconAnchor: [14, 14] });
@@ -44,9 +45,10 @@ function ClickPicker({ onPick }) {
  * Lives INSIDE the page's existing map (it renders the map layers) and sends its form to `panel`,
  * so starting a new route never creates a second Leaflet map.
  */
-export default function RouteBuilder({ panel, base, depots, count, route, onApply, onDone, onCancel, onDelete }) {
+export default function RouteBuilder({ panel, base, depots, count, route, branch: firstBranch, onApply, onDone, onCancel, onDelete }) {
   const [initial] = useState(() => ({ name: route?.name ?? '', color: route?.color ?? COLORS[count % COLORS.length], ...parts(route, base) }));
   const [name, setName] = useState(initial.name);
+  const [branch, setBranch] = useState(firstBranch ?? null);
   const [color, setColor] = useState(initial.color);
   const uni = base; // fixed; set by the server
   const [depot, setDepot] = useState(initial.depot);
@@ -113,7 +115,7 @@ export default function RouteBuilder({ panel, base, depots, count, route, onAppl
     setStops(list);
   }
 
-  const dirty = JSON.stringify({ name, color, depot, stops }) !== JSON.stringify(initial);
+  const dirty = branch !== (firstBranch ?? null) || JSON.stringify({ name, color, depot, stops }) !== JSON.stringify(initial);
   const cancel = () => { if (!route || !dirty || confirm('Discard your changes?')) onCancel(); };
 
   async function save() {
@@ -122,7 +124,7 @@ export default function RouteBuilder({ panel, base, depots, count, route, onAppl
     if (onApply) return onApply([depot, ...stops].map(strip));
     setError(''); setBusy(true);
     try {
-      const body = { name, color, depot: strip(depot), stops: stops.map(strip) };
+      const body = { name, color, ...(branch !== (route ? firstBranch ?? null : undefined) && { branch_id: branch }), depot: strip(depot), stops: stops.map(strip) };
       const saved = await api(route ? `/admin/routes/${route.id}` : '/admin/routes', { method: route ? 'PUT' : 'POST', body });
       await onDone(route ? route.id : saved.id);
     } catch (e) { setError(e.message); setBusy(false); }
@@ -134,6 +136,7 @@ export default function RouteBuilder({ panel, base, depots, count, route, onAppl
         <h3>{onApply ? 'Change this trip only' : route ? 'Edit route' : 'New route'}</h3>
         {onApply ? <p className="muted small">The saved route “{route.name}” stays as it is.</p> : <>
         <label>Route name<input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} name="route-name" autoComplete="off" /></label>
+        <BranchSelect value={branch} onChange={setBranch} />
         <div className="swatches">
           {COLORS.map((c) => <button type="button" key={c} aria-label={`Colour ${c}`} className={c === color ? 'on' : ''} style={{ background: c }} onClick={() => setColor(c)} />)}
         </div>
@@ -189,7 +192,7 @@ export default function RouteBuilder({ panel, base, depots, count, route, onAppl
           <EditablePath points={points} path={road.key === key ? road.path : null} color={color} onVia={setVia} />
           {points.map((p, i) => (p === uni
             ? (
-              <CircleMarker key="uni" center={at(p)} radius={9} pathOptions={{ color: '#fff', weight: 2, fillColor: '#0d443e', fillOpacity: 1 }}>
+              <CircleMarker key="uni" center={at(p)} radius={9} pathOptions={{ color: '#fff', weight: 2, fillColor: '#5666b0', fillOpacity: 1 }}>
                 <Tooltip permanent direction="top">{p.name}</Tooltip>
               </CircleMarker>
             )

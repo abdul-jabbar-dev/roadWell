@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 
 /** Reusable confirmation modal for delete / destructive actions. */
-export default function ConfirmModal({ open, title = 'Confirm delete', message, confirmText = 'Delete', danger = true, onConfirm, onCancel }) {
+export default function ConfirmModal({ open, title = 'Confirm delete', message, confirmText = 'Delete', danger = true, onConfirm, onCancel, children }) {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -23,6 +23,7 @@ export default function ConfirmModal({ open, title = 'Confirm delete', message, 
       <div className="modal-card card" onClick={(e) => e.stopPropagation()}>
         <h3>{title}</h3>
         <p className="muted">{message}</p>
+        {children}
         <div className="row" style={{ justifyContent: 'flex-end' }}>
           <button type="button" className="ghost" disabled={busy} onClick={onCancel}>Cancel</button>
           <button type="button" className={danger ? 'danger' : ''} disabled={busy} onClick={go}>

@@ -204,7 +204,7 @@ function BusCard({ bus, route, me, following, onFollow, onClose }) {
         : <div className={`pill ${bus.online ? 'ok' : 'bad'}`}>{bus.online ? (bus.offRoute ? 'Off route' : 'On the way') : 'Offline'}</div>}
       {!bus.trip && <StatusPill bus={bus} />}
       <dl>
-        <dt>Route</dt><dd>{route?.name ?? '—'}</dd>
+        <dt>Route</dt><dd>{route?.name ?? bus.trip?.title ?? '—'}</dd>
         <dt>Timetable</dt><dd>{(bus.online && fmtDelay(bus.delaySec)) || '—'}</dd>
         <dt>Speed</dt><dd>{bus.online ? `${Math.round((bus.speed ?? 0) * 3.6)} km/h` : '—'}</dd>
         <dt>Accuracy</dt><dd>{bus.accuracy != null ? `±${Math.round(bus.accuracy)} m` : '—'}</dd>
