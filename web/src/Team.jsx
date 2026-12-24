@@ -7,6 +7,7 @@ import { useGet } from './useGet.js';
 import Table from './Table.jsx';
 import { Face, useFiles } from './media.jsx';
 import Modal from './Modal.jsx';
+import { Check, Field, Form, Group, Option, Part, PasswordInput, PHONE } from './Form.jsx';
 import ConfirmModal from './ConfirmModal.jsx';
 import { usePhone } from './usePhone.js';
 import { LEVEL, ABOUT, MATRIX, COLUMNS } from './roles.js';
@@ -43,7 +44,7 @@ export default function Team({ go }) {
         ]} />
       <p className="muted small">Drivers and riders are not in this list. They are under People, in their branch.</p>
       {form && <AccessForm person={form.id ? form : null} onClose={() => setForm(null)} onDone={(text) => { setForm(null); setDone(text); load(); }} />}
-      <ConfirmModal open={!!ask} title="Remove from the team" confirmText="Remove" message={`${ask?.name} loses this account and can no longer log in here.`} onCancel={() => setAsk(null)}
+      <ConfirmModal open={!!ask} title={`Remove ${ask?.name} from the team?`} confirmText="Remove" message="They lose this account and can no longer log in here." onCancel={() => setAsk(null)}
         onConfirm={async () => { try { await api(`/admin/users/${ask.id}`, { method: 'DELETE' }); await load(); } catch (e) { setErr(e.message); } setAsk(null); }} />
     </div>
   );
@@ -56,62 +57,52 @@ export function AccessForm({ person, promote, onClose, onDone }) {
   const [level, setLevel] = useState(person?.level ?? (branches.length ? 'branch' : 'company'));
   const [ids, setIds] = useState(person?.branchIds ?? (branches.length === 1 ? [branches[0].id] : []));
   const [trackAll, setTrackAll] = useState(person?.trackAll ?? false);
-  const [err, setErr] = useState('');
-  const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const { data: vendors, reload } = useGet('/admin/vendors');
   const [vendor, setVendor] = useState(person?.vendorId ?? '');
   const [vendorName, setVendorName] = useState('');
   const scoped = level !== 'company' && level !== 'vendor';
 
-  async function submit(e) {
-    e.preventDefault();
-    if (scoped && !ids.length) return setErr('Choose at least one branch.');
-    setErr(''); setBusy(true);
-    try {
-      let vendorId = level === 'vendor' ? Number(vendor) || null : null;
-      if (level === 'vendor' && !vendorId) { // a new one
-        vendorId = (await api('/admin/vendors', { method: 'POST', body: { name: vendorName } })).id;
-        await reload(); setVendor(vendorId);
-      }
-      const access = { level, branch_ids: scoped ? ids : [], track_all: scoped && trackAll, vendor_id: vendorId };
-      if (promote) await api(`/admin/users/${person.id}`, { method: 'PATCH', body: { role: 'admin', access } });
-      else if (person) await api(`/admin/users/${person.id}/access`, { method: 'PUT', body: access });
-      else await api('/admin/users', { method: 'POST', body: { ...f, phone: f.phone || undefined, role: 'admin', access } });
-      onDone(person ? `The access of ${person.name} is changed.` : `${f.name} is in the team. Tell them to log in with ${f.email} and the password you chose.`);
-    } catch (e2) { setErr(e2.message); setBusy(false); }
+  async function save() {
+    if (scoped && !ids.length) throw new Error('Choose at least one branch.');
+    let vendorId = level === 'vendor' ? Number(vendor) || null : null;
+    if (level === 'vendor' && !vendorId) { // a new one
+      vendorId = (await api('/admin/vendors', { method: 'POST', body: { name: vendorName } })).id;
+      await reload(); setVendor(vendorId);
+    }
+    const access = { level, branch_ids: scoped ? ids : [], track_all: scoped && trackAll, vendor_id: vendorId };
+    if (promote) await api(`/admin/users/${person.id}`, { method: 'PATCH', body: { role: 'admin', access } });
+    else if (person) await api(`/admin/users/${person.id}/access`, { method: 'PUT', body: access });
+    else await api('/admin/users', { method: 'POST', body: { ...f, phone: f.phone || undefined, role: 'admin', access } });
+    onDone(person ? `The access of ${person.name} is changed.` : `${f.name} is in the team. Tell them to log in with ${f.email} and the password you chose.`);
   }
 
   return (
     <Modal title={promote ? `Take ${person.name} into the team` : person ? `Access of ${person.name}` : 'Add a person to the team'} onClose={onClose} wide>
-      <form className="builder" onSubmit={submit}>
-        {!person && <>
-          <div className="pair"><label>Full name<input value={f.name} onChange={set('name')} required minLength={2} maxLength={80} autoFocus /></label><label>Phone (optional)<input type="tel" value={f.phone} onChange={set('phone')} /></label></div>
-          <div className="pair"><label>Email<input type="email" value={f.email} onChange={set('email')} required autoComplete="off" /></label><label>Password for the first login<input type="password" value={f.password} onChange={set('password')} required minLength={8} autoComplete="new-password" /></label></div>
-        </>}
-        <fieldset><legend>Role</legend>
+      <Form onSave={save} submit={person ? 'Save access' : 'Add to the team'} saving={person ? 'Saving…' : 'Adding…'}>
+        {!person && <Part title="Who is it?">
+          <Field label="Full name"><input value={f.name} onChange={set('name')} required minLength={2} maxLength={80} /></Field>
+          <Field label="Email" hint="They log in with it."><input type="email" value={f.email} onChange={set('email')} placeholder="e.g. rahima@example.com" required autoComplete="off" /></Field>
+          <Field label="Password for the first login" hint="8 characters or more. Tell it to them."><PasswordInput value={f.password} onChange={set('password')} required minLength={8} autoComplete="new-password" /></Field>
+          <Field label="Phone" optional><input {...PHONE} value={f.phone} onChange={set('phone')} /></Field>
+        </Part>}
+        <Group label="What may they do?">
           {Object.entries(LEVEL).map(([k, t]) => {
             const off = k !== 'company' && k !== 'vendor' && !branches.length;
-            return <label key={k} className={`option${level === k ? ' on' : ''}`}><input type="radio" name="level" value={k} checked={level === k} disabled={off} onChange={() => setLevel(k)} /><span><strong>{t}</strong><small>{off ? 'Make a branch first' : ABOUT[k][0]}</small></span></label>;
+            return <Option key={k} type="radio" name="level" title={t} value={k} checked={level === k} disabled={off} onChange={() => setLevel(k)}>{off ? 'Make a branch first' : level === k ? ABOUT[k].map((x) => <span key={x}>✓ {x}</span>) : ABOUT[k][0]}</Option>;
           })}
-        </fieldset>
-        {level === 'vendor' && <>
-          <label>Vendor<select value={vendor} onChange={(e) => setVendor(e.target.value)}><option value="">A new vendor…</option>{(vendors ?? []).map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select></label>
-          {!vendor && <label>Name of the vendor<input value={vendorName} onChange={(e) => setVendorName(e.target.value)} placeholder="Rahman Travels" required minLength={2} maxLength={80} /></label>}
-        </>}
-        {scoped && <>
-          <fieldset><legend>Branch access</legend>
-            {branches.map((b) => <label key={b.id} className="check"><input type="checkbox" checked={ids.includes(b.id)} onChange={(e) => setIds(e.target.checked ? [...ids, b.id] : ids.filter((x) => x !== b.id))} />{b.name}</label>)}
-          </fieldset>
-          <fieldset><legend>Other branches</legend>
-            <label className={`option${trackAll ? '' : ' on'}`}><input type="radio" name="other" checked={!trackAll} onChange={() => setTrackAll(false)} /><span><strong>No access</strong><small>Only the branches chosen above</small></span></label>
-            <label className={`option${trackAll ? ' on' : ''}`}><input type="radio" name="other" checked={trackAll} onChange={() => setTrackAll(true)} /><span><strong>May follow the buses</strong><small>Sees them on the live map and can change nothing</small></span></label>
-          </fieldset>
-        </>}
-        <div className="summary"><strong>{LEVEL[level]}</strong><ul>{ABOUT[level].map((t) => <li key={t}>{t}</li>)}</ul></div>
-        {err && <div className="error" role="alert">{err}</div>}
-        <div className="row end"><button type="button" className="ghost" onClick={onClose}>Cancel</button><button disabled={busy}>{busy ? 'Please wait…' : person ? 'Save access' : 'Add to the team'}</button></div>
-      </form>
+        </Group>
+        {level === 'vendor' && <Part>
+          <Field label="Which vendor?"><select value={vendor} onChange={(e) => setVendor(e.target.value)}><option value="">A new vendor…</option>{(vendors ?? []).map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select></Field>
+          {!vendor && <Field label="Name of the vendor"><input value={vendorName} onChange={(e) => setVendorName(e.target.value)} placeholder="e.g. Rahman Travels" required minLength={2} maxLength={80} /></Field>}
+        </Part>}
+        {scoped && <Part>
+          <Group label="In which branches?" hint={ids.length ? undefined : 'Choose at least one.'}>
+            <div>{branches.map((b) => <Check key={b.id} checked={ids.includes(b.id)} onChange={(e) => setIds(e.target.checked ? [...ids, b.id] : ids.filter((x) => x !== b.id))}>{b.name}</Check>)}</div>
+          </Group>
+          <Option title="May also follow the buses of other branches" checked={trackAll} onChange={(e) => setTrackAll(e.target.checked)}>They see them on the live map, and can change nothing there.</Option>
+        </Part>}
+      </Form>
     </Modal>
   );
 }

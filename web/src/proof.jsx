@@ -15,12 +15,11 @@ export function ProofModal({ parcel: p, onClose }) {
     return () => { gone = true; urls.forEach((u) => URL.revokeObjectURL(u)); };
   }, [p]);
   return (
-    <Modal title={`Proof of #${p.id}`} onClose={onClose} wide>
-      <p className="muted">{p.receivedBy ? `Received by ${p.receivedBy}` : 'Not delivered yet'}</p>
+    <Modal title={`Proof of #${p.id}`} lead={p.receivedBy ? `Received by ${p.receivedBy}` : 'Not delivered yet'} onClose={onClose} wide>
       {p.photo && (pics.photo ? <img className="proof-pic" src={pics.photo} alt={`Photo of parcel ${p.id}`} /> : !error && <p className="muted">Loading…</p>)}
       {pics.sign && <img className="proof-pic sign-pic" src={pics.sign} alt="Signature of the receiver" />}
       {error && <div className="error" role="alert">{error}</div>}
-      <p className="muted small">Pictures are deleted 90 days after the delivery.</p>
+      <p className="help">Pictures are deleted 90 days after the delivery.</p>
     </Modal>
   );
 }

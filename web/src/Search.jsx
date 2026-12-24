@@ -29,8 +29,8 @@ export default function Search({ pages, go, enter, onMap, onClose }) {
     if (e.key === 'Enter') { e.preventDefault(); pick(found[at]); }
   };
   return (
-    <Modal title="Search" onClose={onClose}>
-      <input type="search" autoFocus placeholder="Bus, route, branch, person or page" aria-label="Search" value={text} onChange={(e) => { setText(e.target.value); setAt(0); }} onKeyDown={key} />
+    <Modal title="Search" onClose={onClose} focus>
+      <input type="search" placeholder="Bus, route, branch, person or page" aria-label="Search" value={text} onChange={(e) => { setText(e.target.value); setAt(0); }} onKeyDown={key} />
       <div className="found">{found.map((x, i) => <button key={x.key} className={i === at ? 'on' : ''} onMouseEnter={() => setAt(i)} onClick={() => pick(x)}><strong>{x.name}</strong><span>{x.more}</span><small>{x.kind}</small></button>)}</div>
       {!found.length && <p className="muted">Nothing matches.</p>}
     </Modal>

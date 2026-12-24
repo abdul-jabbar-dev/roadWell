@@ -95,7 +95,7 @@ export default function DeveloperLog() {
           ))}
         </div>
       )}
-      <ConfirmModal open={askClear} title="Clear logs" message="Clear all system logs?" confirmText="Clear" onConfirm={clear} onCancel={() => setAskClear(false)} />
+      <ConfirmModal open={askClear} title="Clear the system log?" message="All its lines are deleted, for every organization." confirmText="Clear the log" onConfirm={clear} onCancel={() => setAskClear(false)} />
     </div>
   );
 }

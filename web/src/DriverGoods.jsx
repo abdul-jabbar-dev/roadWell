@@ -64,6 +64,14 @@ export const WhatHappened = ({ note, setNote, photo, disabled, t }) => (
   </>
 );
 
+/** The end of a driver's window: back, and the large button that does it. It stays in sight. */
+export const DriverFoot = ({ error, back, onBack, busy, t, lang, children }) => (
+  <div className="foot">
+    {error && <p className="go-error" role="alert">{say(t, lang, error)}</p>}
+    <div className="foot-row"><button type="button" className="dr-no" disabled={busy} onClick={onBack}>{back}</button>{children}</div>
+  </div>
+);
+
 /** Counting when the goods get on. `onDone`: what is known of the parcel now. */
 export function CountGoods({ p, send, t, lang, onClose, onDone }) {
   const count = useCount(p.items, 'loaded');
@@ -89,9 +97,9 @@ export function CountGoods({ p, send, t, lang, onClose, onDone }) {
       <form className="dr-steps" noValidate onSubmit={submit}>
         <CountLines p={p} count={count} disabled={saved} send={send} t={t} lang={lang} />
         {count.off && <WhatHappened note={note} setNote={setNote} photo={photo} disabled={saved} t={t} />}
-        {error && <p className="go-error" role="alert">{say(t, lang, error)}</p>}
-        <button className={`go-button${count.off ? ' warn' : ''}`} disabled={!count.ready || busy}>{busy ? t.saving : count.off ? t.saveOff : `✓ ${t.allRight}`}</button>
-        <button type="button" className="dr-no" disabled={busy} onClick={saved ? done : onClose}>{saved ? t.withoutPhoto : t.back}</button>
+        <DriverFoot error={error} back={saved ? t.withoutPhoto : t.back} onBack={saved ? done : onClose} busy={busy} t={t} lang={lang}>
+          <button className={`go-button${count.off ? ' warn' : ''}`} disabled={!count.ready || busy}>{busy ? t.saving : count.off ? t.saveOff : `✓ ${t.allRight}`}</button>
+        </DriverFoot>
       </form>
     </Modal>
   );

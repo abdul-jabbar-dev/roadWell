@@ -9,6 +9,7 @@ import { MyFace, Pic } from './media.jsx';
 import { ChangePassword } from './Password.jsx';
 import Icon, { Mark } from './icons.jsx';
 import Modal from './Modal.jsx';
+import { Field, Form, Part, PasswordInput, PHONE } from './Form.jsx';
 import { isPhone } from './usePhone.js';
 import Table from './Table.jsx';
 import { Scorecard, vendorTrips, vendorTripsPhone, endState } from './Fleet.jsx';
@@ -93,22 +94,19 @@ export default function VendorApp({ user, refresh, onLogout }) {
 
 function AddMine({ onClose, onDone }) {
   const [f, setF] = useState({ name: '', phone: '', email: '', password: '' });
-  const [err, setErr] = useState('');
-  const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
-  async function submit(e) {
-    e.preventDefault(); setErr(''); setBusy(true);
-    try { await api('/vendor/drivers', { method: 'POST', body: f }); onDone(f.name); } catch (e2) { setErr(e2.message); setBusy(false); }
-  }
+  const save = async () => { await api('/vendor/drivers', { method: 'POST', body: f }); onDone(f.name); };
   return (
-    <Modal title="Add my driver" onClose={onClose}>
-      <form className="builder" onSubmit={submit}>
-        <div className="pair"><label>Name<input value={f.name} onChange={set('name')} required minLength={2} maxLength={80} /></label><label>Phone<input type="tel" value={f.phone} onChange={set('phone')} required /></label></div>
-        <div className="pair"><label>Email<input type="email" value={f.email} onChange={set('email')} required autoComplete="off" /></label><label>Password (8 or more)<input type="password" value={f.password} onChange={set('password')} required minLength={8} autoComplete="new-password" /></label></div>
-        <p className="muted small">Give the driver the email and the password. They can log in when the office has let them in.</p>
-        {err && <div className="error" role="alert">{err}</div>}
-        <div className="row end"><button type="button" className="ghost" onClick={onClose}>Cancel</button><button disabled={busy}>{busy ? 'Adding…' : 'Add driver'}</button></div>
-      </form>
+    <Modal title="Add my driver" lead="They can log in when the office has let them in." onClose={onClose}>
+      <Form onSave={save} submit="Add driver" saving="Adding…">
+        <Field label="Name"><input value={f.name} onChange={set('name')} required minLength={2} maxLength={80} /></Field>
+        <Field label="Phone"><input {...PHONE} value={f.phone} onChange={set('phone')} required /></Field>
+        <Part title="Login">
+          <p className="help">Give both to the driver: they log in with them.</p>
+          <Field label="Email"><input type="email" value={f.email} onChange={set('email')} placeholder="e.g. karim@example.com" required autoComplete="off" /></Field>
+          <Field label="Password" hint="8 characters or more"><PasswordInput value={f.password} onChange={set('password')} required minLength={8} autoComplete="new-password" /></Field>
+        </Part>
+      </Form>
     </Modal>
   );
 }

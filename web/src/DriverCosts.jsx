@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Modal from './Modal.jsx';
 import { usePhoto, PhotoPick } from './DriverPhoto.jsx';
+import { DriverFoot } from './DriverGoods.jsx';
 import { numberIn, takaIn, clockIn, plainDigits } from './guestWords.js';
 import { troubleOf, say } from './driverWords.js';
 
@@ -57,15 +58,13 @@ function Pay({ kind, send, t, lang, onClose }) {
     }
   }
   return (
-    <Modal title={t.paidFor[kind]} onClose={onClose}>
+    <Modal title={t.paidFor[kind]} focus onClose={onClose}>
       <form className="dr-steps dr-pay" noValidate onSubmit={submit}>
         <label><h2>{t.howMuchPaid}</h2><span className="dr-amount">৳<input {...digits('amount')} maxLength={8} /></span></label>
         {fuel ? <><label>{t.litres}<input {...digits('litres', true)} maxLength={7} /></label><label>{t.odometer}<input {...digits('odometer')} maxLength={8} /></label></>
           : <label>{t.noteMaybe}<input value={f.note} maxLength={200} disabled={!!saved} onChange={(e) => setF({ ...f, note: e.target.value })} /></label>}
         <PhotoPick of={picture} label={t.addPhoto} t={t} />
-        {error && <p className="go-error" role="alert">{say(t, lang, error)}</p>}
-        <button className="go-button" disabled={!ready || busy}>{busy ? t.saving : t.save}</button>
-        <button type="button" className="dr-no" disabled={busy} onClick={onClose}>{saved ? t.withoutPhoto : t.back}</button>
+        <DriverFoot error={error} back={saved ? t.withoutPhoto : t.back} onBack={onClose} busy={busy} t={t} lang={lang}><button className="go-button" disabled={!ready || busy}>{busy ? t.saving : t.save}</button></DriverFoot>
       </form>
     </Modal>
   );

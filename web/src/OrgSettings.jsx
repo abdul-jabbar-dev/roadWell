@@ -33,7 +33,7 @@ export default function OrgSettings({ user, refresh }) {
       <section className="box setting"><div><h2>Secure parcels (OTP)</h2><p>On: a new parcel gets a code that only its receiver knows, and the driver must type it to hand it over. Off: the driver just writes the amount. You can choose differently for each parcel.</p></div><label className="check"><input type="checkbox" checked={!!org.secureParcels} onChange={(e) => patch({ secure_parcels: e.target.checked })} />Ask for the code</label></section>
       <OrgRules />
       <Calendar kind="holidays" /><Calendar kind="shifts" />
-      <ConfirmModal open={ask} title="Are you sure?" danger={false} confirmText="Make a new code" message="The old code stops working at once. People who are in already stay in." onCancel={() => setAsk(false)} onConfirm={async () => { await patch({ new_code: true }); setAsk(false); }} />
+      <ConfirmModal open={ask} title="Make a new code?" danger={false} confirmText="Make a new code" message="The old code stops working at once. People who are in already stay in." onCancel={() => setAsk(false)} onConfirm={async () => { await patch({ new_code: true }); setAsk(false); }} />
     </div>
   );
 }

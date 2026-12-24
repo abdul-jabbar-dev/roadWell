@@ -2,6 +2,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
 import Modal from './Modal.jsx';
+import ConfirmModal from './ConfirmModal.jsx';
+import { Field, Form } from './Form.jsx';
 
 export const CATEGORY = { passenger: ['plan', 'Passenger'], parcel: ['full', 'Parcel'], mixed: ['done', 'Mixed'] };
 export const TRIP_TYPE = {
@@ -93,6 +95,7 @@ export function MySeat({ trip, stops, stopId }) {
   const [seat, setSeat] = useState(null);
   const [stop, setStop] = useState('');
   const [busy, setBusy] = useState(false);
+  const [giving, setGiving] = useState(false);
   if (!trip.seats?.booking || !map) return null;
   const mine = map.mine;
   const start = () => { setSeat(null); setStop(stops.some((s) => s.id === stopId) ? String(stopId) : ''); setError(''); setOpen(true); load(); };
@@ -104,16 +107,18 @@ export function MySeat({ trip, stops, stopId }) {
   return (
     <div className="my-seat">
       {mine ? <span>Your seat <strong>{mine.seat}</strong>{mine.state === 'boarded' && ' · on board'}</span> : <button type="button" disabled={!trip.seats.free} onClick={start}>{trip.seats.free ? 'Book a seat' : 'No seat free'}</button>}
-      {mine?.state === 'reserved' && <button type="button" className="ghost small" disabled={busy} onClick={() => { if (confirm(`Give back seat ${mine.seat}?`)) act({ method: 'DELETE' }); }}>Cancel booking</button>}
+      {mine?.state === 'reserved' && <button type="button" className="ghost small" disabled={busy} onClick={() => setGiving(true)}>Cancel booking</button>}
+      <ConfirmModal open={giving} title={`Give back seat ${mine?.seat}?`} message="Somebody else can book it then." confirmText="Give it back" cancelText="Keep my seat" onCancel={() => setGiving(false)} onConfirm={async () => { await act({ method: 'DELETE' }); setGiving(false); }} />
       {!open && error && <span className="small changed">{error}</span>}
       {open && (
-        <Modal title="Choose a seat" onClose={() => setOpen(false)}>
-          <form className="builder" onSubmit={(e) => { e.preventDefault(); act({ method: 'POST', body: { ...(seat && { seat }), ...(stop && { stop_id: Number(stop) }) } }); }}>
-            <SeatPlan seats={map.seats.map((s) => (['boarded', 'reserved'].includes(s.state) ? { ...s, state: 'taken' } : s))} chosen={seat} onPick={(s) => setSeat(seat === s.seat ? null : s.seat)} can={(s) => s.state === 'free'} legend={['taken', 'free', 'out']} />
-            <label>Where do you get on?<select value={stop} onChange={(e) => setStop(e.target.value)}><option value="">Not chosen</option>{stops.slice(0, -1).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
-            {error && <div className="error" role="alert">{error}</div>}
-            <div className="row end"><button type="button" className="ghost" onClick={() => setOpen(false)}>Close</button><button disabled={busy}>{busy ? 'Booking…' : seat ? `Book seat ${seat}` : 'Book any free seat'}</button></div>
-          </form>
+        <Modal title="Book a seat" lead="Press a free seat, or take any." onClose={() => setOpen(false)}>
+          <Form submit={seat ? `Book seat ${seat}` : 'Book any free seat'} saving="Booking…" onSave={async () => {
+            try { await api(`/trips/${trip.id}/seat`, { method: 'POST', body: { ...(seat && { seat }), ...(stop && { stop_id: Number(stop) }) } }); } catch (e) { await load(); throw e; }
+            await load(); setOpen(false);
+          }}>
+            <SeatPlan seats={map.seats.map((s) => (['boarded', 'reserved'].includes(s.state) ? { ...s, state: 'taken' } : s))} chosen={seat} onPick={(s) => setSeat(seat === s.seat ? null : s.seat)} can={(s) => s.state === 'free'} legend={['free', 'taken', 'out']} />
+            <Field label="Where do you get on?" optional hint="The driver knows then where to look for you."><select value={stop} onChange={(e) => setStop(e.target.value)}><option value="">Not chosen</option>{stops.slice(0, -1).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
+          </Form>
         </Modal>
       )}
     </div>

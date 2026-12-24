@@ -7,6 +7,7 @@ import BusMap from './BusMap.jsx';
 import WaitingList from './WaitingList.jsx';
 import RouteBuilder from './RouteBuilder.jsx';
 import Table from './Table.jsx';
+import ConfirmModal from './ConfirmModal.jsx';
 import TellDriver from './TellDriver.jsx';
 import Presence from './Presence.jsx';
 import { presenceOf } from './presence.js';
@@ -69,8 +70,8 @@ export default function Trips({ types, onSeats, onNewRoute, focus, form, prefill
 
   const active = list.filter((b) => b.trip);
   const instant = useGet('/admin/instant', 30_000), links = (instant.data ?? []).filter((r) => inPlace(r.branchId));
+  const [ending, setEnding] = useState(null); // the bus whose trip somebody wants to end
   const end = async (b) => {
-    if (!confirm(`End the trip of ${b.name}?`)) return;
     setError('');
     try { await api(`/admin/trips/${b.trip.id}/end`, { method: 'POST' }); } catch (e) { setError(e.message); }
   };
@@ -116,7 +117,7 @@ export default function Trips({ types, onSeats, onNewRoute, focus, form, prefill
               { key: 'next', label: 'Next stop', value: (b) => b.etas?.[0]?.name ?? null, cell: (b) => (b.etas?.[0] ? <>{b.etas[0].name} <span className="muted small">{fmtEta(b.etas[0].seconds)}</span></> : '—') },
               { key: 'end', label: 'Arrives', value: (b) => b.trip.arrival ?? b.trip.expectedEnd, cell: (b) => { const at = b.trip.arrival ?? b.trip.expectedEnd; return at ? fmtTime(at) : <span className="muted">Not known</span>; } },
               { key: 'status', label: 'Status', wide: true, value: tripStatus, cell: (b) => <span className="pills"><span className={`pill ${tripTone(b)}`}>{tripStatus(b)}</span><StatusPill bus={b} /></span> },
-              { key: 'x', label: '', cell: (b) => <span className="row"><button className="ghost small" onClick={() => setDialog({ kind: 'tell', bus: b })}>Message</button>{!b.trip.instant && <button className="ghost small" onClick={() => setDialog({ kind: 'change', bus: b })}>Change</button>}{(b.trip.seats || b.trip.load) && <button className="ghost small" onClick={() => setDialog({ kind: 'move', bus: b })}>Move</button>}<button className="danger small" onClick={() => end(b)}>End</button></span> },
+              { key: 'x', label: '', cell: (b) => <span className="row"><button className="ghost small" onClick={() => setDialog({ kind: 'tell', bus: b })}>Message</button>{!b.trip.instant && <button className="ghost small" onClick={() => setDialog({ kind: 'change', bus: b })}>Change</button>}{(b.trip.seats || b.trip.load) && <button className="ghost small" onClick={() => setDialog({ kind: 'move', bus: b })}>Move</button>}<button className="danger small" onClick={() => setEnding(b)}>End</button></span> },
             ]} />
           {instant.error && <div className="error" role="alert">{instant.error}</div>}
           {links.length > 0 && <InstantList rows={links} reload={instant.reload} onError={setError} />}
@@ -124,6 +125,7 @@ export default function Trips({ types, onSeats, onNewRoute, focus, form, prefill
       )}
       {dialog?.kind === 'instant' && <InstantTrip types={types} onClose={() => { setDialog(null); instant.reload(); }} />}
       {dialog?.kind === 'change' && <ChangeTrip bus={dialog.bus} drivers={drivers} onClose={() => setDialog(null)} />}
+      <ConfirmModal open={!!ending} title={`End the trip of ${ending?.name}?`} message="Riders do not see the bus any more, and the driver’s phone stops sending its position." confirmText="End trip" onCancel={() => setEnding(null)} onConfirm={async () => { await end(ending); setEnding(null); }} />
       {dialog?.kind === 'tell' && <TellDriver tripId={dialog.bus.trip.id} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'move' && <MoveTrip tripId={dialog.bus.trip.id} name={dialog.bus.name} onClose={() => setDialog(null)} />}
     </div>

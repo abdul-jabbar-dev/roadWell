@@ -4,6 +4,7 @@ import { api } from './api.js';
 import { useGet } from './useGet.js';
 import { usePlace } from './place.jsx';
 import Modal from './Modal.jsx';
+import { Check, Choice, Form, Group, Option, Part } from './Form.jsx';
 import { To } from './links.jsx';
 import { TRIP_TYPE, capacityOf } from './load.jsx';
 
@@ -59,42 +60,39 @@ export function RouteRules({ route }) {
   );
 }
 
-function Pick({ legend, all, options, value, onChange }) {
+/** Anything, or only what is ticked. `value`: null for anything, else the ids. */
+function Pick({ legend, any, some, options, value, onChange }) {
   const flip = (id, on) => onChange(on ? [...value, id] : value.filter((x) => x !== id));
   return (
-    <fieldset><legend>{legend}</legend>
-      <label className="check"><input type="checkbox" checked={!value} onChange={(e) => onChange(e.target.checked ? null : [])} />{all}</label>
-      {value && <div className="pick-list">{options.map(([id, name]) => <label className="check" key={id}><input type="checkbox" checked={value.includes(id)} onChange={(e) => flip(id, e.target.checked)} />{name}</label>)}</div>}
-    </fieldset>
+    <>
+      <Choice label={legend} value={value ? 'some' : 'any'} onChange={(k) => onChange(k === 'any' ? null : [])} options={[['any', any], ['some', some]]} />
+      {value && <Group label={some} hint={value.length ? undefined : 'Choose at least one.'}><div className="pick-list">{options.map(([id, name]) => <Check key={id} checked={value.includes(id)} onChange={(e) => flip(id, e.target.checked)}>{name}</Check>)}</div></Group>}
+    </>
   );
 }
 function RouteRulesForm({ route, types, drivers, onClose }) {
   const [r, setR] = useState(route.rules);
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
   const set = (k) => (v) => setR({ ...r, [k]: v });
-  const empty = ['kinds', 'types', 'drivers'].some((k) => r[k] && !r[k].length);
-  async function submit(e) {
-    e.preventDefault();
-    setBusy(true); setError('');
-    try { await api(`/admin/routes/${route.id}/rules`, { method: 'PUT', body: r }); onClose(); } catch (e2) { setError(e2.message); setBusy(false); }
+  async function save() {
+    if (['kinds', 'types', 'drivers'].some((k) => r[k] && !r[k].length)) throw new Error('One list above is empty. Choose at least one in it, or allow any.');
+    await api(`/admin/routes/${route.id}/rules`, { method: 'PUT', body: r });
+    onClose();
   }
-  const check = (k, text, more) => <label className="check"><input type="checkbox" checked={r[k]} onChange={(e) => set(k)(e.target.checked)} /><span>{text}<small className="block muted">{more}</small></span></label>;
+  const option = (k, title, more) => <Option title={title} checked={r[k]} onChange={(e) => set(k)(e.target.checked)}>{more}</Option>;
   return (
-    <Modal title={`Rules of ${route.name}`} onClose={onClose}>
-      <form className="builder" onSubmit={submit}>
-        <Pick legend="Kinds of trip" all="Any kind" options={Object.entries(TRIP_TYPE).map(([k, [t]]) => [k, t])} value={r.kinds} onChange={set('kinds')} />
-        <Pick legend="Vehicles" all="Any type" options={types.map((t) => [t.id, `${t.name}, ${capacityOf(t)}`])} value={r.types} onChange={set('types')} />
-        <Pick legend="Drivers" all="Any driver" options={drivers.map((d) => [d.id, d.name])} value={r.drivers} onChange={set('drivers')} />
-        <fieldset><legend>When a trip starts</legend>
-          {check('auto_seats', 'Regular riders get a seat', 'Only on vehicles where riders book a seat. They can give it back.')}
-          {check('auto_parcels', 'Parcels for this route get on', 'As far as the weight limit allows.')}
-        </fieldset>
-        <fieldset><legend>Booking</legend>{check('members_only', 'Only regular riders book a seat', 'Others see the bus, but cannot book.')}</fieldset>
-        {empty && <p className="small changed">Choose at least one, or allow any.</p>}
-        {error && <div className="error" role="alert">{error}</div>}
-        <div className="row end"><button type="button" className="ghost" onClick={onClose}>Cancel</button><button disabled={busy || empty}>{busy ? 'Saving…' : 'Save rules'}</button></div>
-      </form>
+    <Modal title="Rules of this route" lead={route.name} onClose={onClose}>
+      <Form onSave={save} submit="Save rules">
+        <Part title="Who and what may drive it">
+          <Pick legend="Kinds of trip" any="Any kind" some="Only these kinds" options={Object.entries(TRIP_TYPE).map(([k, [t]]) => [k, t])} value={r.kinds} onChange={set('kinds')} />
+          <Pick legend="Vehicles" any="Any vehicle" some="Only these types" options={types.map((t) => [t.id, `${t.name}, ${capacityOf(t)}`])} value={r.types} onChange={set('types')} />
+          <Pick legend="Drivers" any="Any driver" some="Only these drivers" options={drivers.map((d) => [d.id, d.name])} value={r.drivers} onChange={set('drivers')} />
+        </Part>
+        <Part title="When a trip starts">
+          {option('auto_seats', 'Regular riders get a seat', 'Only on vehicles where riders book a seat. They can give it back.')}
+          {option('auto_parcels', 'Parcels for this route get on', 'As far as the weight limit allows.')}
+        </Part>
+        <Part title="Booking">{option('members_only', 'Only regular riders book a seat', 'Others see the bus, but cannot book.')}</Part>
+      </Form>
     </Modal>
   );
 }

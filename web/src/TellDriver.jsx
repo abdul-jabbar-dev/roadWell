@@ -5,6 +5,7 @@ import { useLiveBuses } from './useLiveBuses.jsx';
 import { tripStatus, tripTone, linkText } from './TripCard.jsx';
 import { digits, sms, whatsapp } from './phone.js';
 import Modal from './Modal.jsx';
+import { Foot, Group } from './Form.jsx';
 import Presence from './Presence.jsx';
 import { ring } from './ring.js';
 import { useSpeeding } from './useSpeeding.js';
@@ -27,22 +28,25 @@ export default function TellDriver({ tripId, onClose }) {
     try { await send(tripId, words); if (words === text.trim()) setText(''); await reload(); } catch (e) { setError(e.message); }
     setBusy(false);
   };
-  if (!bus) return <Modal title="Message to the driver" onClose={onClose}><p>This trip is over.</p></Modal>;
+  if (!bus) return <Modal title="Message to the driver" onClose={onClose}><p>This trip is over.</p><Foot><button onClick={onClose}>Close</button></Foot></Modal>;
   const { driverName, driverPhone: phone } = bus.trip, words = text.trim();
   return (
     <Modal title={`Message to ${driverName}`} onClose={onClose} focus={false}>
       <div className="tell">
         <p>{bus.name} <span className={`pill ${tripTone(bus)}`}>{tripStatus(bus)}</span> <Presence bus={bus} /></p>
-        {bus.link?.kind === 'net' && <p className="summary">The phone is not connected. A message arrives when it is back. {phone ? 'To reach the driver now, call or send an SMS.' : ''}</p>}
-        <button onClick={() => tell()} disabled={busy}>🔔 Poke: ring the phone</button>
-        <div className="ready">{READY.map((r) => <button key={r} className="ghost" disabled={busy} onClick={() => tell(r)}>{r}</button>)}</div>
-        <form className="row" onSubmit={(e) => { e.preventDefault(); tell(words); }}>
-          <input aria-label="Your message" placeholder="Write a message" maxLength={200} value={text} onChange={(e) => setText(e.target.value)} />
-          <button disabled={busy || !words}>Send</button>
-        </form>
+        {bus.link?.kind === 'net' && <p className="note">The phone is not connected. A message arrives when it is back. {phone ? 'To reach the driver now, call or send an SMS.' : ''}</p>}
+        <Group label="Press to send at once">
+          <div className="ready"><button className="ghost" onClick={() => tell()} disabled={busy}>🔔 Only ring the phone</button>{READY.map((r) => <button key={r} className="ghost" disabled={busy} onClick={() => tell(r)}>{r}</button>)}</div>
+        </Group>
+        <Group label="Or write it yourself">
+          <form className="row" onSubmit={(e) => { e.preventDefault(); if (words) tell(words); }}>
+            <input aria-label="Your message" placeholder="Your message" maxLength={200} value={text} onChange={(e) => setText(e.target.value)} />
+            <button disabled={busy || !words}>Send</button>
+          </form>
+        </Group>
         {error && <div className="error" role="alert">{error}</div>}
-        {phone && <div className="row"><a className="as-button" href={`tel:${digits(phone)}`}>📞 Call {phone}</a><a className="as-button" href={sms(phone, words)}>SMS</a><a className="as-button" href={whatsapp(phone, words)} target="_blank" rel="noreferrer">WhatsApp</a></div>}
-        {sent.length > 0 && <ul aria-live="polite">{[...sent].reverse().map((m) => { const [tone, state] = stateOf(m); return <li key={m.id}><div><strong>{m.text ?? (m.kind === 'sos' ? '✅ SOS seen' : '🔔 Poke')}</strong><span className="muted small">{fmtTime(m.at)} · {m.by}</span></div><span className={`pill ${tone}`}>{state}</span></li>; })}</ul>}
+        {phone && <Group label={`Or call ${phone}`}><div className="sends"><a className="as-button main" href={`tel:${digits(phone)}`}>📞 Call</a><a className="as-button" href={sms(phone, words)}>SMS</a><a className="as-button" href={whatsapp(phone, words)} target="_blank" rel="noreferrer">WhatsApp</a></div></Group>}
+        {sent.length > 0 && <Group label="Sent on this trip"><ul aria-live="polite">{[...sent].reverse().map((m) => { const [tone, state] = stateOf(m); return <li key={m.id}><div><strong>{m.text ?? (m.kind === 'sos' ? '✅ SOS seen' : '🔔 Rang the phone')}</strong><span className="muted small">{fmtTime(m.at)} · {m.by}</span></div><span className={`pill ${tone}`}>{state}</span></li>; })}</ul></Group>}
       </div>
     </Modal>
   );

@@ -6,7 +6,7 @@ import { useOrg } from './brand.js';
 import Modal from './Modal.jsx';
 import { numberIn, takaIn, plainDigits } from './guestWords.js';
 import { troubleOf, say } from './driverWords.js';
-import { GoodsList, CountGoods, CountLines, WhatHappened, useCount } from './DriverGoods.jsx';
+import { GoodsList, CountGoods, CountLines, DriverFoot, WhatHappened, useCount } from './DriverGoods.jsx';
 import { usePhoto } from './DriverPhoto.jsx';
 
 // The office reads the reason in English; the driver sees a picture and their own words.
@@ -145,9 +145,9 @@ function Give({ p, send, t, lang, onClose, onDone }) {
             {p.cod > 0 && amount !== '' && less > 0 && <span className="go-note">{takaIn(lang, less)} {t.lessPaid}</span>}</label>)}
         {p.needsCode && !saved && <label><h2>🔑 {t.askCode}</h2><input className="code" inputMode="numeric" autoComplete="off" value={code} maxLength={4} onChange={digits(setCode)} /></label>}
         {saved ? null : other == null ? <button type="button" className="dr-no" onClick={() => setOther('')}>👥 {t.someoneElse}</button> : <label>{t.theirName}<input value={other} maxLength={80} autoFocus onChange={(e) => setOther(e.target.value)} /></label>}
-        {error && <p className="go-error" role="alert">{say(t, lang, error)}</p>}
-        <button className="go-button" disabled={!ready || busy}>{busy ? t.saving : saved ? t.sendPhoto : `✓ ${t.done}`}</button>
-        <button type="button" className="dr-no" disabled={busy} onClick={saved ? () => onDone(saved.cash) : onClose}>{saved ? t.withoutPhoto : t.back}</button>
+        <DriverFoot error={error} back={saved ? t.withoutPhoto : t.back} onBack={saved ? () => onDone(saved.cash) : onClose} busy={busy} t={t} lang={lang}>
+          <button className="go-button" disabled={!ready || busy}>{busy ? t.saving : saved ? t.sendPhoto : `✓ ${t.done}`}</button>
+        </DriverFoot>
       </form>
     </Modal>
   );

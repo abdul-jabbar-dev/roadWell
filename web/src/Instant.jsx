@@ -10,6 +10,7 @@ import { capacityOf } from './load.jsx';
 import { To } from './links.jsx';
 import PointPicker from './PointPicker.jsx';
 import Modal from './Modal.jsx';
+import { Check, Field, Foot, Form, More, Option, Part, PHONE, Way } from './Form.jsx';
 import Table from './Table.jsx';
 import ConfirmModal from './ConfirmModal.jsx';
 import { GoodsEditor, TellReceiver, newLine, linesOut, sendPhotos, photosLeft } from './Goods.jsx';
@@ -24,22 +25,22 @@ function Link({ made, org, onClose }) {
   const local = ['localhost', '127.0.0.1'].includes(new URL(url).hostname), unsafe = !local && !url.startsWith('https:');
   const copy = async () => { try { await navigator.clipboard.writeText(url); setCopied('Copied'); } catch { setCopied('Copying is not allowed here. Mark the link and copy it.'); } };
   return (
-    <div className="builder">
-      <p>Send this link to the driver. They need no account and no app: they press one green button. The page and the message are in Bangla.</p>
-      <input className="link-box" aria-label="Link for the driver" readOnly value={url} onFocus={(e) => e.target.select()} />
-      <div className="row wrap">
-        <button onClick={copy}>Copy the link</button>
-        <a className="button-link" target="_blank" rel="noreferrer" href={whatsapp(made.phone, text)}>Send by WhatsApp</a>
-        <a className="button-link" href={sms(made.phone, text)}>Send by SMS</a>
-        {copied && <span className="muted" role="status">{copied}</span>}
+    <>
+      <p>Send it to the driver. They need no account and no app: they open it and press one green button. The page and the message are in Bangla.</p>
+      <div className="sends">
+        <a className="as-button main" target="_blank" rel="noreferrer" href={whatsapp(made.phone, text)}>Send by WhatsApp</a>
+        <a className="as-button" href={sms(made.phone, text)}>Send by SMS</a>
+        <button className="ghost" onClick={copy}>{copied === 'Copied' ? '✓ Copied' : 'Copy the link'}</button>
       </div>
+      <input className="link-box" aria-label="Link for the driver" readOnly value={url} onFocus={(e) => e.target.select()} />
+      {copied && copied !== 'Copied' && <p className="help" role="status">{copied}</p>}
       {local && <p className="note">You opened Routewell on this computer only, so this link works on no other phone. Open it at its public https address to send links.</p>}
       {unsafe && <p className="note">This address has no https. Phones give their location only to https pages, so the driver cannot start.</p>}
-      <p className="muted small">It works until {when(made.expiresAt)} and for one trip. Whoever has it can start the trip, so send it only to the driver. It is not shown again, but you can make a new one.</p>
+      <p className="note">Whoever has this link can start the trip, so send it only to the driver. It works once, until {when(made.expiresAt)}, and it is not shown again. You can always make a new one.</p>
       {made.parcel && <p>Parcel #{made.parcel.id} goes with it. It gets on when the driver starts, and you find it under Parcels.{made.parcel.receiverPhone && <> Tell the receiver what is coming: <TellReceiver p={made.parcel} /></>}</p>}
       {made.photosLeft?.length > 0 && <div className="error" role="alert">{photosLeft(made.photosLeft)}</div>}
-      <div className="row end"><button className="ghost" onClick={onClose}>Done</button></div>
-    </div>
+      <Foot><button onClick={onClose}>Done</button></Foot>
+    </>
   );
 }
 
@@ -55,58 +56,59 @@ export function InstantTrip({ types, onClose }) {
   const [at, setAt] = useState(null);
   const [branch, setBranch] = useState(() => homeBranch(place));
   const [made, setMade] = useState(null);
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const { base } = org, takesCash = !!org.costs && !!kind?.needs?.includes('cod');
-  async function submit(e) {
-    e.preventDefault();
+  async function save() {
     const spot = f.to === 'base' ? base : places.find((p) => String(p.id) === f.to), to = f.to === ON_MAP ? at && { name: f.name.trim(), ...at } : spot && { name: spot.name, lat: spot.lat, lng: spot.lng };
-    if (f.to === ON_MAP && !to) return setError('Click the map to say where the trip goes.');
-    setBusy(true); setError('');
-    try {
-      const x = await api('/admin/instant', { method: 'POST', body: { type_id: Number(f.type), vehicle: f.vehicle, plate: f.plate, driver_name: f.driver, driver_phone: f.phone, to: to || null, note: f.note, riders: f.riders, branch_id: branch,
-        ...(order && { order: { items: linesOut(lines), weight_kg: Number(o.weight), receiver_name: o.receiver, receiver_phone: o.phone, pickup: o.pickup, dropoff: o.dropoff, cod_amount: takesCash ? Number(o.cash || 0) : 0, secure: o.secure } }) } });
-      setMade({ ...x, to: to?.name, phone: f.phone, photosLeft: order ? await sendPhotos(x.parcel.id, lines, x.parcel.items) : [] });
-    } catch (e2) { setError(e2.message); setBusy(false); }
+    if (f.to === ON_MAP && !to) throw new Error('Tap the map to say where the trip goes.');
+    const x = await api('/admin/instant', { method: 'POST', body: { type_id: Number(f.type), vehicle: f.vehicle, plate: f.plate, driver_name: f.driver, driver_phone: f.phone, to: to || null, note: f.note, riders: f.riders, branch_id: branch,
+      ...(order && { order: { items: linesOut(lines), weight_kg: Number(o.weight), receiver_name: o.receiver, receiver_phone: o.phone, pickup: o.pickup, dropoff: o.dropoff, cod_amount: takesCash ? Number(o.cash || 0) : 0, secure: o.secure } }) } });
+    setMade({ ...x, to: to?.name, phone: f.phone, photosLeft: order ? await sendPhotos(x.parcel.id, lines, x.parcel.items) : [] });
   }
+  if (made) return <Modal key="made" title="The link is ready" onClose={onClose}><Link made={made} org={org} onClose={onClose} /></Modal>;
+  if (!usable.length) return <Modal title="Instant trip" onClose={onClose}><p>There is no transport type yet. Add one first, under Transport, Transport types.</p><Foot><button onClick={onClose}>Close</button></Foot></Modal>;
   return (
-    <Modal title={made ? 'The link is ready' : 'Instant trip'} onClose={onClose} wide={(f.to === ON_MAP || !!order) && !made}>
-      {made ? <Link made={made} org={org} onClose={onClose} /> : (
-        <form className="builder" onSubmit={submit}>
-          <p className="muted">For a hired vehicle with a driver from outside. You get a link; the driver opens it, drives their own way, and you see it live.</p>
-          <label>Transport type<select value={f.type} onChange={set('type')} required><option value="">Choose…</option>{usable.map((t) => <option key={t.id} value={t.id}>{t.name}{capacityOf(t) && `, ${capacityOf(t)}`}</option>)}</select></label>
-          {kind?.seats && <p className="muted small">The driver counts who gets on and off, on {kind.seats} seats. You see it live, and can write names on the seats when the trip runs.</p>}
-          {kind?.loadKg && !order && <div><button type="button" className="ghost" onClick={() => setLines([newLine()])}>Write what it carries (optional)</button><p className="muted small">With pictures if you like. The driver sees the list, counts it when loading, and again with the receiver. You can also put parcels on the trip later, under Parcels.</p></div>}
-          {order && <>
+    <Modal title="Instant trip" lead="For a hired vehicle with a driver from outside. You get a link; the driver opens it, and you see them on the map." onClose={onClose} wide>
+      <Form onSave={save} submit="Make the link" saving="Making…">
+        <Field label="What kind of vehicle?" hint={kind?.seats ? `The driver counts who gets on and off, on ${kind.seats} seats.` : undefined}><select value={f.type} onChange={set('type')} required><option value="">Choose…</option>{usable.map((t) => <option key={t.id} value={t.id}>{t.name}{capacityOf(t) && `, ${capacityOf(t)}`}</option>)}</select></Field>
+        <Field label="Where does it go?" hint={f.to ? undefined : 'Without a place there is no arrival time, and the trip ends when the driver presses End.'}><select value={f.to} onChange={set('to')}>
+          <option value="">The driver knows</option>
+          <option value="base">{base.name}</option>
+          {places.length > 0 && <optgroup label="Saved places">{places.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</optgroup>}
+          <option value={ON_MAP}>Another place, on the map…</option>
+        </select></Field>
+        {f.to === ON_MAP && <><PointPicker at={at} center={[base.lat, base.lng]} zoom={12} height={260} onPick={({ lat, lng, name }) => { setAt({ lat, lng }); if (name) setF({ ...f, name: name.slice(0, 80) }); }} />
+          <Field label="Name of this place"><input value={f.name} onChange={set('name')} required maxLength={80} /></Field></>}
+        {kind?.loadKg && !order && <Part title="What does it carry?">
+          <p className="help">Optional. The driver sees the list, counts it when loading, and again with the receiver. You can also add parcels later.</p>
+          <button type="button" className="ghost add-line" onClick={() => setLines([newLine()])}>+ List the goods</button>
+        </Part>}
+        {order && <>
+          <Part title="What does it carry?">
             <GoodsEditor lines={lines} setLines={setLines} />
-            <div className="pair"><label>Weight of it all, about (kg)<input type="number" min="0.1" step="0.1" max={kind.loadKg} {...field('weight')} required /></label>{takesCash && <label>Cash to take from the receiver (৳)<input type="number" min="0" step="1" {...field('cash')} /></label>}</div>
-            <div className="pair"><label>Receiver<input {...field('receiver')} required maxLength={80} /></label><label>Receiver’s phone (optional)<input type="tel" {...field('phone')} placeholder="01700000000" /></label></div>
-            <div className="pair"><label>Pick up from<input {...field('pickup')} maxLength={120} placeholder={base.name} /></label><label>Deliver to<input {...field('dropoff')} maxLength={120} required={!f.to} placeholder={f.to ? 'Where the trip goes' : 'Shop 12, Mirpur 10'} /></label></div>
-            <label className="check"><input type="checkbox" checked={o.secure} onChange={(e) => setO({ ...o, secure: e.target.checked })} />The receiver confirms with a code (OTP)</label>
-          </>}
-          {!usable.length && <p className="small changed">There is no transport type yet. Add one under Transport, Transport types.</p>}
-          <label>Where to<select value={f.to} onChange={set('to')}>
-            <option value="">The driver knows</option>
-            <option value="base">{base.name}</option>
-            {places.length > 0 && <optgroup label="Saved places">{places.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</optgroup>}
-            <option value={ON_MAP}>Another place, on the map…</option>
-          </select></label>
-          {f.to === ON_MAP && <><PointPicker at={at} center={[base.lat, base.lng]} zoom={12} height={260} onPick={({ lat, lng, name }) => { setAt({ lat, lng }); if (name) setF({ ...f, name: name.slice(0, 80) }); }} />
-            <label>Name of this place<input value={f.name} onChange={set('name')} required maxLength={80} /></label></>}
-          {!f.to && <p className="muted small">Without a place there is no arrival time. The trip ends when the driver presses End, or when you end it.</p>}
-          <details className="more-fields"><summary>Driver, vehicle and note (optional)</summary><div className="builder">
-            <p className="muted small">The driver is asked for a phone number only, and for nothing if you write it here. Write the name and the plate yourself if you need them.</p>
-            <div className="pair"><label>Driver’s name<input value={f.driver} onChange={set('driver')} maxLength={80} /></label><label>Driver’s phone<input type="tel" value={f.phone} onChange={set('phone')} placeholder="01700000000" /></label></div>
-            <div className="pair"><label>Vehicle<input value={f.vehicle} onChange={set('vehicle')} maxLength={60} placeholder="White microbus" /></label><label>Number plate<input value={f.plate} onChange={set('plate')} maxLength={30} /></label></div>
-            <label>Note for the driver<input value={f.note} onChange={set('note')} maxLength={200} placeholder="Call the gate when you arrive" /></label>
-          </div></details>
-          <label className="check"><input type="checkbox" checked={f.riders} onChange={(e) => setF({ ...f, riders: e.target.checked })} />Our riders see it on their map too</label>
-          <BranchSelect value={branch} onChange={setBranch} />
-          {error && <div className="error" role="alert">{error}</div>}
-          <div className="row end"><button type="button" className="ghost" onClick={onClose}>Cancel</button><button disabled={busy || !usable.length}>{busy ? 'Making…' : 'Make the link'}</button></div>
-        </form>
-      )}
+            <Field label="Weight of everything" after="kg" hint="About is enough."><input type="number" min="0.1" step="0.1" max={kind.loadKg} {...field('weight')} required /></Field>
+          </Part>
+          <Way from={<Part title="From"><Field label="Pick-up place" optional hint={o.pickup ? undefined : `Empty: ${base.name}`}><input {...field('pickup')} maxLength={120} /></Field></Part>}
+            to={(
+              <Part title="To">
+                <Field label="Delivery place" optional={!!f.to} hint={f.to && !o.dropoff ? 'Empty: where the trip goes' : undefined}><input {...field('dropoff')} maxLength={120} required={!f.to} placeholder="e.g. Shop 12, Mirpur 10" /></Field>
+                <Field label="Receiver’s name"><input {...field('receiver')} required maxLength={80} /></Field>
+                <Field label="Receiver’s phone" optional><input {...PHONE} {...field('phone')} /></Field>
+              </Part>
+            )} />
+          <Part title="At the door">
+            {takesCash && <Field label="Cash to collect" optional before="৳"><input type="number" min="0" step="1" {...field('cash')} /></Field>}
+            <Option title="Only with a code" checked={o.secure} onChange={(e) => setO({ ...o, secure: e.target.checked })}>You send the receiver a code (OTP). The driver can hand the goods over only with it.</Option>
+          </Part>
+        </>}
+        <More title="Driver, vehicle and note" now={[f.driver, f.phone, f.plate].filter(Boolean).join(', ') || 'Optional: the driver is asked for a phone number'}>
+          <Field label="Driver’s name" optional><input value={f.driver} onChange={set('driver')} maxLength={80} /></Field>
+          <Field label="Driver’s phone" optional hint="With it, WhatsApp and SMS open on the right person."><input {...PHONE} value={f.phone} onChange={set('phone')} /></Field>
+          <div className="pair"><Field label="Vehicle" optional><input value={f.vehicle} onChange={set('vehicle')} maxLength={60} placeholder="e.g. White microbus" /></Field><Field label="Number plate" optional><input value={f.plate} onChange={set('plate')} maxLength={30} /></Field></div>
+          <Field label="Note for the driver" optional><input value={f.note} onChange={set('note')} maxLength={200} placeholder="e.g. Call the gate when you arrive" /></Field>
+        </More>
+        <Part><Check checked={f.riders} onChange={(e) => setF({ ...f, riders: e.target.checked })}>Our riders see it on their map too</Check><BranchSelect value={branch} onChange={setBranch} /></Part>
+      </Form>
     </Modal>
   );
 }
@@ -130,7 +132,7 @@ export function InstantList({ rows, reload, onError }) {
         { key: 'x', label: '', cell: (r) => <span className="row">{['waiting', 'running', 'expired'].includes(r.state) && <button className="ghost small" onClick={() => (r.state === 'expired' ? again(r) : setAsk({ kind: 'link', row: r }))}>New link</button>}{['waiting', 'running'].includes(r.state) && <button className="ghost small" onClick={() => setAsk({ kind: 'cancel', row: r })}>Cancel</button>}</span> },
       ]} />
       {made && <Modal title="The new link" onClose={() => setMade(null)}><Link made={made} org={org} onClose={() => setMade(null)} /></Modal>}
-      <ConfirmModal open={!!ask} title="Are you sure?" danger={ask?.kind === 'cancel'} confirmText={ask?.kind === 'cancel' ? 'Cancel the trip' : 'Make a new link'} onCancel={() => setAsk(null)} onConfirm={async () => { const { kind, row } = ask; setAsk(null); await (kind === 'cancel' ? cancel(row) : again(row)); }}
+      <ConfirmModal open={!!ask} title={ask?.kind === 'cancel' ? 'Cancel this trip?' : 'Make a new link?'} danger={ask?.kind === 'cancel'} confirmText={ask?.kind === 'cancel' ? 'Cancel the trip' : 'Make a new link'} onCancel={() => setAsk(null)} onConfirm={async () => { const { kind, row } = ask; setAsk(null); await (kind === 'cancel' ? cancel(row) : again(row)); }}
         message={ask?.kind === 'cancel' ? (ask.row.state === 'running' ? 'The trip ends now, and the link stops working.' : `The link stops working at once.${ask.row.carries.length ? ' What it was to carry stays under Parcels, for another trip.' : ''}`) : ask?.row.state === 'running' ? 'The old link stops working at once. Until the driver opens the new one, their position does not arrive.' : 'The old link stops working at once.'} />
     </>
   );

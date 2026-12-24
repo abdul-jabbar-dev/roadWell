@@ -9,6 +9,7 @@ import { DRIVER_TYPE } from './load.jsx';
 import Table from './Table.jsx';
 import Tabs from './Tabs.jsx';
 import Modal from './Modal.jsx';
+import { Check, Choice, Field, Form, Group, More, Part } from './Form.jsx';
 import ConfirmModal from './ConfirmModal.jsx';
 import Dashboard from './Dashboard.jsx';
 
@@ -115,7 +116,7 @@ function Plans({ go }) {
       <p className="muted small">Twelve hours before it leaves, each run appears above, so there is time to find a driver. Nothing drives on a holiday.{place.can('branch') && place.branch && <> <button className="link" onClick={() => go('settings/holidays')}>Holidays</button></>}</p>
       {form && <PlanForm plan={form.id ? form : null} buses={list} drivers={drivers} routes={routes} facts={facts} onClose={() => setForm(null)} onSaved={async () => { setForm(null); await reload(); }}
         onDelete={(p) => { setForm(null); setAsk(p); }} />}
-      <ConfirmModal open={!!ask} message={`Delete the schedule “${ask?.name}”? Trips on the road and the history stay.`} onCancel={() => setAsk(null)} onConfirm={async () => { await act(() => api(`/admin/plans/${ask.id}`, { method: 'DELETE' })); setAsk(null); }} />
+      <ConfirmModal open={!!ask} title={`Delete the schedule “${ask?.name}”?`} message="It starts no more trips. Trips on the road and the history stay." confirmText="Delete schedule" onCancel={() => setAsk(null)} onConfirm={async () => { await act(() => api(`/admin/plans/${ask.id}`, { method: 'DELETE' })); setAsk(null); }} />
     </div>
   );
 }
@@ -124,39 +125,41 @@ function PlanForm({ plan, buses, drivers, routes, facts, onClose, onSaved, onDel
   const [f, setF] = useState(() => (plan
     ? { name: plan.name, route: plan.routeId, direction: plan.direction, bus: plan.busId ?? '', driver: plan.driverId ?? '', days: plan.days, departure: plan.departure, from: plan.from ?? '', until: plan.until ?? '', skip: plan.skipHolidays, active: plan.status === 'active' }
     : { name: '', route: routes[0]?.id ?? '', direction: 'incoming', bus: '', driver: '', days: '012346', departure: '07:00', from: '', until: '', skip: true, active: true }));
-  const [err, setErr] = useState('');
-  const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const day = (d) => setF({ ...f, days: f.days.includes(d) ? f.days.replace(d, '') : f.days + d });
   const vendor = facts(Number(f.bus))?.vendor;
-  async function submit(e) {
-    e.preventDefault();
-    if (!f.days) return setErr('Choose at least one day.');
-    setErr(''); setBusy(true);
-    const body = { name: f.name, route_id: Number(f.route), direction: f.direction, bus_id: Number(f.bus) || null, driver_id: Number(f.driver) || null, days: f.days, departure: f.departure, from_date: f.from || null, until_date: f.until || null, skip_holidays: f.skip, status: f.active ? 'active' : 'paused' };
-    try { await (plan ? api(`/admin/plans/${plan.id}`, { method: 'PATCH', body }) : api('/admin/plans', { method: 'POST', body })); await onSaved(); } catch (e2) { setErr(e2.message); setBusy(false); }
+  const time = f.departure ? `, ${clock(f.departure)}` : '', usual = `${(routes.find((r) => r.id === Number(f.route))?.name ?? 'Trip').slice(0, 80 - time.length)}${time}`;
+  async function save() {
+    if (!f.days) throw new Error('Choose at least one day.');
+    const body = { name: f.name.trim() || usual, route_id: Number(f.route), direction: f.direction, bus_id: Number(f.bus) || null, driver_id: Number(f.driver) || null, days: f.days, departure: f.departure, from_date: f.from || null, until_date: f.until || null, skip_holidays: f.skip, status: f.active ? 'active' : 'paused' };
+    await (plan ? api(`/admin/plans/${plan.id}`, { method: 'PATCH', body }) : api('/admin/plans', { method: 'POST', body }));
+    await onSaved();
   }
   return (
-    <Modal title={plan ? 'Change the schedule' : 'New schedule'} onClose={onClose} wide>
-      <form className="builder" onSubmit={submit}>
-        <label>Name<input value={f.name} onChange={set('name')} placeholder="Uttara morning" required maxLength={80} autoFocus /></label>
-        <div className="pair">
-          <label>Route<select value={f.route} onChange={set('route')} required>{routes.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
-          <label>Direction<select value={f.direction} onChange={set('direction')}><option value="incoming">To base</option><option value="outgoing">From base</option></select></label>
-        </div>
-        <div className="pair">
-          <label>Bus<select value={f.bus} onChange={set('bus')}><option value="">Pick per trip</option>{buses.map((b) => <option key={b.busId} value={b.busId}>{b.name}{facts(b.busId)?.vendor ? `, ${facts(b.busId).vendor}` : ''}</option>)}</select></label>
-          <label>Driver<select value={f.driver} onChange={set('driver')}><option value="">{vendor ? `${vendor} chooses` : 'Pick per trip'}</option>{drivers.map((u) => <option key={u.id} value={u.id}>{u.name}{u.driverType !== 'permanent' ? `, ${DRIVER_TYPE[u.driverType].toLowerCase()}` : ''}</option>)}</select></label>
-        </div>
-        <fieldset><legend>Repeats on</legend><div className="weekdays">{WEEK.map(([d, text]) => <button type="button" key={d} className={f.days.includes(String(d)) ? 'on' : ''} aria-pressed={f.days.includes(String(d))} onClick={() => day(String(d))}>{text}</button>)}</div></fieldset>
-        <label>Leaves at<input type="time" value={f.departure} onChange={set('departure')} required /></label>
-        <div className="pair"><label>From (optional)<input type="date" value={f.from} onChange={set('from')} /></label><label>Until (optional)<input type="date" value={f.until} min={f.from || undefined} onChange={set('until')} /></label></div>
-        <label className="check"><input type="checkbox" checked={f.skip} onChange={(e) => setF({ ...f, skip: e.target.checked })} />Not on holidays</label>
-        {plan && <label className="check"><input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} />Active</label>}
-        {plan && <p className="muted small">Changes that were made for one day only start again from the schedule.</p>}
-        {err && <div className="error" role="alert">{err}</div>}
-        <div className="row end">{plan && <><button type="button" className="ghost" onClick={() => onDelete(plan)}>Delete</button><span className="grow" /></>}<button type="button" className="ghost" onClick={onClose}>Cancel</button><button disabled={busy}>{busy ? 'Saving…' : plan ? 'Save changes' : 'Create schedule'}</button></div>
-      </form>
+    <Modal title={plan ? 'Edit the schedule' : 'New schedule'} lead={plan ? 'What was changed for one day only starts again from the schedule.' : 'A trip that starts by itself on the days you choose.'} onClose={onClose} wide>
+      <Form onSave={save} submit={plan ? 'Save changes' : 'Create schedule'} saving={plan ? 'Saving…' : 'Creating…'}>
+        {plan && <Check checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })}>{f.active ? 'Active' : 'Paused: no trip starts'}</Check>}
+        <Part title="When">
+          <Group label="Days" hint={f.days ? `${daysText(f.days)}${f.departure ? `, at ${clock(f.departure)}` : ''}` : 'Choose at least one day.'}><div className="weekdays">{WEEK.map(([d, text]) => <label key={d} className={f.days.includes(String(d)) ? 'on' : undefined}><input type="checkbox" checked={f.days.includes(String(d))} onChange={() => day(String(d))} />{text}</label>)}</div></Group>
+          <Field label="Leaves at"><input type="time" value={f.departure} onChange={set('departure')} required /></Field>
+          <Check checked={f.skip} onChange={(e) => setF({ ...f, skip: e.target.checked })}>Not on holidays</Check>
+        </Part>
+        <Part title="Where">
+          <Field label="Route"><select value={f.route} onChange={set('route')} required>{routes.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></Field>
+          <Choice label="Direction" value={f.direction} onChange={(direction) => setF({ ...f, direction })} options={[['incoming', 'To the base'], ['outgoing', 'From the base']]} />
+          <Field label="Name in the list" optional hint={f.name.trim() ? undefined : `Left empty: ${usual}`}><input value={f.name} onChange={set('name')} placeholder="e.g. Uttara morning" maxLength={80} /></Field>
+        </Part>
+        <Part title="Bus and driver">
+          <div className="pair">
+            <Field label="Bus"><select value={f.bus} onChange={set('bus')}><option value="">Choose before each trip</option>{buses.map((b) => <option key={b.busId} value={b.busId}>{b.name}{facts(b.busId)?.vendor ? `, ${facts(b.busId).vendor}` : ''}</option>)}</select></Field>
+            <Field label="Driver"><select value={f.driver} onChange={set('driver')}><option value="">{vendor ? `${vendor} chooses` : 'Choose before each trip'}</option>{drivers.map((u) => <option key={u.id} value={u.id}>{u.name}{u.driverType !== 'permanent' ? `, ${DRIVER_TYPE[u.driverType].toLowerCase()}` : ''}</option>)}</select></Field>
+          </div>
+        </Part>
+        <More title="First and last day" now={f.from || f.until ? [f.from && `from ${f.from}`, f.until && `until ${f.until}`].filter(Boolean).join(' ') : 'From now on, with no end'}>
+          <div className="pair"><Field label="First day" optional><input type="date" value={f.from} onChange={set('from')} /></Field><Field label="Last day" optional><input type="date" value={f.until} min={f.from || undefined} onChange={set('until')} /></Field></div>
+        </More>
+        {plan && <button type="button" className="link remove" onClick={() => onDelete(plan)}>Delete this schedule</button>}
+      </Form>
     </Modal>
   );
 }

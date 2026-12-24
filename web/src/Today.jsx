@@ -23,10 +23,10 @@ function Requests({ people, onClose, act }) {
   const { can } = usePlace();
   const [branch, setBranch] = useState({}); // person -> branch chosen here
   return (
-    <Modal title="Waiting to join" onClose={onClose}>
+    <Modal title="Waiting to join" lead="Let in only people you know. They see your buses." onClose={onClose}>
       {!people.length && <p className="muted">Nobody is waiting now.</p>}
       {people.map((u) => (
-        <div className="need" key={u.id}>
+        <div className="need asks" key={u.id}>
           <div><strong>{u.name}</strong><span>{u.email}</span></div>
           {can('people') && <BranchSelect bare label={`Branch of ${u.name}`} value={branch[u.id] ?? u.branchId} onChange={(b) => setBranch({ ...branch, [u.id]: b })} />}
           <button onClick={() => act(() => api(`/admin/users/${u.id}`, { method: 'PATCH', body: { status: 'active', ...(u.id in branch && { branch_id: branch[u.id] }) } }))}>Let in</button>

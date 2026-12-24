@@ -2,6 +2,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, picture } from './api.js';
 import Modal from './Modal.jsx';
+import ConfirmModal from './ConfirmModal.jsx';
+import { Field, Form, More } from './Form.jsx';
 
 const toBlob = (canvas, type, quality) => new Promise((ok, no) => canvas.toBlob((b) => (b ? ok(b) : no(new Error('This picture cannot be used'))), type, quality));
 
@@ -109,52 +111,42 @@ export function SendPaper({ kind, owner, label, button, dated, onDone }) {
   const [title, setTitle] = useState('');
   const [until, setUntil] = useState('');
   const [file, setFile] = useState(null);
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  async function submit(e) {
-    e.preventDefault();
-    const form = e.target;
-    setBusy(true); setError('');
-    try {
-      const pdf = file.type === 'application/pdf';
-      if (pdf && file.size > 3_000_000) throw new Error('The PDF is bigger than 3 MB. Send a photo of it.');
-      const [y, m, d] = until.split('-').map(Number);
-      await post(kind, owner, pdf ? file : await shrink(file, { longest: 1600 }), { title, ...(until && { until: new Date(y, m - 1, d + 1).getTime() }) }); // valid to the end of that day
-      setTitle(''); setUntil(''); setFile(null); form.reset();
-      await onDone();
-    } catch (e2) { setError(e2.message); }
-    setBusy(false);
+  const [sent, setSent] = useState(0); // a new, empty box for the next file
+  async function save() {
+    const pdf = file.type === 'application/pdf';
+    if (pdf && file.size > 3_000_000) throw new Error('The PDF is bigger than 3 MB. Send a photo of it.');
+    const [y, m, d] = until.split('-').map(Number);
+    await post(kind, owner, pdf ? file : await shrink(file, { longest: 1600 }), { title, ...(until && { until: new Date(y, m - 1, d + 1).getTime() }) }); // valid to the end of that day
+    setTitle(''); setUntil(''); setFile(null); setSent(sent + 1);
+    await onDone();
   }
   const names = `names-${kind}`;
   return (
-    <form className="builder" onSubmit={submit}>
-      <div className={dated ? 'pair' : undefined}>
-        <label>{label}<input value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={80} list={USUAL[kind] && names} autoComplete="off" /></label>
-        {dated && <label>Valid until (optional)<input type="date" value={until} onChange={(e) => setUntil(e.target.value)} /></label>}
-      </div>
+    <Form onSave={save} submit={button} saving="Sending…" cancel={null}>
+      <Field label={label}><input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={USUAL[kind] && `e.g. ${USUAL[kind][0]}`} required maxLength={80} list={USUAL[kind] && names} autoComplete="off" /></Field>
       {USUAL[kind] && <datalist id={names}>{USUAL[kind].map((t) => <option key={t} value={t} />)}</datalist>}
-      <label>Photo or PDF<input type="file" accept="image/*,application/pdf" onChange={(e) => setFile(e.target.files[0] ?? null)} required /></label>
-      {error && <div className="error" role="alert">{error}</div>}
-      <div className="row end"><button disabled={busy}>{busy ? 'Sending…' : button}</button></div>
-    </form>
+      <Field label="Photo or PDF"><input key={sent} type="file" accept="image/*,application/pdf" onChange={(e) => setFile(e.target.files[0] ?? null)} required /></Field>
+      {dated && <Field label="Valid until" optional hint="You are warned before it ends."><input type="date" value={until} onChange={(e) => setUntil(e.target.value)} /></Field>}
+    </Form>
   );
 }
 
 function Papers({ kind, owner, onChange }) {
   const { list, error, reload } = useFiles(kind, { owner });
-  const [bad, setBad] = useState('');
+  const [bad, setBad] = useState(''), [ask, setAsk] = useState(null);
   const done = async () => { await reload(); onChange?.(); };
   const remove = async (f) => {
-    if (!window.confirm(`Delete ${f.title}?`)) return;
     setBad('');
     try { await api(`/files/${f.id}`, { method: 'DELETE' }); await done(); } catch (e) { setBad(e.message); }
+    setAsk(null);
   };
   return (
     <section className="papers">
       <h3>Papers</h3>
       {(error || bad) && <div className="error" role="alert">{error || bad}</div>}
-      {list.length ? <FileList files={list} onDelete={remove} /> : <p className="muted small">None yet. Only those who manage {kind === 'bus_paper' ? 'vehicles' : 'people'} can see them.</p>}
-      <SendPaper kind={kind} owner={owner} label="What is it?" button="Add paper" dated onDone={done} />
+      {list.length ? <FileList files={list} onDelete={setAsk} /> : <p className="help">None yet. Only those who manage {kind === 'bus_paper' ? 'vehicles' : 'people'} can see them.</p>}
+      <More title="Add a paper" now={USUAL[kind].slice(0, 3).join(', ')}><SendPaper kind={kind} owner={owner} label="What is it?" button="Add paper" dated onDone={done} /></More>
+      <ConfirmModal open={!!ask} title={`Delete ${ask?.title}?`} message="The file is deleted for good." confirmText="Delete paper" onCancel={() => setAsk(null)} onConfirm={() => remove(ask)} />
     </section>
   );
 }

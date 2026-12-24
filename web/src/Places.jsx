@@ -11,6 +11,7 @@ import { PLACE_KIND, placeIcon } from './placeKinds.js';
 import PointPicker from './PointPicker.jsx';
 import Table from './Table.jsx';
 import Modal from './Modal.jsx';
+import { Choice, Field, Form, Group } from './Form.jsx';
 import ConfirmModal from './ConfirmModal.jsx';
 
 export default function Places() {
@@ -39,7 +40,7 @@ export default function Places() {
         {places.map((p) => <Marker key={`${p.id}-${p.kind}`} position={[p.lat, p.lng]} icon={L.divIcon(placeIcon(p.kind))} eventHandlers={{ click: () => p.mine && setForm(p) }}><Tooltip permanent direction="top" offset={[0, -14]}>{p.name}</Tooltip></Marker>)}
       </MapView>
       {form && <PlaceForm place={form.id ? form : null} onClose={() => setForm(null)} />}
-      <ConfirmModal open={!!del} message={`Delete the place ${del?.name}? Routes and trips that used it stay as they are.`} onCancel={() => setDel(null)} onConfirm={async () => { try { await api(`/admin/places/${del.id}`, { method: 'DELETE' }); setError(''); } catch (e) { setError(e.message); } setDel(null); }} />
+      <ConfirmModal open={!!del} title={`Delete ${del?.name}?`} message="Routes and trips that used this place stay as they are." confirmText="Delete place" onCancel={() => setDel(null)} onConfirm={async () => { try { await api(`/admin/places/${del.id}`, { method: 'DELETE' }); setError(''); } catch (e) { setError(e.message); } setDel(null); }} />
     </div></div>
   );
 }
@@ -49,25 +50,22 @@ function PlaceForm({ place: p, onClose }) {
   const [f, setF] = useState({ name: p?.name ?? '', kind: p?.kind ?? 'depot', note: p?.note ?? '' });
   const [at, setAt] = useState(p ? { lat: p.lat, lng: p.lng } : null);
   const [branch, setBranch] = useState(() => (p ? p.branchId : homeBranch(where)));
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  async function submit(e) {
-    e.preventDefault();
-    if (!at) return setError('Click the map or search to say where it is.');
-    setBusy(true); setError('');
-    try { await api(p ? `/admin/places/${p.id}` : '/admin/places', { method: p ? 'PATCH' : 'POST', body: { ...f, ...at, branch_id: branch } }); onClose(); } catch (e2) { setError(e2.message); setBusy(false); }
+  async function save() {
+    if (!at) throw new Error('Tap the map, or search, to say where it is.');
+    await api(p ? `/admin/places/${p.id}` : '/admin/places', { method: p ? 'PATCH' : 'POST', body: { ...f, ...at, branch_id: branch } });
+    onClose();
   }
   return (
-    <Modal title={p ? `Edit ${p.name}` : 'Add a place'} onClose={onClose} wide>
-      <form className="builder" onSubmit={submit}>
-        <div className="pair"><label>Name<input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Savar factory, gate 2" required maxLength={80} /></label>
-          <label>Kind<select value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })}>{Object.entries(PLACE_KIND).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></label></div>
-        <PointPicker at={at} center={[base.lat, base.lng]} zoom={12} saved={false} onPick={({ lat, lng, name }) => { setAt({ lat, lng }); if (name && !f.name) setF({ ...f, name: name.slice(0, 80) }); }} />
-        <label>Note (optional)<input value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} maxLength={200} placeholder="Trucks use the back gate" /></label>
+    <Modal title={p ? `Edit ${p.name}` : 'Add a place'} lead={p ? undefined : 'Saved once, and then chosen for routes and trips.'} onClose={onClose} wide>
+      <Form onSave={save} submit={p ? 'Save changes' : 'Add place'}>
+        <Group label="Where is it?" hint={at ? '✓ The point is on the map. Tap another place to move it.' : 'Search for it, or tap the map.'}>
+          <PointPicker at={at} center={[base.lat, base.lng]} zoom={12} height={260} saved={false} onPick={({ lat, lng, name }) => { setAt({ lat, lng }); if (name && !f.name) setF({ ...f, name: name.slice(0, 80) }); }} />
+        </Group>
+        <Field label="Name"><input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="e.g. Savar factory, gate 2" required maxLength={80} /></Field>
+        <Choice label="What kind of place?" value={f.kind} onChange={(kind) => setF({ ...f, kind })} options={Object.entries(PLACE_KIND)} />
+        <Field label="Note for drivers" optional><input value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} maxLength={200} placeholder="e.g. Trucks use the back gate" /></Field>
         <BranchSelect value={branch} onChange={setBranch} />
-        {error && <div className="error" role="alert">{error}</div>}
-        <div className="row end"><button type="button" className="ghost" onClick={onClose}>Cancel</button><button disabled={busy}>{busy ? 'Saving…' : p ? 'Save changes' : 'Add place'}</button></div>
-      </form>
+      </Form>
     </Modal>
   );
 }

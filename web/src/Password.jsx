@@ -4,26 +4,16 @@ import { auth } from './api.js';
 import { PRODUCT } from './brand.js';
 import Icon from './icons.jsx';
 import Modal from './Modal.jsx';
+import { Field, Foot, Form, PasswordInput } from './Form.jsx';
 
-function Fields({ children, onDone }) {
+/** `cancel`: the words on the button that leaves; none on the page that a link opens. */
+function Fields({ cancel, onDone }) {
   const [a, setA] = useState('');
-  const [b, setB] = useState('');
-  const [err, setErr] = useState('');
-  const [busy, setBusy] = useState(false);
-  async function submit(e) {
-    e.preventDefault();
-    if (a !== b) return setErr('The two passwords are not the same');
-    setErr(''); setBusy(true);
-    try { await auth.setPassword(a); await onDone(); } catch (e2) { setErr(e2.message); }
-    setBusy(false);
-  }
+  const save = async () => { await auth.setPassword(a); await onDone(); };
   return (
-    <form className="builder" onSubmit={submit}>
-      <label>New password (8 or more)<input type="password" value={a} onChange={(e) => setA(e.target.value)} required minLength={8} maxLength={72} autoComplete="new-password" /></label>
-      <label>The same again<input type="password" value={b} onChange={(e) => setB(e.target.value)} required autoComplete="new-password" /></label>
-      {err && <div className="error" role="alert">{err}</div>}
-      <div className="row end">{children}<button disabled={busy}>{busy ? 'Saving…' : 'Save password'}</button></div>
-    </form>
+    <Form onSave={save} submit="Save password" cancel={cancel}>
+      <Field label="New password" hint="8 characters or more. Press Show to check it."><PasswordInput value={a} onChange={(e) => setA(e.target.value)} required minLength={8} maxLength={72} autoComplete="new-password" /></Field>
+    </Form>
   );
 }
 
@@ -40,7 +30,7 @@ export function FromEmail({ onLogin, onCancel }) {
     <div className="login">
       <div className="card">
         <div className="login-head"><img className="logo" src="/icon.svg" alt="" /><h2>{PRODUCT}</h2></div>
-        {state === 'choose' && <><h3>Choose a new password</h3><Fields onDone={async () => onLogin(await auth.fromLink())} /></>}
+        {state === 'choose' && <><h3>Choose a new password</h3><Fields cancel={null} onDone={async () => onLogin(await auth.fromLink())} /></>}
         {state === 'bad' && <><div className="error" role="alert">{err}</div><button onClick={onCancel}>Go to login</button></>}
         {(state === 'loading' || state === 'enter') && <p className="muted">Please wait…</p>}
       </div>
@@ -60,8 +50,8 @@ export function ChangePassword({ className = 'item' }) {
     <>
       <button className={className} onClick={() => setOpen(true)}><Icon name="lock" /> Password</button>
       {open && <Modal title="Change password" onClose={close}>{done
-        ? <><p>Your new password is saved.</p><div className="row end"><button onClick={close}>Close</button></div></>
-        : <Fields onDone={() => setDone(true)}><button type="button" className="ghost" onClick={close}>Cancel</button></Fields>}</Modal>}
+        ? <><p>✓ Your new password is saved.</p><Foot><button onClick={close}>Close</button></Foot></>
+        : <Fields cancel="Cancel" onDone={() => setDone(true)} />}</Modal>}
     </>
   );
 }

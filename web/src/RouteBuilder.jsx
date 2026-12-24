@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { CircleMarker, Marker, Tooltip, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import { api } from './api.js';
+import ConfirmModal from './ConfirmModal.jsx';
 import PlaceSearch from './PlaceSearch.jsx';
 import { RouteBubble } from './BusMap.jsx';
 import EditablePath, { justDragged, waypoints } from './EditablePath.jsx';
@@ -116,7 +117,8 @@ export default function RouteBuilder({ panel, base, depots, count, route, branch
   }
 
   const dirty = branch !== (firstBranch ?? null) || JSON.stringify({ name, color, depot, stops }) !== JSON.stringify(initial);
-  const cancel = () => { if (!route || !dirty || confirm('Discard your changes?')) onCancel(); };
+  const [leaving, setLeaving] = useState(false);
+  const cancel = () => (route && dirty ? setLeaving(true) : onCancel());
 
   async function save() {
     if (!name.trim()) return setError('Give the route a name.');
@@ -179,6 +181,7 @@ export default function RouteBuilder({ panel, base, depots, count, route, branch
         <button className="big" disabled={busy || !uni || !depot || (!!route && !dirty)} onClick={save}>{busy ? (route ? 'Saving…' : 'Creating…') : onApply ? 'Use for this trip' : route ? 'Save changes' : 'Create route'}</button>
         <button type="button" className="ghost" onClick={cancel}>Cancel</button>
         {route && !onApply && <button type="button" className="danger" disabled={busy} onClick={onDelete}>Delete route</button>}
+        <ConfirmModal open={leaving} title="Leave without saving?" message="Your changes to this route will be lost." confirmText="Leave" cancelText="Keep editing" onCancel={() => setLeaving(false)} onConfirm={onCancel} />
       </>, panel)}
 
           {route && <ShowRoute points={points} />}

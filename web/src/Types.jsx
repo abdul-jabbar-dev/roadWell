@@ -5,6 +5,7 @@ import { useOrg } from './brand.js';
 import { usePlace } from './place.jsx';
 import Table from './Table.jsx';
 import Modal from './Modal.jsx';
+import { Check, Choice, Field, Form, Group, Option, Part } from './Form.jsx';
 import ConfirmModal from './ConfirmModal.jsx';
 import Icon from './icons.jsx';
 import { CATEGORY, NEEDS, capacityOf } from './load.jsx';
@@ -44,7 +45,7 @@ export default function Types({ types, buses, reload, go }) {
         ]} />
       )}
       {edit && <TypeForm type={edit} onClose={() => setEdit(null)} onDone={async () => { await reload(); setEdit(null); }} />}
-      {del && <ConfirmModal open message={`Delete the type ${del.name}?`} onCancel={() => setDel(null)} onConfirm={async () => { await act(() => api(`/admin/types/${del.id}`, { method: 'DELETE' })); setDel(null); }} />}
+      {del && <ConfirmModal open title={`Delete the type ${del.name}?`} message="It cannot be brought back." confirmText="Delete type" onCancel={() => setDel(null)} onConfirm={async () => { await act(() => api(`/admin/types/${del.id}`, { method: 'DELETE' })); setDel(null); }} />}
     </div>
   );
 }
@@ -52,32 +53,27 @@ export default function Types({ types, buses, reload, go }) {
 function TypeForm({ type, onClose, onDone }) {
   const { costs } = useOrg();
   const [f, setF] = useState({ name: type.name ?? '', category: type.category ?? 'passenger', seats: type.seats ?? '', load: type.loadKg ?? '', needs: type.needs ?? ['seats'], status: type.status ?? 'active' });
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
   const people = f.category !== 'parcel', parcels = f.category !== 'passenger';
-  async function submit(e) {
-    e.preventDefault();
-    setBusy(true); setError('');
+  const needs = Object.entries(NEEDS).filter(([k]) => (k === 'seats' ? people : parcels && (costs || k !== 'cod')));
+  async function save() {
     const body = { name: f.name, category: f.category, seats: people ? Number(f.seats) : null, load_kg: parcels ? Number(f.load) : null, needs: f.needs.filter((n) => (n === 'seats' ? people : parcels)), status: f.status };
-    try { await api(type.id ? `/admin/types/${type.id}` : '/admin/types', { method: type.id ? 'PATCH' : 'POST', body }); await onDone(); } catch (e2) { setError(e2.message); setBusy(false); }
+    await api(type.id ? `/admin/types/${type.id}` : '/admin/types', { method: type.id ? 'PATCH' : 'POST', body });
+    await onDone();
   }
   return (
-    <Modal title={type.id ? `Edit ${type.name}` : 'Add a transport type'} onClose={onClose}>
-      <form className="builder" onSubmit={submit}>
-        <label>Name<input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Microbus" required minLength={2} maxLength={60} /></label>
-        <label>Category<select value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })}>{Object.entries(CATEGORY).map(([k, [, t]]) => <option key={k} value={k}>{t}</option>)}</select></label>
+    <Modal title={type.id ? `Edit ${type.name}` : 'Add a transport type'} lead={type.id ? 'A running trip keeps the capacity it started with.' : 'A kind of vehicle, like microbus or covered van.'} onClose={onClose}>
+      <Form onSave={save} submit={type.id ? 'Save changes' : 'Add type'}>
+        <Field label="Name"><input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="e.g. Microbus" required minLength={2} maxLength={60} /></Field>
+        <Choice label="What does it carry?" value={f.category} onChange={(category) => setF({ ...f, category })} options={[['passenger', 'Passengers'], ['parcel', 'Parcels'], ['mixed', 'Both']]} />
         <div className="pair">
-          {people && <label>Seats<input type="number" min={1} max={200} value={f.seats} onChange={(e) => setF({ ...f, seats: e.target.value })} required /></label>}
-          {parcels && <label>Weight limit (kg)<input type="number" min={1} max={100000} value={f.load} onChange={(e) => setF({ ...f, load: e.target.value })} required /></label>}
+          {people && <Field label="Seats for passengers"><input type="number" min={1} max={200} value={f.seats} onChange={(e) => setF({ ...f, seats: e.target.value })} required /></Field>}
+          {parcels && <Field label="Most it may load" after="kg"><input type="number" min={1} max={100000} value={f.load} onChange={(e) => setF({ ...f, load: e.target.value })} required /></Field>}
         </div>
-        {Object.entries(NEEDS).filter(([k]) => (k === 'seats' ? people : parcels && (costs || k !== 'cod'))).map(([k, [title, text]]) => (
-          <label key={k} className={`option${f.needs.includes(k) ? ' on' : ''}`}><input type="checkbox" checked={f.needs.includes(k)} onChange={(e) => setF({ ...f, needs: e.target.checked ? [...f.needs, k] : f.needs.filter((n) => n !== k) })} /><span><strong>{title}</strong><small>{text}</small></span></label>
-        ))}
-        <label className="check"><input type="checkbox" checked={f.status === 'draft'} onChange={(e) => setF({ ...f, status: e.target.checked ? 'draft' : 'active' })} />Draft: no vehicle can have it yet</label>
-        {type.id && <p className="muted small">A running trip keeps the capacity it started with.</p>}
-        {error && <div className="error" role="alert">{error}</div>}
-        <div className="row end"><button type="button" className="ghost" onClick={onClose}>Cancel</button><button disabled={busy}>{busy ? 'Saving…' : 'Save'}</button></div>
-      </form>
+        {needs.length > 0 && <Group label="On its trips">{needs.map(([k, [title, text]]) => (
+          <Option key={k} title={title} checked={f.needs.includes(k)} onChange={(e) => setF({ ...f, needs: e.target.checked ? [...f.needs, k] : f.needs.filter((n) => n !== k) })}>{text}</Option>
+        ))}</Group>}
+        <Part><Check checked={f.status === 'draft'} onChange={(e) => setF({ ...f, status: e.target.checked ? 'draft' : 'active' })}>Not ready yet: keep it as a draft that no vehicle can have</Check></Part>
+      </Form>
     </Modal>
   );
 }

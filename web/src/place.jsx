@@ -1,5 +1,6 @@
 // Where an admin is working: the whole organization, or one branch of it. Riders and drivers have no such choice.
 import { createContext, useContext } from 'react';
+import { Field } from './Form.jsx';
 
 const all = () => true;
 const everywhere = { branches: [], id: 'all', branch: null, inPlace: all, follows: false, can: () => false, company: false };
@@ -30,5 +31,5 @@ export function BranchSelect({ value, onChange, label = 'Branch', bare, ...rest 
       {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
     </select>
   );
-  return bare ? select : <label>{label}{select}</label>;
+  return bare ? select : <Field label={label}>{select}</Field>;
 }

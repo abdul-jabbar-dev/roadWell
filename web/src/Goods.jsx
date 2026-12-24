@@ -4,6 +4,7 @@ import { api, picture } from './api.js';
 import { useOrg } from './brand.js';
 import { shrink } from './media.jsx';
 import Modal from './Modal.jsx';
+import { Field, Foot, Group, Way } from './Form.jsx';
 import { taka } from './load.jsx';
 import { whatsapp, sms } from './phone.js';
 import { numberIn } from './guestWords.js';
@@ -44,19 +45,19 @@ export function GoodsEditor({ lines, setLines, parcelId }) {
     try { const blob = await shrink(file); change(key, { photo: { blob, url: URL.createObjectURL(blob) } }); } catch (e2) { setError(e2.message); }
   };
   return (
-    <fieldset><legend>List of goods</legend>
+    <Group label="Goods" hint="The driver counts them when loading, and again with the receiver.">
       {lines.map((l, n) => (
         <div className="goods-line" key={l.key}>
-          <label className="goods-pic" title="Picture (optional)">{l.photo ? <img src={l.photo.url} alt="" /> : l.file ? <Photo path={pictureAt(parcelId, l.file)} alt="" /> : <span>Photo</span>}<input type="file" accept="image/*" aria-label={`Picture of item ${n + 1}`} onChange={(e) => choose(l.key, e)} /></label>
-          <input aria-label={`Item ${n + 1}`} placeholder="White thread" value={l.name} maxLength={80} required onChange={(e) => change(l.key, { name: e.target.value })} />
-          <input aria-label={`How many of item ${n + 1}`} placeholder="10" type="number" min="0.1" max="100000" step="0.1" value={l.qty} required onChange={(e) => change(l.key, { qty: e.target.value })} />
-          <select aria-label={`Unit of item ${n + 1}`} value={l.unit} onChange={(e) => change(l.key, { unit: e.target.value })}>{Object.entries(UNITS).map(([k, name]) => <option key={k} value={k}>{name}</option>)}</select>
-          <button type="button" className="ghost small" aria-label={`Remove item ${n + 1}`} onClick={() => setLines((list) => list.filter((x) => x.key !== l.key))}>✕</button>
+          <Field label={`Item ${n + 1}`}><input placeholder="e.g. White thread" value={l.name} maxLength={80} required onChange={(e) => change(l.key, { name: e.target.value })} /></Field>
+          <Field label="How many"><input aria-label={`How many of item ${n + 1}`} type="number" min="0.1" max="100000" step="0.1" value={l.qty} required onChange={(e) => change(l.key, { qty: e.target.value })} /></Field>
+          <Field label="Unit"><select aria-label={`Unit of item ${n + 1}`} value={l.unit} onChange={(e) => change(l.key, { unit: e.target.value })}>{Object.entries(UNITS).map(([k, name]) => <option key={k} value={k}>{name}</option>)}</select></Field>
+          <label className="goods-pic">{l.photo ? <img src={l.photo.url} alt="" /> : l.file ? <Photo path={pictureAt(parcelId, l.file)} alt="" /> : <span>+ Photo</span>}<input type="file" accept="image/*" aria-label={`Picture of item ${n + 1} (optional)`} onChange={(e) => choose(l.key, e)} /></label>
+          <button type="button" className="link remove" aria-label={`Remove item ${n + 1}`} onClick={() => setLines((list) => list.filter((x) => x.key !== l.key))}>Remove</button>
         </div>
       ))}
       {error && <div className="error" role="alert">{error}</div>}
-      <div><button type="button" className="ghost small" disabled={lines.length >= 50} onClick={() => setLines((list) => [...list, newLine()])}>Add an item</button></div>
-    </fieldset>
+      <button type="button" className="ghost add-line" disabled={lines.length >= 50} onClick={() => setLines((list) => [...list, newLine()])}>+ Add another item</button>
+    </Group>
   );
 }
 /** Sends the chosen pictures of a parcel that is saved. `items`: its lines from the server, in the same order. Returns the names of those that did not get through. */
@@ -94,7 +95,7 @@ export function GoodsModal({ parcel: p, onSeen, onClose }) {
   const said = [['When loading', p.loadNote, p.loadPhoto], ['At the hand-over', p.gotNote, p.gotPhoto]].filter(([, note, photo]) => note || photo);
   return (
     <Modal title={`Goods of #${p.id}`} onClose={onClose} wide>
-      <p className="muted">{p.pickup} → {p.dropoff}, for {p.receiverName}{p.driverName && `. Driver: ${p.driverName}`}</p>
+      <Way from={p.pickup} to={<>{p.dropoff}<small>{p.receiverName}</small></>} />
       <div className="scroll"><table className="goods-table">
         <thead><tr><th>Item</th><th>Ordered</th><th>Loaded</th><th>Received</th></tr></thead>
         <tbody>{p.items.map((i) => (
@@ -102,11 +103,10 @@ export function GoodsModal({ parcel: p, onSeen, onClose }) {
             <td>{i.loaded ?? '—'}{gap(i.loaded, i.qty)}</td><td>{i.received ?? '—'}{gap(i.received, i.loaded ?? i.qty)}</td></tr>
         ))}</tbody>
       </table></div>
-      <p className="muted small">The driver counts when loading, and again together with the receiver.</p>
+      <p className="help">{p.driverName ? `${p.driverName} counts` : 'The driver counts'} when loading, and again together with the receiver.</p>
       {said.map(([when, note, photo]) => <div key={when} className="goods-said"><strong>{when}</strong>{note && <p>{note}</p>}{photo && <Photo className="proof-pic" path={pictureAt(p.id, photo)} alt={when} />}</div>)}
       {p.receiverPhone && p.status !== 'delivered' && <p>Send the list to the receiver: <TellReceiver p={p} /></p>}
-      {error && <div className="error" role="alert">{error}</div>}
-      <div className="row end">{p.differs === 'open' && onSeen && <button onClick={seen}>I have seen the difference</button>}<button className="ghost" onClick={onClose}>Close</button></div>
+      {p.differs === 'open' && onSeen && <Foot error={error}><button className="ghost" onClick={onClose}>Close</button><button onClick={seen}>I have seen the difference</button></Foot>}
     </Modal>
   );
 }

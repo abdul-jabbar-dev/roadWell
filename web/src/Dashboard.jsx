@@ -102,7 +102,7 @@ function Notices({ notices, routes, isAdmin, onError }) {
           <div className="row"><button disabled={busy}>{busy ? 'Posting…' : 'Post notice'}</button><button type="button" className="ghost" disabled={busy} onClick={() => setOpen(false)}>Cancel</button></div>
         </form>
       ) : <button className="ghost no-print" onClick={() => setOpen(true)}>📢 Post a notice</button>)}
-      <ConfirmModal open={!!del} message="Delete this notice?" onConfirm={async () => { try { await api(`/admin/notices/${del.id}`, { method: 'DELETE' }); setDel(null); } catch (err) { onError(err.message); setDel(null); } }} onCancel={() => setDel(null)} />
+      <ConfirmModal open={!!del} title="Delete this notice?" message="Riders and drivers do not see it any more." confirmText="Delete notice" onConfirm={async () => { try { await api(`/admin/notices/${del.id}`, { method: 'DELETE' }); setDel(null); } catch (err) { onError(err.message); setDel(null); } }} onCancel={() => setDel(null)} />
     </>
   );
 }

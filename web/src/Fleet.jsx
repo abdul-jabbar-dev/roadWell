@@ -11,6 +11,7 @@ import { csv, download } from './csv.js';
 import { dayOf, endOfDay, lastDayOf, shiftDay } from './DayPicker.jsx';
 import Table, { Cell } from './Table.jsx';
 import Modal from './Modal.jsx';
+import { Choice, Field, Form, PHONE } from './Form.jsx';
 import ConfirmModal from './ConfirmModal.jsx';
 import { Pic } from './media.jsx';
 
@@ -91,26 +92,28 @@ export function Vendors({ go }) {
 function VendorForm({ vendor, onClose, onDone }) {
   const { costs } = useOrg();
   const [f, setF] = useState({ name: vendor?.name ?? '', phone: vendor?.phone ?? '', target: vendor?.target ?? 95, penalty: vendor?.penaltyPer ?? 0, rate: vendor?.rate ?? 0 });
-  const [err, setErr] = useState('');
   const [ask, setAsk] = useState(false);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
-  async function submit(e) {
-    e.preventDefault(); setErr('');
+  async function save() {
     const body = { ...f, target: Number(f.target), penalty: Number(f.penalty), rate: Number(f.rate) };
-    try { onDone(vendor ? (await api(`/admin/vendors/${vendor.id}`, { method: 'PATCH', body }), vendor.id) : (await api('/admin/vendors', { method: 'POST', body })).id); } catch (e2) { setErr(e2.message); }
+    onDone(vendor ? (await api(`/admin/vendors/${vendor.id}`, { method: 'PATCH', body }), vendor.id) : (await api('/admin/vendors', { method: 'POST', body })).id);
   }
+  const [err, setErr] = useState('');
+  const remove = async () => { try { await api(`/admin/vendors/${vendor.id}`, { method: 'DELETE' }); onDone(null); } catch (e) { setErr(e.message); setAsk(false); } };
   return (
-    <Modal title={vendor ? `Change ${vendor.name}` : 'Add a vendor'} onClose={onClose}>
-      <form className="builder" onSubmit={submit}>
-        <label>Name<input value={f.name} onChange={set('name')} required minLength={2} maxLength={80} placeholder="Rahman Travels" /></label>
-        <label>Phone (optional)<input type="tel" value={f.phone} onChange={set('phone')} /></label>
-        <label>Trips that must be on time, in %<input type="number" min={1} max={100} value={f.target} onChange={set('target')} required /></label>
-        {costs && <div className="pair"><label>You pay per trip (৳)<input type="number" min={0} value={f.rate} onChange={set('rate')} required /></label><label>Penalty per point below (৳)<input type="number" min={0} value={f.penalty} onChange={set('penalty')} required /></label></div>}
-        {err && <div className="error" role="alert">{err}</div>}
-        <div className="row end">{vendor && <><button type="button" className="ghost" onClick={() => setAsk(true)}>Delete</button><span className="grow" /></>}<button type="button" className="ghost" onClick={onClose}>Cancel</button><button>{vendor ? 'Save changes' : 'Add vendor'}</button></div>
-        {ask && <div className="need framed"><div><strong>Delete {vendor.name}?</strong></div><button type="button" className="ghost" onClick={() => setAsk(false)}>No</button><button type="button" className="danger" onClick={async () => { try { await api(`/admin/vendors/${vendor.id}`, { method: 'DELETE' }); onDone(null); } catch (e) { setErr(e.message); setAsk(false); } }}>Yes, delete</button></div>}
-      </form>
-    </Modal>
+    <>
+      <Modal title={vendor ? `Edit ${vendor.name}` : 'Add a vendor'} lead={vendor ? undefined : 'A company whose buses or drivers you hire.'} onClose={onClose}>
+        <Form onSave={save} submit={vendor ? 'Save changes' : 'Add vendor'}>
+          <Field label="Name"><input value={f.name} onChange={set('name')} required minLength={2} maxLength={80} placeholder="e.g. Rahman Travels" /></Field>
+          <Field label="Phone" optional><input {...PHONE} value={f.phone} onChange={set('phone')} /></Field>
+          <Field label="How many trips must be on time?" after="%" hint="The vendor report compares with this."><input type="number" min={1} max={100} value={f.target} onChange={set('target')} required /></Field>
+          {costs && <div className="pair"><Field label="You pay per trip" before="৳"><input type="number" min={0} value={f.rate} onChange={set('rate')} required /></Field><Field label="Taken off when late" before="৳" hint={`For every 1% below ${f.target || 0}%`}><input type="number" min={0} value={f.penalty} onChange={set('penalty')} required /></Field></div>}
+          {err && <div className="error" role="alert">{err}</div>}
+          {vendor && <button type="button" className="link remove" onClick={() => setAsk(true)}>Delete this vendor</button>}
+        </Form>
+      </Modal>
+      <ConfirmModal open={ask} title={`Delete ${vendor?.name}?`} message="It cannot be brought back." confirmText="Delete vendor" onCancel={() => setAsk(false)} onConfirm={remove} />
+    </>
   );
 }
 
@@ -160,7 +163,7 @@ export function Fuel() {
         { key: 'x', label: '', cell: (l) => <button className="ghost small" aria-label={`Delete the fuel of ${l.bus}, ${day(l.at)}`} onClick={() => setAsk(l)}>✕</button> },
       ]} />
       {adding && <Spend title="Write down fuel" fuel buses={list} onClose={() => setAdding(false)} onDone={() => { setAdding(false); reload(); }} />}
-      <ConfirmModal open={!!ask} message={`Delete ${litres(ask?.litres ?? 0)} of ${ask?.bus}?`} onCancel={() => setAsk(null)} onConfirm={async () => { try { await api(`/admin/fuel/${ask.id}`, { method: 'DELETE' }); await reload(); } catch (e) { setError(e.message); } setAsk(null); }} />
+      <ConfirmModal open={!!ask} title={`Delete ${litres(ask?.litres ?? 0)} of ${ask?.bus}?`} message="The fuel check and the trip cost count again without it." onCancel={() => setAsk(null)} onConfirm={async () => { try { await api(`/admin/fuel/${ask.id}`, { method: 'DELETE' }); await reload(); } catch (e) { setError(e.message); } setAsk(null); }} />
     </div>
   );
 }
@@ -169,24 +172,26 @@ const KIND = { fuel: 'Fuel', rent: 'Vendor rent', allowance: 'Driver allowance',
 /** One amount of money for a bus: fuel, or another cost. */
 function Spend({ title, fuel, buses, onClose, onDone }) {
   const [f, setF] = useState({ bus: buses[0]?.busId ?? '', litres: '', amount: '', odometer: '', kind: 'allowance', note: '', on: dayOf(Date.now()) });
-  const [err, setErr] = useState('');
-  const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
-  async function submit(e) {
-    e.preventDefault(); setErr(''); setBusy(true);
+  async function save() {
     const both = { bus_id: Number(f.bus), at: timeOn(f.on) };
-    try { await (fuel ? api('/admin/fuel', { method: 'POST', body: { ...both, litres: Number(f.litres), cost: Number(f.amount), odometer: f.odometer ? Number(f.odometer) : null } }) : api('/admin/costs', { method: 'POST', body: { ...both, kind: f.kind, amount: Number(f.amount), note: f.note } })); onDone(); } catch (e2) { setErr(e2.message); setBusy(false); }
+    await (fuel ? api('/admin/fuel', { method: 'POST', body: { ...both, litres: Number(f.litres), cost: Number(f.amount), odometer: f.odometer ? Number(f.odometer) : null } }) : api('/admin/costs', { method: 'POST', body: { ...both, kind: f.kind, amount: Number(f.amount), note: f.note } }));
+    onDone();
   }
   return (
     <Modal title={title} onClose={onClose}>
-      <form className="builder" onSubmit={submit}>
-        <div className="pair"><label>Bus<select value={f.bus} onChange={set('bus')} required>{buses.map((b) => <option key={b.busId} value={b.busId}>{b.name}</option>)}</select></label><label>Date<input type="date" value={f.on} max={dayOf(Date.now())} onChange={set('on')} required /></label></div>
-        {fuel ? <div className="pair"><label>Litres<input type="number" step="0.1" min="0.1" max="2000" value={f.litres} onChange={set('litres')} required /></label><label>Paid (৳)<input type="number" min="0" value={f.amount} onChange={set('amount')} required /></label></div>
-          : <div className="pair"><label>What for<select value={f.kind} onChange={set('kind')}>{['allowance', 'toll', 'case', 'maintenance', 'other'].map((k) => <option key={k} value={k}>{KIND[k]}</option>)}</select></label><label>Amount (৳)<input type="number" min="1" value={f.amount} onChange={set('amount')} required /></label></div>}
-        {fuel ? <label>Odometer, km (optional)<input type="number" min="0" value={f.odometer} onChange={set('odometer')} /></label> : <label>Note (optional)<input value={f.note} onChange={set('note')} maxLength={200} /></label>}
-        {err && <div className="error" role="alert">{err}</div>}
-        <div className="row end"><button type="button" className="ghost" onClick={onClose}>Cancel</button><button disabled={busy}>{busy ? 'Saving…' : 'Save'}</button></div>
-      </form>
+      <Form onSave={save} submit={fuel ? 'Save fuel' : 'Save cost'}>
+        {!fuel && <Choice label="What was it for?" value={f.kind} onChange={(kind) => setF({ ...f, kind })} options={['allowance', 'toll', 'case', 'maintenance', 'other'].map((k) => [k, KIND[k]])} />}
+        <div className={fuel ? 'pair' : undefined}>
+          {fuel && <Field label="Fuel" after="litres"><input type="number" step="0.1" min="0.1" max="2000" value={f.litres} onChange={set('litres')} required /></Field>}
+          <Field label="Paid" before="৳"><input type="number" min={fuel ? 0 : 1} value={f.amount} onChange={set('amount')} required /></Field>
+        </div>
+        <div className="pair">
+          <Field label="Bus"><select value={f.bus} onChange={set('bus')} required>{buses.map((b) => <option key={b.busId} value={b.busId}>{b.name}</option>)}</select></Field>
+          <Field label="Day"><input type="date" value={f.on} max={dayOf(Date.now())} onChange={set('on')} required /></Field>
+        </div>
+        {fuel ? <Field label="Odometer" optional after="km" hint="The number on the dashboard. With it the fuel check is more exact."><input type="number" min="0" value={f.odometer} onChange={set('odometer')} /></Field> : <Field label="Note" optional><input value={f.note} onChange={set('note')} maxLength={200} /></Field>}
+      </Form>
     </Modal>
   );
 }
@@ -231,7 +236,7 @@ export function Cost() {
         { key: 'x', label: '', cell: (c) => <button className="ghost small" aria-label={`Delete ${KIND[c.kind]} of ${c.bus}`} onClick={() => setAsk(c)}>✕</button> },
       ]} />}
       {adding && <Spend title="Write down a cost" buses={list} onClose={() => setAdding(false)} onDone={() => { setAdding(false); reload(); }} />}
-      <ConfirmModal open={!!ask} message={`Delete ${taka(ask?.amount ?? 0)} of ${ask?.bus}?`} onCancel={() => setAsk(null)} onConfirm={async () => { try { await api(`/admin/costs/${ask.id}`, { method: 'DELETE' }); await reload(); } catch (e) { setError(e.message); } setAsk(null); }} />
+      <ConfirmModal open={!!ask} title={`Delete ${taka(ask?.amount ?? 0)} of ${ask?.bus}?`} message="The trip cost counts again without it." onCancel={() => setAsk(null)} onConfirm={async () => { try { await api(`/admin/costs/${ask.id}`, { method: 'DELETE' }); await reload(); } catch (e) { setError(e.message); } setAsk(null); }} />
     </div>
   );
 }

@@ -7,6 +7,7 @@ import { useGet } from './useGet.js';
 import { useOpenInSight } from './Tabs.jsx';
 import Calendar from './Calendar.jsx';
 import Modal from './Modal.jsx';
+import { Field, Form } from './Form.jsx';
 import ConfirmModal from './ConfirmModal.jsx';
 import { isLate } from './TripCard.jsx';
 import { LEVEL } from './roles.js';
@@ -44,8 +45,6 @@ export default function Branches({ open, reload }) {
 function NewBranch({ branches, onClose, onDone }) {
   const [f, setF] = useState({ name: '', code: '', address: '', copy: '' });
   const [typed, setTyped] = useState(false); // the code follows the name until it is changed by hand
-  const [err, setErr] = useState('');
-  const [busy, setBusy] = useState(false);
   const codeOf = (name) => {
     const word = name.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3);
     let n = branches.length + 1, code;
@@ -53,22 +52,16 @@ function NewBranch({ branches, onClose, onDone }) {
     return code;
   };
   const code = typed ? f.code : codeOf(f.name);
-  async function submit(e) {
-    e.preventDefault();
-    setErr(''); setBusy(true);
-    try { await onDone((await api('/admin/branches', { method: 'POST', body: { name: f.name, code, address: f.address, copy_routes_from: f.copy ? Number(f.copy) : null } })).id); } catch (e2) { setErr(e2.message); setBusy(false); }
-  }
+  const save = async () => onDone((await api('/admin/branches', { method: 'POST', body: { name: f.name, code, address: f.address, copy_routes_from: f.copy ? Number(f.copy) : null } })).id);
   return (
-    <Modal title="Create a new branch" onClose={onClose}>
-      <form className="builder" onSubmit={submit}>
-        <label>Branch name<input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Uttara Depot" required minLength={2} maxLength={80} autoFocus /></label>
-        <label>Branch code<input className="code" value={code} onChange={(e) => { setTyped(true); setF({ ...f, code: e.target.value.toUpperCase() }); }} required minLength={2} maxLength={12} /></label>
-        <label>Address (optional)<input value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} maxLength={200} /></label>
-        {branches.length > 0 && <label>Start with<select value={f.copy} onChange={(e) => setF({ ...f, copy: e.target.value })}><option value="">An empty branch</option>{branches.map((b) => <option key={b.id} value={b.id}>The routes of {b.name}</option>)}</select></label>}
-        <p className="muted small">Choose who manages it under Team, once it exists.</p>
-        {err && <div className="error" role="alert">{err}</div>}
-        <div className="row end"><button type="button" className="ghost" onClick={onClose}>Cancel</button><button disabled={busy}>{busy ? 'Creating…' : 'Create branch'}</button></div>
-      </form>
+    <Modal title="New branch" lead="An office or depot with its own buses, routes and people." onClose={onClose}>
+      <Form onSave={save} submit="Create branch" saving="Creating…">
+        <Field label="Name"><input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="e.g. Uttara Depot" required minLength={2} maxLength={80} /></Field>
+        <Field label="Short code" hint="Made from the name. Change it if you use your own."><input className="code" value={code} onChange={(e) => { setTyped(true); setF({ ...f, code: e.target.value.toUpperCase() }); }} required minLength={2} maxLength={12} /></Field>
+        <Field label="Address" optional><input value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} maxLength={200} /></Field>
+        {branches.length > 0 && <Field label="Which routes does it start with?"><select value={f.copy} onChange={(e) => setF({ ...f, copy: e.target.value })}><option value="">None, it starts empty</option>{branches.map((b) => <option key={b.id} value={b.id}>A copy of the routes of {b.name}</option>)}</select></Field>}
+        <p className="help">Next, choose who manages it, under Team.</p>
+      </Form>
     </Modal>
   );
 }
@@ -96,7 +89,7 @@ export function BranchSettings({ sub, go, reload, leave }) {
   const [saved, setSaved] = useState(false);
   const [ask, setAsk] = useState(null);
   const patch = async (body) => { setErr(''); setSaved(false); try { await api(`/admin/branches/${branch.id}`, { method: 'PATCH', body }); await reload(); return true; } catch (e) { setErr(e.message); return false; } };
-  const confirm = (message, confirmText, fn, danger = true) => setAsk({ title: 'Are you sure?', message, confirmText, danger, onConfirm: async () => { await fn(); setAsk(null); } });
+  const confirm = (title, message, confirmText, fn, danger = true) => setAsk({ title, message, confirmText, danger, onConfirm: async () => { await fn(); setAsk(null); } });
   const paused = branch.status === 'paused';
   const set = (k) => (e) => { setSaved(false); setF({ ...f, [k]: e.target.value }); };
   const members = team?.filter((p) => p.level === 'company' || p.branchIds.includes(branch.id));
@@ -117,7 +110,7 @@ export function BranchSettings({ sub, go, reload, leave }) {
             <div className="row"><button>Save changes</button>{saved && <span className="muted" role="status">Saved</span>}</div>
           </form>}
           {(at === 'holidays' || at === 'shifts') && <Calendar key={at} kind={at} branch={branch.id} />}
-          {at === 'join' && <JoinCode code={branch.joinCode} who="Riders of this branch enter it, then wait until somebody lets them in." onNew={() => confirm('The old code stops working at once. People who are in already stay in.', 'Make a new code', () => patch({ new_code: true }), false)} />}
+          {at === 'join' && <JoinCode code={branch.joinCode} who="Riders of this branch enter it, then wait until somebody lets them in." onNew={() => confirm('Make a new code?', 'The old code stops working at once. People who are in already stay in.', 'Make a new code', () => patch({ new_code: true }), false)} />}
           {at === 'members' && <section className="box">
             <h2>Who works in this branch</h2>
             {members ? members.map((p) => <div className="need" key={p.id}><div><strong>{p.name}{p.me && ' (you)'}</strong><span>{p.email}</span></div><span className="pill plan">{LEVEL[p.level]}</span></div>)
@@ -134,9 +127,9 @@ export function BranchSettings({ sub, go, reload, leave }) {
           {at === 'lifecycle' && <section className="box danger-zone">
             <h2>Pause or delete</h2>
             <div className="need"><div><strong>{paused ? 'Open this branch again' : 'Pause this branch'}</strong><span>{paused ? 'New trips can start again.' : 'No new trip can start, by hand or by a schedule. Everything is kept, and trips on the road go on.'}</span></div>
-              <button className="ghost" onClick={() => (paused ? patch({ status: 'active' }) : confirm(`Pause ${branch.name}? Its drivers cannot start a trip until you open it again.`, 'Pause branch', () => patch({ status: 'paused' })))}>{paused ? 'Open again' : 'Pause branch'}</button></div>
+              <button className="ghost" onClick={() => (paused ? patch({ status: 'active' }) : confirm(`Pause ${branch.name}?`, 'Its drivers cannot start a trip until you open it again.', 'Pause branch', () => patch({ status: 'paused' })))}>{paused ? 'Open again' : 'Pause branch'}</button></div>
             {company && <div className="need"><div><strong>Delete this branch</strong><span>Only when it has no routes, buses or people. Its trip history stays with the organization.</span></div>
-              <button className="danger" onClick={() => confirm(`Delete ${branch.name}?`, 'Delete branch', async () => { try { await api(`/admin/branches/${branch.id}`, { method: 'DELETE' }); leave(); await reload(); } catch (e) { setErr(e.message); } })}>Delete branch</button></div>}
+              <button className="danger" onClick={() => confirm(`Delete ${branch.name}?`, 'It cannot be brought back. Its trip history stays with the organization.', 'Delete branch', async () => { try { await api(`/admin/branches/${branch.id}`, { method: 'DELETE' }); leave(); await reload(); } catch (e) { setErr(e.message); } })}>Delete branch</button></div>}
           </section>}
         </div>
       </div>

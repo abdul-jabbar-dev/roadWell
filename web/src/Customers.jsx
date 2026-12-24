@@ -28,7 +28,7 @@ export default function Customers({ user, onLogout }) {
   const paying = orgs.filter((o) => o.billing.state === 'paid' && o.status === 'active');
   const count = (state) => orgs.filter((o) => o.billing.state === state).length;
   const sum = (list) => list.reduce((n, o) => n + o.billing.monthly, 0);
-  const confirm = (message, confirmText, fn) => setAsk({ message, confirmText, onConfirm: async () => { await fn(); setAsk(null); } });
+  const confirm = (title, message, confirmText, fn) => setAsk({ title, message, confirmText, onConfirm: async () => { await fn(); setAsk(null); } });
 
   return (
     <div className="app">
@@ -71,16 +71,16 @@ export default function Customers({ user, onLogout }) {
                   { key: 'x', label: '', cell: (o) => (
                     <span className="chips">
                       {o.status === 'active'
-                        ? <button className="ghost small" onClick={() => confirm(`Pause ${o.name}? Everyone there is locked out at once, also drivers who are on a trip.`, 'Pause', () => change(o, { status: 'suspended' }))}>Pause</button>
+                        ? <button className="ghost small" onClick={() => confirm(`Pause ${o.name}?`, 'Everyone there is locked out at once, also drivers who are on a trip.', 'Pause', () => change(o, { status: 'suspended' }))}>Pause</button>
                         : <button className="small" onClick={() => change(o, { status: 'active' })}>Resume</button>}
-                      <button className="ghost small" onClick={() => confirm(`Give ${o.name} a new code? The old one stops working. People already in stay.`, 'New code', () => change(o, { new_code: true }))}>New code</button>
+                      <button className="ghost small" onClick={() => confirm(`Give ${o.name} a new code?`, 'The old one stops working. People already in stay.', 'New code', () => change(o, { new_code: true }))}>New code</button>
                     </span>) },
                 ]} />
             )}
           </div>
         )}
       </main>
-      <ConfirmModal open={!!ask} title="Are you sure?" message={ask?.message} confirmText={ask?.confirmText} onConfirm={ask?.onConfirm} onCancel={() => setAsk(null)} />
+      <ConfirmModal open={!!ask} title={ask?.title} message={ask?.message} confirmText={ask?.confirmText} onConfirm={ask?.onConfirm} onCancel={() => setAsk(null)} />
     </div>
   );
 }

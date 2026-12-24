@@ -20,6 +20,7 @@ import Modal from './Modal.jsx';
 import Types from './Types.jsx';
 import { To } from './links.jsx';
 import { Consequences } from './Item.jsx';
+import { Field, Form, Group, More, Option, Part, PasswordInput, PHONE } from './Form.jsx';
 import { capacityOf, DRIVER_TYPE } from './load.jsx';
 import { Face, Pic, MediaModal, useFiles } from './media.jsx';
 
@@ -58,7 +59,7 @@ export default function Admin({ tab, sub, go, focus, formKey, prefill }) {
   useEffect(() => { if (tab !== 'trips' || sub === 'new') setStarted(null); }, [tab, sub]);
   /** `about`: { kind, id } of what is deleted, to show what goes with it. */
   const run = (fn, confirmMsg, about) => async (...a) => {
-    if (confirmMsg) return setAsk({ about, message: confirmMsg, onConfirm: async () => { await exec(fn, a); setAsk(null); } });
+    if (confirmMsg) return setAsk({ about, title: confirmMsg, onConfirm: async () => { await exec(fn, a); setAsk(null); } });
     await exec(fn, a);
   };
 
@@ -69,7 +70,7 @@ export default function Admin({ tab, sub, go, focus, formKey, prefill }) {
       {tab === 'routes' && <Routes d={d} run={run} building={building} setBuilding={setBuilding} />}
       {tab === 'transport' && (sub === 'types' ? <Types types={d.types} buses={d.buses} reload={d.load} go={go} /> : <Buses d={d} run={run} go={go} />)}
       {tab === 'people' && <People d={d} run={run} />}
-      <ConfirmModal open={!!ask} {...(!/^Delete/.test(ask?.message) && { title: 'Are you sure?', confirmText: 'Yes' })} message={ask?.message} onConfirm={ask?.onConfirm} onCancel={() => setAsk(null)}>{ask?.about && <Consequences {...ask.about} />}</ConfirmModal>
+      <ConfirmModal open={!!ask} title={ask?.title} confirmText={/^Delete/.test(ask?.title) ? 'Delete' : 'Yes'} onConfirm={ask?.onConfirm} onCancel={() => setAsk(null)}>{ask?.about && <Consequences {...ask.about} />}</ConfirmModal>
     </div>
   );
 }
@@ -128,11 +129,9 @@ function Buses({ d, run, go }) {
   const place = usePlace();
   const [open, setOpen] = useState(false);
   const [branch, setBranch] = useState(() => homeBranch(place));
-  const [error, setError] = useState('');
   const blank = { name: '', plate: '', icon: 'bus', audience: 'all', type_id: '', default_route_id: '', default_driver_id: '' };
   const kindOptions = (now) => <><option value="">No type</option>{(d.types ?? []).filter((t) => t.status === 'active' || t.id === now).map((t) => <option key={t.id} value={t.id}>{t.name}, {capacityOf(t)}</option>)}</>;
   const [f, setF] = useState(blank);
-  const [adding, setAdding] = useState(false);
   const photos = useFiles('bus');
   const facts = (b) => d.fleet.find((f) => f.id === b.busId) ?? {};
   const soon = d.buses.filter((b) => facts(b).serviceDue != null && facts(b).serviceDue <= Date.now() + 7 * 86_400_000);
@@ -149,7 +148,7 @@ function Buses({ d, run, go }) {
 
   return (
     <div className="page wide-page">
-      <header className="head"><div><h1>Transport</h1><p><button className="link" onClick={() => go('transport/types')}>Transport types</button><span className="hint"> · The usual route and driver are filled in for a new trip.</span></p></div><button onClick={() => { setError(''); setOpen(true); }}>Add a bus</button></header>
+      <header className="head"><div><h1>Transport</h1><p><button className="link" onClick={() => go('transport/types')}>Transport types</button><span className="hint"> · The usual route and driver are filled in for a new trip.</span></p></div><button onClick={() => setOpen(true)}>Add a bus</button></header>
       {soon.length > 0 && <p className="note">Service due: {soon.map((b) => `${b.name}, ${day(facts(b).serviceDue - 1)}`).join('; ')}</p>}
       <Table rows={d.buses} rowKey={(b) => b.busId} detail={(b) => <BusFacts bus={b} f={facts(b)} vendors={d.vendors} save={(body) => patch(b.busId, body)} />} search="Search bus, plate, route or driver" empty="No buses yet. Add the first one."
         phone={{ title: 'name', end: 'now', line: ['plate', 'driver', (b) => b.status && <span className="low">{BUS_STATUS[b.status]?.[1] ?? b.status}</span>, (b) => facts(b).blocked && <span className="low">Trips blocked</span>], pic: (b) => iconOf(b).emoji }}
@@ -175,19 +174,20 @@ function Buses({ d, run, go }) {
           { key: 'x', label: '', cell: (b) => <button className="ghost small" aria-label={`Delete ${b.name}`} onClick={run(() => api(`/admin/buses/${b.busId}`, { method: 'DELETE' }), `Delete ${b.name}?`, { kind: 'bus', id: b.busId })}>✕</button> },
         ]} />
       {media && <MediaModal title={media.name} kind="bus" paper="bus_paper" owner={media.busId} id={photos.of(media.busId)} onChange={photos.reload} onClose={() => setMedia(null)} />}
-      {open && <Modal title="Add a bus" onClose={() => setOpen(false)}><form className="builder" onSubmit={async (e) => {
-        e.preventDefault(); setAdding(true); setError('');
-        try { await api('/admin/buses', { method: 'POST', body: { ...f, branch_id: branch, type_id: num(f.type_id), default_route_id: num(f.default_route_id), default_driver_id: num(f.default_driver_id) } }); setF(blank); setOpen(false); await d.load(); } catch (e2) { setError(e2.message); }
-        setAdding(false);
+      {open && <Modal title="Add a bus" onClose={() => setOpen(false)}><Form submit="Add bus" saving="Adding…" onSave={async () => {
+        await api('/admin/buses', { method: 'POST', body: { ...f, branch_id: branch, type_id: num(f.type_id), default_route_id: num(f.default_route_id), default_driver_id: num(f.default_driver_id) } });
+        setF(blank); setOpen(false); await d.load();
       }}>
-        <div className="pair"><label>Name<input placeholder="Bus 3" value={f.name} onChange={set('name')} required autoFocus /></label><label>Plate<input placeholder="DHAKA-METRO-03" value={f.plate} onChange={set('plate')} required /></label></div>
-        <label>Transport type<select value={f.type_id} onChange={set('type_id')}>{kindOptions()}</select></label>
-        <div className="pair"><label>Icon<select value={f.icon} onChange={set('icon')}>{iconOptions}</select></label><label>For<select value={f.audience} onChange={set('audience')}>{typeOptions}</select></label></div>
-        <div className="pair"><label>Usual route<select value={f.default_route_id} onChange={set('default_route_id')}>{routeOptions}</select></label><label>Usual driver<select value={f.default_driver_id} onChange={set('default_driver_id')}>{driverOptions}</select></label></div>
-        <BranchSelect value={branch} onChange={setBranch} />
-        {error && <div className="error" role="alert">{error}</div>}
-        <div className="row end"><button type="button" className="ghost" onClick={() => setOpen(false)}>Cancel</button><button disabled={adding}>{adding ? 'Adding…' : 'Add bus'}</button></div>
-      </form></Modal>}
+        <Field label="Name" hint="What people call it, on the map and in lists."><input placeholder="e.g. Bus 3" value={f.name} onChange={set('name')} required /></Field>
+        <Field label="Number plate"><input placeholder="e.g. DHAKA-METRO-03" value={f.plate} onChange={set('plate')} required /></Field>
+        <Field label="Transport type" hint="It says how many seats or kilos it carries."><select value={f.type_id} onChange={set('type_id')}>{kindOptions()}</select></Field>
+        <Part title="Usual trip">
+          <p className="help">Filled in for every new trip of this bus. You can change it then.</p>
+          <Field label="Route" optional><select value={f.default_route_id} onChange={set('default_route_id')}>{routeOptions}</select></Field>
+          <Field label="Driver" optional><select value={f.default_driver_id} onChange={set('default_driver_id')}>{driverOptions}</select></Field>
+        </Part>
+        <More title="Icon, passengers and branch"><div className="pair"><Field label="Icon on the map"><select value={f.icon} onChange={set('icon')}>{iconOptions}</select></Field><Field label="Who rides it"><select value={f.audience} onChange={set('audience')}>{typeOptions}</select></Field></div><BranchSelect value={branch} onChange={setBranch} /></More>
+      </Form></Modal>}
     </div>
   );
 }
@@ -274,32 +274,29 @@ function AddDriver({ vendors, onClose, onDone }) {
   const [until, setUntil] = useState('');
   const [vendor, setVendor] = useState('');
   const [branch, setBranch] = useState(() => homeBranch(place));
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
-  async function submit(e) {
-    e.preventDefault();
-    setError(''); setBusy(true);
-    try {
-      await api('/admin/users', { method: 'POST', body: { ...f, role: 'driver', branch_id: branch, driver_type: kind, ...(kind !== 'permanent' && { vendor_id: Number(vendor) || null, access_until: until ? endOfDay(until) : null }) } });
-      onDone(`${f.name} is a driver now. They log in with ${f.email} and the password you chose.`);
-    } catch (e2) { setError(e2.message); setBusy(false); }
+  async function save() {
+    await api('/admin/users', { method: 'POST', body: { ...f, role: 'driver', branch_id: branch, driver_type: kind, ...(kind !== 'permanent' && { vendor_id: Number(vendor) || null, access_until: until ? endOfDay(until) : null }) } });
+    onDone(`${f.name} is a driver now. They log in with ${f.email} and the password you chose.`);
   }
   return (
     <Modal title="Add a driver" onClose={onClose}>
-      <form className="builder" onSubmit={submit}>
-        <div className="pair"><label>Name<input value={f.name} onChange={set('name')} required minLength={2} autoFocus /></label><label>Phone<input type="tel" placeholder="01700000000" value={f.phone} onChange={set('phone')} required /></label></div>
-        <div className="pair"><label>Email<input type="email" value={f.email} onChange={set('email')} required autoComplete="off" /></label><label>Password (8 or more)<input type="password" minLength={8} value={f.password} onChange={set('password')} required autoComplete="new-password" /></label></div>
-        <label>Contract<select value={kind} onChange={(e) => setKind(e.target.value)}><option value="permanent">Permanent, our own driver</option><option value="contract">Contract, from a vendor or on a contract</option><option value="temporary">Temporary, for some days</option></select></label>
-        {kind !== 'permanent' && <div className={vendors.length ? 'pair' : undefined}>
-          {vendors.length > 0 && <label>Vendor<select value={vendor} onChange={(e) => setVendor(e.target.value)}><option value="">No vendor</option>{vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select></label>}
-          <label>Last day of access{kind === 'contract' && ' (optional)'}<input type="date" value={until} onChange={(e) => setUntil(e.target.value)} required={kind === 'temporary'} /></label>
-        </div>}
+      <Form onSave={save} submit="Add driver" saving="Adding…">
+        <p className="help">Do they have an account already? Then let them join with the code, and change their role in the list.</p>
+        <Field label="Name"><input value={f.name} onChange={set('name')} required minLength={2} /></Field>
+        <Field label="Phone" hint="The office calls this number."><input {...PHONE} value={f.phone} onChange={set('phone')} required /></Field>
+        <Part title="Login">
+          <p className="help">Give both to the driver: they log in with them.</p>
+          <Field label="Email"><input type="email" value={f.email} onChange={set('email')} placeholder="e.g. karim@example.com" required autoComplete="off" /></Field>
+          <Field label="Password" hint="8 characters or more"><PasswordInput minLength={8} value={f.password} onChange={set('password')} required autoComplete="new-password" /></Field>
+        </Part>
+        <Group label="How do they work for you?">
+          {[['permanent', 'Permanent', 'Our own driver'], ['contract', 'Contract', 'From a vendor, or on a contract'], ['temporary', 'Temporary', 'For some days. The login ends by itself.']].map(([k, title, more]) => <Option key={k} type="radio" name="contract" title={title} checked={kind === k} onChange={() => setKind(k)}>{more}</Option>)}
+        </Group>
+        {kind !== 'permanent' && vendors.length > 0 && <Field label="Vendor"><select value={vendor} onChange={(e) => setVendor(e.target.value)}><option value="">No vendor</option>{vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select></Field>}
+        {kind !== 'permanent' && <Field label="Last day they can log in" optional={kind === 'contract'}><input type="date" value={until} onChange={(e) => setUntil(e.target.value)} required={kind === 'temporary'} /></Field>}
         <BranchSelect value={branch} onChange={setBranch} />
-        <p className="muted small">Give the driver the email and the password. Someone who already has an account joins with the code; change their role in the list then.</p>
-        {error && <div className="error" role="alert">{error}</div>}
-        <div className="row end"><button type="button" className="ghost" onClick={onClose}>Cancel</button><button disabled={busy}>{busy ? 'Adding…' : 'Add driver'}</button></div>
-      </form>
+      </Form>
     </Modal>
   );
 }
