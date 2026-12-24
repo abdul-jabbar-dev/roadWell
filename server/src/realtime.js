@@ -9,7 +9,7 @@ import { seesView, shutFor } from './sight.js';
 let io = null;
 export const attach = (server) => { io = server; };
 const roomOf = (orgId) => `org:${orgId}`;
-const ridersRoom = (user) => `org:${user.orgId}:riders:${shutFor(user)}`; // nor are riders: those who see the same are together, see sight.js
+const ridersRoom = (user, view) => `org:${user.orgId}:riders:${shutFor(user)}${view ? `|${view.key}` : ''}`; // nor are riders: those who see the same are together, see sight.js
 const driversRoom = (orgId) => `org:${orgId}:drivers`; // nor are drivers
 const scopedRoom = (orgId) => `org:${orgId}:scoped`; // people of some branches only: they are never in the room above
 
@@ -24,10 +24,27 @@ function forBranches(user, event, data) {
   return null;
 }
 
-/** The same for a rider. */
-function forRider(user, event, data) {
-  if (event === 'buses:snapshot') return [data.filter((b) => seesView(user, b))];
-  if (event === 'bus:update') return seesView(user, data) ? [data] : null;
+// A rider looks at one route, or at the few that pass their stop, and hears only of the vehicles there: the app says what it
+// shows, { routes: [ids], trips: [ids] }, and says it again when that changes. An older page does not, and hears of all.
+const MOST_VIEWED = 60;
+function viewOf(v) {
+  if (!v || typeof v !== 'object') return null;
+  const ids = (list) => [...new Set(Array.isArray(list) ? list.slice(0, MOST_VIEWED).filter((n) => Number.isSafeInteger(n) && n > 0) : [])].sort((a, b) => a - b);
+  const routes = ids(v.routes), trips = ids(v.trips);
+  return { routes: new Set(routes), trips: new Set(trips), key: `${routes}/${trips}` };
+}
+const inView = (view, b) => !view || view.routes.has(b.routeId) || view.trips.has(b.trip?.id);
+const busesIn = (user, view) => busesFor(user).filter((b) => inView(view, b));
+
+/** The same for the riders of one room: { user, view, had: the vehicles they were told of }. */
+function forRider(who, event, data) {
+  const { user, view } = who;
+  if (event === 'buses:snapshot') { const some = data.filter((b) => seesView(user, b) && inView(view, b)); who.had = new Set(some.map((b) => b.busId)); return [some]; }
+  if (event === 'bus:update') {
+    if (!seesView(user, data)) return null;
+    if (inView(view, data)) { who.had.add(data.busId); return [data]; }
+    return who.had.delete(data.busId) ? [data] : null; // it has left what they look at: told once, or it would stand there for good
+  }
   return ['config:changed', 'waiting'].includes(event) ? [data] : null;
 }
 
@@ -51,7 +68,7 @@ function toPages(room, event, data) {
   if (has(asBytes(room))) io.to(asBytes(room)).emit('zip', zip([event, data]));
 }
 /** To one page. */
-const toPage = (socket, event, data) => (socket.data.zips ? socket.emit('zip', zip([event, data])) : socket.emit(event, data));
+const toPage = (socket, event, ...data) => (socket.data.zips ? socket.emit('zip', zip([event, ...data])) : socket.emit(event, ...data));
 const queued = new Map(); // room, or the id of one connection -> { buses: bus id -> { view, since, due }, pace, next: when movements are told again, at, timer }
 /** `pace`: movements of all vehicles go together, this long after the last time. Without it, it is news and goes at the next half second. */
 function queue(target, view, pace = 0) {
@@ -89,11 +106,11 @@ function send(room, event, data) {
 }
 
 // The rooms of the riders of an organization, each with one of its riders: what this one sees, the others there see too.
-const riderRooms = new Map(); // organization -> room -> rider
+const riderRooms = new Map(); // organization -> room -> { user, view, had }
 function seat(socket) {
-  const user = socket.data.user, room = ridersRoom(user);
+  const { user, view } = socket.data, room = ridersRoom(user, view);
   if (!riderRooms.has(user.orgId)) riderRooms.set(user.orgId, new Map());
-  if (!riderRooms.get(user.orgId).has(room)) riderRooms.get(user.orgId).set(room, user);
+  if (!riderRooms.get(user.orgId).has(room)) riderRooms.get(user.orgId).set(room, { user, view, had: new Set(busesIn(user, view).map((b) => b.busId)) });
   return room;
 }
 function roomsOfRiders(orgId) {
@@ -112,15 +129,35 @@ export function reseat(orgId) {
   }
 }
 
+/** One rider goes to the room for what they see now, and gets what is there. */
+function moveTo(socket) {
+  const old = [...socket.rooms].find((r) => r.startsWith(`org:${socket.data.user.orgId}:riders:`)), now = seat(socket) + (socket.data.zips ? '*' : socket.data.batch ? '+' : '');
+  if (old === now) return;
+  if (old) socket.leave(old);
+  socket.join(now);
+  toPage(socket, 'buses:snapshot', busesIn(socket.data.user, socket.data.view), true); // true: other vehicles than before, and those that are missing have not ended
+}
+/** What one rider may see has changed, and nothing for anybody else. */
+export const reseatUser = (userId) => { for (const s of socketsOf(userId)) if (isRider(s.data.user)) moveTo(s); };
+const VIEW_MS = 300; // somebody who taps through the routes: the last one counts
+/** The page shows something else now. */
+export function lookAt(socket, view) {
+  if (!isRider(socket.data.user)) return;
+  socket.data.view = viewOf(view);
+  if (socket.data.looking) return;
+  const wait = Math.max(0, (socket.data.lookedAt ?? 0) + VIEW_MS - Date.now());
+  socket.data.looking = setTimeout(() => { socket.data.looking = null; socket.data.lookedAt = Date.now(); if (socket.connected) moveTo(socket); }, wait);
+}
+
 /** A new connection: it hears its own organization, or its own branches, and nothing else. */
 export function welcome(socket) {
-  const user = socket.data.user;
+  const user = socket.data.user, view = socket.data.view = isRider(user) ? viewOf(socket.handshake.auth?.view) : null;
   const room = isScoped(user) ? scopedRoom(user.orgId) : isRider(user) ? seat(socket) : user.role === 'driver' ? driversRoom(user.orgId) : roomOf(user.orgId);
   const batch = socket.data.batch = !!socket.handshake.auth?.batch, zips = socket.data.zips = batch && socket.handshake.query.z === '1';
   socket.join([zips ? asBytes(room) : batch ? together(room) : room, `user:${user.id}`]);
   // With how long ago that was: a page that began loading after it has nothing to load again.
   socket.emit('config:now', versionOf(user.orgId), Date.now() - (changedAt.get(user.orgId) ?? BOOT));
-  const first = () => [['buses:snapshot', busesFor(user)], ['waiting', waitingFor(user)], ...(isRider(user) ? [] : [['spots', spotsFor(user)], ['riders', ridersFor(user)]])];
+  const first = () => [['buses:snapshot', busesIn(user, view)], ['waiting', waitingFor(user)], ...(isRider(user) ? [] : [['spots', spotsFor(user)], ['riders', ridersFor(user)]])];
   if (!zips) return first().forEach((news) => socket.emit(...news));
   if (isScoped(user)) return socket.emit('zip', zip(...first()));
   // After a restart hundreds come in a moment. Everybody in this room sees the same, so it is made once for those of the same 50 ms.
@@ -163,7 +200,7 @@ export function toOrg(orgId, event, data) {
     changedAt.set(orgId, Date.now());
   }
   if (event === 'config:changed') { data = versionOf(orgId); forgetAnswers(); }
-  const moved = event === 'bus:update', riders = roomsOfRiders(orgId).flatMap(([room, user]) => { const some = forRider(user, event, data); return some ? [[room, ...some]] : []; });
+  const moved = event === 'bus:update', riders = roomsOfRiders(orgId).flatMap(([room, who]) => { const some = forRider(who, event, data); return some ? [[room, ...some]] : []; });
   if (moved) {
     const state = stateOf(data), own = `user:${data.driverId}`;
     move(roomOf(orgId), data, state, 0);

@@ -806,3 +806,5 @@ fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; } legend {
 .deliveries { display: grid; gap: 8px; padding-top: 0; } .deliveries > button { display: flex; justify-content: space-between; align-items: center; gap: 12px; text-align: start; } .deliveries > button > span { display: grid; min-width: 0; } .deliveries small { color: var(--muted); font-weight: 400; }
 .box > label:not([class]) { display: grid; gap: 4px; margin-top: 10px; } .box > .check { display: flex; align-items: center; gap: 8px; margin: 12px 0 4px; }
 @media (max-width: 760px) { .cross { right: 72px; max-width: none; font-size: 13px; } }
+.route-link { display: grid; gap: 8px; justify-items: start; margin: 12px 0; padding: 12px 0; border-block: 1px solid var(--line); } .route-link p { margin: 0; } .route-link input { width: 100%; }
+.link-note { position: absolute; inset: 10px 10px auto; z-index: 1200; display: flex; align-items: center; justify-content: space-between; gap: 10px; max-width: 520px; margin: 0 auto; }

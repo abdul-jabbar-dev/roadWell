@@ -62,26 +62,39 @@ function seen(b, had) {
  * not when a trip ends: this tells it at once, without asking. A trip that goes on with another vehicle is not over.
  */
 const ran = new Set();
+let gone = new Set(); // those that ended while the rider looked at other routes
 function ended(buses) {
   const now = new Set();
-  for (const b of buses.values()) if (b.trip) { now.add(b.trip.id); ran.add(b.trip.id); }
-  const over = [...ran].filter((id) => !now.has(id)), before = live.get().over;
+  for (const b of buses.values()) if (b.trip) { now.add(b.trip.id); ran.add(b.trip.id); gone.delete(b.trip.id); }
+  const over = [...new Set([...gone, ...[...ran].filter((id) => !now.has(id))])], before = live.get().over;
   return over.length === before.length && over.every((id, i) => id === before[i]) ? before : over;
 }
 function draw() {
   drawing = null;
   const buses = new Map(live.get().buses), list = waits;
   waits = [];
-  for (const b of list) { if (b.guest && !b.trip) buses.delete(b.busId); else buses.set(b.busId, seen(b, buses.get(b.busId))); }
+  for (const b of list) { if ((b.guest && !b.trip) || !looksAt(b)) buses.delete(b.busId); else buses.set(b.busId, seen(b, buses.get(b.busId))); }
   live.set({ buses, over: ended(buses) });
   more.me?.();
 }
 function moved(list) { waits.push(...list); drawing ??= setTimeout(draw, DRAW_MS); }
 
+/**
+ * What a rider looks at: { routes: [ids], trips: [ids] }. The server tells of the vehicles there and of no others, which saves
+ * internet and battery. Null, in the driver app: of all.
+ */
+let looking = null, told = ''; // told: what the server was asked for, and what the vehicles here belong to
+const looksAt = (b) => !looking || looking.routes.includes(b.routeId) || looking.trips.includes(b.trip?.id);
+const others = (key) => { told = key; gone = new Set(live.get().over); ran.clear(); }; // a vehicle that is missing now has not ended its trip
+export function lookAt(view) {
+  looking = view;
+  if (socket?.connected) say();
+}
+function say() { if (JSON.stringify(looking) !== told) { told = JSON.stringify(looking); socket.emit('view', looking); } }
 function connect() {
   if (socket || !signedIn() || !isAwake() || live.get().me?.blocked) return;
-  const s = socket = io(SERVER, { auth: (cb) => token().then((t) => cb({ token: t, batch: 1 }), () => cb({ token: null })), transports: ['websocket', 'polling'], tryAllTransports: true, timeout: 20_000, ...RETRY });
-  s.on('connect', () => live.set({ linked: true }));
+  const s = socket = io(SERVER, { auth: (cb) => token().then((t) => { if (JSON.stringify(looking) !== told) others(JSON.stringify(looking)); cb({ token: t, batch: 1, ...(looking && { view: looking }) }); }, () => cb({ token: null })), transports: ['websocket', 'polling'], tryAllTransports: true, timeout: 20_000, ...RETRY });
+  s.on('connect', () => { live.set({ linked: true }); if (looking) say(); });
   s.on('disconnect', (why) => { live.set({ linked: false }); if (why === 'io server disconnect') { reloadMe().catch(() => {}); setTimeout(() => socket === s && s.connect(), 1500); } });
   s.on('connect_error', (e) => {
     if (e.message === 'no_entry') reloadMe().catch(() => {});
@@ -90,7 +103,7 @@ function connect() {
   // The server names the state of its lists. The same as last time means that nothing was missed.
   const now = (v) => { if (known !== undefined && known !== v) { again(); reloadMe().catch(() => {}); } known = v; };
   s.on('config:now', now); s.on('config:changed', now);
-  s.on('buses:snapshot', (list) => { const had = live.get().buses; waits = []; const buses = new Map(list.filter((b) => b.trip || !b.guest).map((b) => [b.busId, seen(b, had.get(b.busId))])); live.set({ buses, over: ended(buses) }); more.me?.(); });
+  s.on('buses:snapshot', (list, other) => { if (other) others(told); const had = live.get().buses; waits = []; const buses = new Map(list.filter((b) => b.trip || !b.guest).map((b) => [b.busId, seen(b, had.get(b.busId))])); live.set({ buses, over: ended(buses) }); more.me?.(); });
   s.on('bus:update', (b) => moved([b])); s.on('bus:updates', moved);
   s.on('waiting', (waiting) => live.set({ waiting }));
   more.connect?.(s);
@@ -127,7 +140,7 @@ Network.addNetworkStateListener(network);
 Network.getNetworkStateAsync().then(network, () => {});
 
 onRefused(() => { reloadMe().catch(() => {}); });
-onSession(() => { close(); known = undefined; ran.clear(); live.set({ expired: false, over: [] }); remember(); if (signedIn()) { connect(); reloadMe().catch(() => {}); } });
+onSession(() => { close(); known = undefined; ran.clear(); gone.clear(); live.set({ expired: false, over: [] }); remember(); if (signedIn()) { connect(); reloadMe().catch(() => {}); } });
 /** The app is on the screen for the first time. */
 export function begin() { connect(); if (signedIn()) reloadMe().catch(() => {}); }
 

@@ -19,6 +19,7 @@ import { baseOf, orgOf, orgByCode, loadOrgs, newJoinCode } from './orgs.js';
 import { toOrg, busUpdate, dropUser } from './realtime.js';
 import { may, permissions, isScoped, inScope, canSee, scopeSql, busesFor, ridersFor, riderDetailFor, isRider, forRiders, audienceOf } from './scope.js';
 import { seesRoute, seesTrip } from './sight.js';
+import { routeByLink, openRoute } from './sight-api.js';
 import { TRIP_TYPES, fillTrip, phoneSeats } from './transport.js';
 import { shared } from './answers.js';
 import { routeRules } from './rules.js';
@@ -125,17 +126,24 @@ api.post('/auth/login', localOnly, async (req, res) => {
 });
 
 // The code on the poster or from the admin. It only asks: an admin still has to let the person in.
+// The code of a route's link does the same, and shows that route: at once to who is in already.
 api.post('/join', requireAuth(['rider'], { outside: true }), rateLimit({ windowMs: 15 * 60_000, limit: 10, keyGenerator: (r) => String(r.user.id) }), async (req, res) => {
   const d = parse(z.object({ code: z.string().trim().toUpperCase().min(4).max(20) }), req.body, res);
   if (!d) return;
-  if (req.user.orgId != null && req.user.status === 'active') return res.status(409).json({ error: 'You already belong to an organization' });
-  const branch = orgByCode(d.code) ? null : await get('SELECT id, org_id FROM branches WHERE join_code = ?', d.code);
+  const route = await routeByLink(d.code), inside = req.user.orgId != null && req.user.status === 'active';
+  if (inside && route?.org_id === req.user.orgId) {
+    if (noEntry(req.user) || !(await openRoute(route, req.user.id))) return res.status(403).json({ error: 'The office does not show you this route. Ask them.' });
+    return res.json({ ok: true, route: { id: route.id, name: route.name } });
+  }
+  if (inside) return res.status(409).json({ error: 'You already belong to an organization' });
+  const branch = orgByCode(d.code) ? null : route ? { id: route.branch_id, org_id: route.org_id } : await get('SELECT id, org_id FROM branches WHERE join_code = ?', d.code);
   const org = branch ? orgOf(branch.org_id) : orgByCode(d.code);
   if (!org || org.status !== 'active') return res.status(404).json({ error: 'No organization has this code. Check it with your admin.' });
   await run("UPDATE users SET org_id = ?, branch_id = ?, status = 'pending', member_id = NULL WHERE id = ?", org.id, branch?.id ?? null, req.user.id);
+  if (route) await openRoute(route, req.user.id); // theirs as soon as they are let in
   forgetSessions();
   toOrg(org.id, 'config:changed');
-  res.json({ ok: true, org: { name: org.name } });
+  res.json({ ok: true, org: { name: org.name }, ...(route && { route: { id: route.id, name: route.name } }) });
 });
 
 // Someone with an account and no organization starts their own, with the free trial, and becomes its first admin.

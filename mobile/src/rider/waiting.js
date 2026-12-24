@@ -45,7 +45,7 @@ async function tick() {
   const { ride } = store.get(), at = placed(), buses = running(), now = Date.now();
   if (ride) {
     const bus = liveNow().linked && liveNow().buses.get(ride.busId);
-    if (bus && bus.trip?.id !== ride.tripId) { setRide(null); forget(); return; } // its trip is over
+    if ((bus && bus.trip?.id !== ride.tripId) || liveNow().over.includes(ride.tripId)) { setRide(null); forget(); return; } // its trip is over
   }
   const near = !!at && !ride && besideBus(at, buses);
   seen = near ? seen + 1 : 0;

@@ -333,6 +333,14 @@ CREATE TABLE IF NOT EXISTS sight (
   show_to TEXT NOT NULL DEFAULT '[]', hide_from TEXT NOT NULL DEFAULT '[]', -- ids of riders
   PRIMARY KEY (kind, ref_id)
 );
+-- The link of a route: who opens it sees the route from then on (sight.js). No row: it has none.
+CREATE TABLE IF NOT EXISTS route_links (
+  route_id BIGINT PRIMARY KEY REFERENCES routes(id) ON DELETE CASCADE,
+  org_id BIGINT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  code TEXT NOT NULL UNIQUE,
+  created_at BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_route_links_org ON route_links(org_id);
 CREATE TABLE IF NOT EXISTS trip_events (
   org_id BIGINT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
   trip_id BIGINT NOT NULL, bus_id BIGINT NOT NULL, driver_id BIGINT NOT NULL,
@@ -680,6 +688,7 @@ ALTER TABLE trip_track ENABLE ROW LEVEL SECURITY;
 ALTER TABLE sight ENABLE ROW LEVEL SECURITY;
 ALTER TABLE riding ENABLE ROW LEVEL SECURITY;
 ALTER TABLE duties ENABLE ROW LEVEL SECURITY;
+ALTER TABLE route_links ENABLE ROW LEVEL SECURITY;
 
 -- Nothing of ours is asked through Supabase's own API, so its public roles need no rights at all: a second lock behind row level security.
 DO $$ BEGIN

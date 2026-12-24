@@ -1,21 +1,21 @@
 // What the rider's screens show beside the common things: the lines, and what the rider chose for good.
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { kept } from '../common/api.js';
 import { linesOf } from '../common/line.js';
 import { withEnded } from '../common/ended.js';
-import { liveNow, useGet, useLive } from '../common/live.js';
+import { liveNow, lookAt, useGet, useLive } from '../common/live.js';
 import { getPrefs, setPref, usePref } from '../common/prefs.js';
 import { useShown } from '../common/Shell.jsx';
 import { createStore } from '../common/store.js';
 import { hereNow, useHere } from './here.js';
-import { look } from './pick.js';
+import { look, viewOf } from './pick.js';
 import { useCross, wayNow } from './cross.js';
 import { riding, useWaiting } from './waiting.js';
 
 export * from '../common/live.js';
 
-/** Where in the app the rider is. `focus`: the trip to show on the map. `picked`: tapped in the list of what is near. */
-export const nav = createStore({ tab: 'home', focus: null, picking: false, picked: null });
+/** Where in the app the rider is. `focus`: the trip to show on the map. `picked`: tapped in the list of what is near. `peek`: looked at for a moment, { stop } or { trip: id }. */
+export const nav = createStore({ tab: 'home', focus: null, picking: false, picked: null, peek: null });
 export const goTo = (tab, more = {}) => nav.set({ tab, ...more });
 
 let last = {}; // the same answers give the same lines, so that nothing is worked out twice
@@ -37,6 +37,16 @@ export function useLook() {
   const on = useWaiting((s) => !!s.ride), asked = useCross((s) => s.way), way = usePref('cross') === 'real' ? asked : null;
   const seen = useMemo(() => look({ lines: l.lines, routes: l.routes, trips: l.trips, buses: [...buses.values()], here, route, stopId, picked, walk, riding: on, way }), [l.lines, l.routes, l.trips, buses, here, route, stopId, picked, walk, on, way]);
   return { ...l, ...seen, here, route, every: [...buses.values()] };
+}
+/** Tells the server what is on the screen, so that it sends that and nothing else. It draws nothing. */
+export const NOTHING = { routes: [], trips: [] };
+export function Looking() {
+  const l = useLines(), here = useHere((s) => s.at), route = usePref('route') ?? null, stopId = usePref('stop') ?? null, picked = nav.use((s) => s.picked), focus = nav.use((s) => s.focus?.trip), peek = nav.use((s) => s.peek), ride = useWaiting((s) => s.ride?.tripId), waits = useWaiting((s) => s.tripId);
+  // Without the vehicles: where I am and what I chose say which stop it is.
+  const { stop } = useMemo(() => look({ lines: l.lines, routes: l.routes, trips: l.trips, buses: [], here, route, stopId, picked, walk: 0, riding: ride != null }), [l.lines, l.routes, l.trips, here, route, stopId, picked, ride]);
+  const view = JSON.stringify(viewOf({ lines: l.lines, routes: l.routes, route, stop, at: peek?.stop, trips: [focus, peek?.trip, ride, waits] }));
+  useEffect(() => { lookAt(JSON.parse(view)); }, [view]);
+  return null;
 }
 /** The same, without a screen: for the alert. */
 export function lookNow() {

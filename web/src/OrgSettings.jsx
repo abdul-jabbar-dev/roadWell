@@ -6,6 +6,7 @@ import { PickPicture } from './media.jsx';
 import Calendar from './Calendar.jsx';
 import { DutySettings } from './Duty.jsx';
 import { OrgRules } from './Rules.jsx';
+import { RoutesSeen } from './Sight.jsx';
 import ConfirmModal from './ConfirmModal.jsx';
 
 export default function OrgSettings({ user, refresh }) {
@@ -30,6 +31,7 @@ export default function OrgSettings({ user, refresh }) {
       </form>
       <section className="box"><h2>Logo</h2><p className="muted">Your riders, drivers and team see it at the top of the app.</p><PickPicture kind="logo" id={user.logo} label="Logo" onChange={refresh} /></section>
       {d?.joinCode && <JoinCode code={d.joinCode} who="Riders who belong to no branch enter it, then wait until somebody lets them in. Each branch has its own code too." onNew={() => setAsk(true)} />}
+      <RoutesSeen />
       <section className="box setting"><div><h2>Money</h2><p>Off: Routewell is about transport and tracking only. On: also what trips cost, fuel, vendor prices and penalties, and cash on delivery. Drivers get buttons for fuel, tolls, traffic cases and repairs on their page. Turning it off deletes nothing.</p></div><label className="check"><input type="checkbox" checked={!!org.costs} onChange={(e) => patch({ costs: e.target.checked })} />Show costs</label></section>
       <section className="box setting"><div><h2>Secure parcels (OTP)</h2><p>On: a new parcel gets a code that only its receiver knows, and the driver must type it to hand it over. Off: the driver just writes the amount. You can choose differently for each parcel.</p></div><label className="check"><input type="checkbox" checked={!!org.secureParcels} onChange={(e) => patch({ secure_parcels: e.target.checked })} />Ask for the code</label></section>
       {d?.duty && <DutySettings duty={d.duty} save={patch} />}

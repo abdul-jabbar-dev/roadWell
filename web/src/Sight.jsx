@@ -6,6 +6,8 @@ import { usePlace } from './place.jsx';
 import { useLiveBuses } from './useLiveBuses.jsx';
 import { Check } from './Form.jsx';
 import { To } from './links.jsx';
+import { routeLinkOf } from './routeLink.js';
+import ConfirmModal from './ConfirmModal.jsx';
 
 const RIGHT = { route: 'routes', bus: 'buses', trip: 'trips' }, WORD = { route: 'route', bus: 'vehicle', trip: 'trip' };
 const SAYS = [['show', 'Sees it'], ['hide', 'Does not see it']];
@@ -25,6 +27,54 @@ function FindRider({ not, onPick }) {
   );
 }
 
+/** The link that opens a private route: for a group that nobody wants to add one by one. */
+function RouteLink({ id, link, edit, onChange }) {
+  const [copied, setCopied] = useState(false), [ask, setAsk] = useState(null), [error, setError] = useState('');
+  const set = async (on) => { setError(''); try { await api(`/admin/sight/route/${id}/link`, { method: 'PUT', body: { on } }); await onChange(); } catch (e) { setError(e.message); } setAsk(null); };
+  const copy = () => navigator.clipboard?.writeText(routeLinkOf(link)).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); }).catch(() => {});
+  if (!link && !edit) return null;
+  return (
+    <div className="route-link">
+      <strong>Link of this route</strong>
+      {error && <div className="error" role="alert">{error}</div>}
+      <p className="muted small">{link ? 'A rider who opens it sees this route from then on. Somebody new must still be let in by you.' : 'Send one link to a whole group, instead of adding each rider here.'}</p>
+      {link ? <>
+        <input readOnly aria-label="Link of this route" value={routeLinkOf(link)} onFocus={(e) => e.target.select()} />
+        <div className="row wrap"><button type="button" onClick={copy}>{copied ? 'Copied' : 'Copy link'}</button>{edit && <><button type="button" className="ghost" onClick={() => setAsk('new')}>New link</button><button type="button" className="ghost" onClick={() => setAsk('off')}>Turn off</button></>}</div>
+      </> : <button type="button" className="ghost" onClick={() => set(true)}>Make a link</button>}
+      <ConfirmModal open={!!ask} title={ask === 'new' ? 'Make a new link?' : 'Turn the link off?'} danger={false} confirmText={ask === 'new' ? 'Make a new link' : 'Turn off'} message="The old link stops working at once. Who sees the route already keeps it." onCancel={() => setAsk(null)} onConfirm={() => set(ask === 'new')} />
+    </div>
+  );
+}
+
+const OTHERS = { route: [['all', 'Open to all'], ['none', 'Private']] }, OTHER = [['all', 'Every rider'], ['none', 'Only chosen riders']];
+const ruleBody = ({ others, hideNew, people }, was) => ({ others, hideNew, show: people.filter((p) => p.says === 'show').map((p) => p.id), hide: people.filter((p) => p.says === 'hide').map((p) => p.id), knew: was.people.map((p) => p.id) });
+
+/** In the settings: every route, open to all riders or private. */
+export function RoutesSeen() {
+  const { can } = usePlace(), { data, error, setError, reload } = useGet('/admin/sight/routes'), [busy, setBusy] = useState(null), edit = can('routes');
+  const set = async (id, others) => {
+    setBusy(id); setError('');
+    try { const p = `/admin/sight/route/${id}`, was = await api(p); await api(p, { method: 'PUT', body: ruleBody({ ...was, others }, was) }); await reload(); } catch (e) { setError(e.message); }
+    setBusy(null);
+  };
+  if (!data?.length) return null;
+  const say = (r) => (r.others === 'all' ? 'Every rider sees it' : `${r.chosen ? `${r.chosen} ${r.chosen === 1 ? 'rider sees' : 'riders see'} it` : 'No rider sees it yet'}${r.link ? ', and who opens its link' : ''}`);
+  return (
+    <section className="box">
+      <h2>Who sees which route</h2>
+      <p className="muted">Open to all: every rider of your organization. Private: only riders you choose, or who have the link of the route. Press a route to choose riders or to get its link.</p>
+      {error && <div className="error" role="alert">{error}</div>}
+      {data.map((r) => (
+        <div className="need rider-line" key={r.id}>
+          <div><To kind="route" id={r.id}><strong>{r.name}</strong></To><span>{say(r)}</span></div>
+          <select aria-label={`Who sees ${r.name}`} disabled={!edit || busy != null} value={r.others} onChange={(e) => set(r.id, e.target.value)}>{OTHERS.route.map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>
+        </div>
+      ))}
+    </section>
+  );
+}
+
 /** On the page of a route, vehicle or trip. */
 export function WhoSees({ kind, id }) {
   const { can } = usePlace(), { data, error, setError, reload } = useGet(`/admin/sight/${kind}/${id}`), edit = can(RIGHT[kind]);
@@ -33,7 +83,7 @@ export function WhoSees({ kind, id }) {
   const save = async (more) => {
     const next = { ...data, ...more };
     setError('');
-    try { await api(`/admin/sight/${kind}/${id}`, { method: 'PUT', body: { others: next.others, hideNew: next.hideNew, show: next.people.filter((p) => p.says === 'show').map((p) => p.id), hide: next.people.filter((p) => p.says === 'hide').map((p) => p.id) } }); await reload(); } catch (e) { setError(e.message); }
+    try { await api(`/admin/sight/${kind}/${id}`, { method: 'PUT', body: ruleBody(next, data) }); await reload(); } catch (e) { setError(e.message); }
   };
   return (
     <section className="box">
@@ -42,10 +92,11 @@ export function WhoSees({ kind, id }) {
       {goods
         ? <p className="muted">Riders do not see parcels. Choose a rider to show {kind === 'trip' ? 'this trip' : `the parcel trips of this ${word}`} to them: only the way and the times.</p>
         : <>
-          <div className="seg" role="group" aria-label="Who sees it">{[['all', 'Every rider'], ['none', 'Only chosen riders']].map(([k, t]) => <button key={k} type="button" disabled={!edit} className={others === k ? 'on' : ''} aria-pressed={others === k} onClick={() => save({ others: k })}>{t}</button>)}</div>
+          <div className="seg" role="group" aria-label="Who sees it">{(OTHERS[kind] ?? OTHER).map(([k, t]) => <button key={k} type="button" disabled={!edit} className={others === k ? 'on' : ''} aria-pressed={others === k} onClick={() => save({ others: k })}>{t}</button>)}</div>
           {!only && <Check checked={hideNew} disabled={!edit} onChange={(e) => save({ hideNew: e.target.checked })}>Hide from new riders</Check>}
-          <p className="muted small">{only ? people.some((p) => p.says === 'show') ? `Nobody else sees this ${word}.` : 'Nobody is chosen yet, so no rider sees it.' : hideNew ? 'Who joins from now on does not see it, until you add them here or switch this off.' : `Add a rider here to hide this ${word} from them.`}</p>
+          <p className="muted small">{only ? people.some((p) => p.says === 'show') ? `Only the riders below see this ${word}.` : 'Nobody is chosen yet, so no rider sees it.' : hideNew ? 'Who joins from now on does not see it, until you add them here or switch this off.' : `Add a rider here to hide this ${word} from them.`}</p>
         </>}
+      {kind === 'route' && !goods && (only || data.link) && <RouteLink id={id} link={data.link} edit={edit} onChange={reload} />}
       {people.map((p) => (
         <div className="need rider-line" key={p.id}>
           <div><To kind="person" id={p.id}><strong>{p.name}</strong></To><span>{p.memberId ?? p.email}</span></div>

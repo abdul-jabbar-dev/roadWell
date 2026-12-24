@@ -141,6 +141,10 @@ With such a type the office may also write what the vehicle is going to carry (`
 
 **Riders and parcels.** Parcel and charter trips are not shown to riders, in lists or in live messages (`forRiders` in `scope.js`). A rider sees which seats are taken, not by whom. A driver sees only the parcels of their own trips, and never the receiver's code. `test/transport.test.js` tries these.
 
+**Which riders see a route.** `sight.js` holds a rule for a route, a vehicle or a trip; without one every rider of the organization sees it. A route is open to all or private (`others`). A private one is seen by chosen riders and by those who opened its link (`route_links`, `https://…/#route/<code>`): opening it only adds the rider to the list of the chosen. The link lets nobody into the organization. A stranger asks to join with it, as with the code of the organization, and has the route once the office lets them in. The code is told to nobody but those who may change routes. `test/routes-seen.test.js` tries these.
+
+**Live only for what is looked at.** The rider app says which routes and trips are on its screen (`view` in the login of the socket, and as a message when it changes), and hears of the vehicles there and of no others. The server puts riders with the same view in one room. A route is the unit on purpose: with MQTT it would be the topic. A page that says nothing, as the web page and older apps do, hears of every vehicle it may see.
+
 **Pictures and papers.** Logo, faces, vehicle photos, vehicle and driver papers, payment receipts and proof of earlier deliveries all lie in one private bucket, `media`.
 
 - `server/src/files.js` stores the bytes: over **S3** when `S3_*` is set (Supabase, Cloudflare R2, AWS and others), else with Supabase's secret key into the same bucket, else on disk with SQLite. Moving to another provider is a change of settings and a copy of the files.

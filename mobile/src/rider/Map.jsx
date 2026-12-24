@@ -35,6 +35,7 @@ function TheMap() {
   const strong = useMemo(() => all_(main.map((l) => [l, pathOf(l)]).filter(([, p]) => p.length > 1).map(([l, p]) => geo(p, { color: l.color ?? '#5666b0', edge: darker(l.color ?? '#5666b0') }))), [main]);
   const weak = useMemo(() => all_(others.map((l) => [l, pathOf(l)]).filter(([, p]) => p.length > 1).map(([l, p]) => geo(p, { color: l.color ?? '#5666b0' }))), [others]);
   const dots = useMemo(() => all_(others.flatMap((l) => l.stops).map((s) => ({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [s.lng, s.lat] } }))), [others]);
+  useEffect(() => { nav.set({ peek: tapped?.stop ? { stop: tapped.stop } : null }); return () => nav.set({ peek: null }); }, [tapped?.stop]); // eslint-disable-line -- a stop of another route: live while it is open
   const afoot = !!v.here && !!v.walkTo && metres(v.here, v.walkTo) < WALKED_M, asked = useCross((s) => s.way), byReal = usePref('cross') === 'real', left = afoot && byReal ? wayLeft(asked, v.here, v.walkTo) : null, found = left ? asked : null;
   const walk = useMemo(() => (afoot && !byReal ? dashes(v.here, v.walkTo) : line_(found && [...found.path, [v.walkTo.lat, v.walkTo.lng]])), [afoot, found, byReal, v.here, v.walkTo?.lat, v.walkTo?.lng]); // eslint-disable-line
 
