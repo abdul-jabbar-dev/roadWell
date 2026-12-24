@@ -21,7 +21,7 @@ const StopTable = ({ stops }) => (!stops.length ? <p className="muted">No stop p
 ));
 
 const WHAT = {
-  pause: 'Paused', skip: 'Skipped a stop', end: 'Driver ended the trip', status: 'Bus status', net_lost: 'Internet lost', net_back: 'Internet back',
+  pause: 'Paused', skip: 'Skipped a stop', end: 'Driver ended the trip', status: 'Bus status', net_lost: 'Internet lost', net_back: 'Internet back', speeding: 'Too fast',
   gps_lost: 'GPS lost', gps_back: 'GPS back', restarted: 'App or phone restarted',
 };
 const kmh = (ms) => (ms == null ? '—' : `${Math.round(ms * 3.6)} km/h`);
@@ -31,7 +31,7 @@ const Activity = ({ trip }) => (trip.topSpeed == null && !trip.events?.length ? 
     {trip.events.length > 0 && (
       <table className="inner">
         <thead><tr><th>Time</th><th>Activity</th></tr></thead>
-        <tbody>{trip.events.map((e) => <tr key={`${e.ts}-${e.type}`}><td>{fmtTime(e.ts)}</td><td>{WHAT[e.type] ?? e.type}{e.type === 'status' ? `: ${e.value ?? 'cleared'}` : ''}</td></tr>)}</tbody>
+        <tbody>{trip.events.map((e) => <tr key={`${e.ts}-${e.type}`}><td>{fmtTime(e.ts)}</td><td>{WHAT[e.type] ?? e.type}{e.type === 'status' ? `: ${e.value ?? 'cleared'}` : e.type === 'speeding' ? `: ${e.value} km/h` : ''}</td></tr>)}</tbody>
       </table>
     )}
   </>

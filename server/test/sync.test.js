@@ -101,3 +101,22 @@ test('a phone whose clock is set back an hour goes on moving the bus, and its po
   assert.equal(lat(), 23.806, 'not thrown away as older');
   assert.ok((await db.get('SELECT COUNT(*) AS n FROM trip_path WHERE trip_id = ? AND phone_ts < ?', t, now - 1_800_000)).n >= 1, 'stored too');
 });
+
+test('driving too fast for 10 seconds is seen by the server and written down, by the organization\'s limit', async () => {
+  const t = 6;
+  await db.run("INSERT INTO users (id,org_id,name,email,role) VALUES (6,1,'D','d6@x','driver')");
+  await db.run("INSERT INTO buses (id,org_id,name,plate,route_id,driver_id) VALUES (6,1,'Bus 6','P6',1,6)");
+  await db.run('INSERT INTO dispatches (id,org_id,route_id,bus_id,driver_id,created_at,start_at,expected_end) VALUES (6,1,1,6,6,?,?,?)', now - 6e5, now - 6e5, now + 6e5);
+  await tracking.reload();
+  const run = (from, speed) => Array.from({ length: 7 }, (_, i) => ({ ...fix(t, 23.80 + (from + i) * 0.0006, 0), ts: Date.now() - 14_000 + (from + i) * 2000, speed }));
+  const bus = () => tracking.snapshot(1).find((b) => b.busId === t);
+  await sync(t, run(0, 30), Date.now()); // 108 km/h for 12 s
+  assert.deepEqual({ kmh: bus().speeding?.kmh, limit: bus().speeding?.limit }, { kmh: 108, limit: 80 });
+  await settle();
+  const saved = await db.all("SELECT value FROM trip_events WHERE trip_id = ? AND type = 'speeding'", t);
+  assert.deepEqual(saved.map((e) => e.value), ['108'], 'once');
+  await db.run('UPDATE organizations SET rules = ? WHERE id = 1', JSON.stringify({ speed: { level: 'warn', value: 120 } }));
+  const { loadOrgs } = await import('../src/orgs.js'); await loadOrgs();
+  await sync(t, run(7, 30).map((x) => ({ ...x, ts: x.ts + 20_000 })), Date.now() + 20_000);
+  assert.equal(bus().speeding, null, 'under a higher limit it is nothing');
+});

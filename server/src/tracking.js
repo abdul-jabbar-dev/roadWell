@@ -6,6 +6,7 @@ import { served, passed, tripOver } from './waiting.js';
 import { offeredSeats, freeSeats } from './seats.js';
 import { roadPath, cachedRoad, withVia, waypoints } from './roads.js';
 import { forgetAnswers } from './answers.js';
+import { judge, speedingOf } from './speeding.js';
 
 const STALE_MS = 60_000;      // no update for 60s => bus shown as offline
 const DB_WRITE_EVERY_MS = 5_000;
@@ -535,6 +536,7 @@ function view(bus, lastKnown, now = Date.now()) {
     defaultDriverId: bus.default_driver_id ?? null,
     online: !!fix && !d?.paused_at && !ended.has(bus.id) && now - fix.ts < STALE_MS,
     offRoute: eta.offRoute,
+    speeding: d ? speedingOf(bus) : null, // { kmh, since, limit }: too fast for a while, by the organization's rule
     delaySec: d ? (arrival && Math.round((arrival - d.expected_end) / 1000)) : trips.get(bus.id)?.delay ?? null,
     waiting,
     status: bus.status ?? null,
@@ -592,6 +594,7 @@ export function ingest(busId, raw, at, { showOnly = false } = {}) {
   h.length = Math.min(h.length, HISTORY);
   lastFix.set(busId, fix);
   history.set(busId, h);
+  judge(bus, active.get(busId), fix);
 
   if (now - (lastDbWrite.get(busId) || 0) > DB_WRITE_EVERY_MS) {
     saveLast(busId, fix);
