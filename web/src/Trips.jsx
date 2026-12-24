@@ -137,6 +137,7 @@ const NO_ROUTE = 'none';
 function NewTrip({ prefill, routes, buses, drivers, base, onNewRoute, onEdit, onPreview, onClose, types, places, setPlaces }) {
   const [f, setF] = useState({ type: 'passenger', seats: '', driver: '', direction: prefill?.direction ?? 'incoming', route: prefill?.route ? String(prefill.route) : '', bus: '', auto: {}, audience: 'all', note: '' });
   const [points, setPoints] = useState(null); // changed stops for this trip, depot first
+  const [dirty, setDirty] = useState(false), [askLeave, setAskLeave] = useState(false); // something was typed or picked; Cancel asks first
   const [plan, setPlan] = useState(null);
   const [typed, setTyped] = useState({}); // stop id -> 'HH:MM'
   const [error, setError] = useState('');
@@ -265,7 +266,8 @@ function NewTrip({ prefill, routes, buses, drivers, base, onNewRoute, onEdit, on
   }
 
   return (
-    <form className="builder" onSubmit={submit}>
+    <>
+    <form className="builder" onSubmit={submit} onInput={() => setDirty(true)}>
       <h3>New trip</h3>
       <fieldset className="trip-types"><legend>Trip type</legend>
         {Object.entries(TRIP_TYPE).map(([k, [title, text]]) => <label key={k} className={`option${f.type === k ? ' on' : ''}`}><input type="radio" name="trip-type" value={k} checked={f.type === k} onChange={() => chooseType(k)} /><span><strong>{title}</strong><small>{text}</small></span></label>)}
@@ -342,7 +344,9 @@ function NewTrip({ prefill, routes, buses, drivers, base, onNewRoute, onEdit, on
       {error && <div className="error">{error}</div>}
       {(f.bus || f.driver) && fit && <Checks checks={fit.checks} fine={f.bus && f.driver && f.route ? 'Nothing stands against this trip' : null} />}
       <button className="big" disabled={busy || !plan || stopped}>{busy ? 'Creating…' : plan && times[0] - Date.now() > 300_000 ? `Create trip for ${fmtTime(times[0])}` : '▶ Start trip now'}</button>
-      <button type="button" className="ghost" onClick={() => onClose()}>Cancel</button>
+      <button type="button" className="ghost" onClick={() => (dirty ? setAskLeave(true) : onClose())}>Cancel</button>
     </form>
+    <ConfirmModal open={askLeave} title="Leave without saving?" message="What you chose for this trip will be lost." confirmText="Leave" cancelText="Keep writing" onCancel={() => setAskLeave(false)} onConfirm={() => onClose()} />
+    </>
   );
 }

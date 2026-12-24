@@ -8,11 +8,14 @@ import Presence, { DriverActivity } from './Presence.jsx';
 import { StatusPill, tripStatus, tripTone, isLate, isLost, LINK } from './TripCard.jsx';
 import Icon from './icons.jsx';
 import Modal from './Modal.jsx';
+import ConfirmModal from './ConfirmModal.jsx';
 import { useFiles, validity } from './media.jsx';
 import { GoodsModal, gapsOf } from './Goods.jsx';
 
 const many = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
 const isBroken = (b) => b.status === 'broken';
+/** 'Driver: name, phone', with the phone a link that calls. */
+const driverOf = (trip) => <>Driver: {trip.driverName}{trip.driverPhone && <>, <a href={`tel:${trip.driverPhone.replace(/[^\d+]/g, '')}`}>{trip.driverPhone}</a></>}</>;
 
 function Tile({ icon, label, value, note }) {
   return <div className="tile"><i><Icon name={icon} size={20} /></i><div><span>{label}</span><strong>{value}</strong>{note && <small>{note}</small>}</div></div>;
@@ -22,6 +25,7 @@ function Tile({ icon, label, value, note }) {
 function Requests({ people, onClose, act }) {
   const { can } = usePlace();
   const [branch, setBranch] = useState({}); // person -> branch chosen here
+  const [away, setAway] = useState(null); // the person about to be turned away
   return (
     <Modal title="Waiting to join" lead="Let in only people you know. They see your buses." onClose={onClose}>
       {!people.length && <p className="muted">Nobody is waiting now.</p>}
@@ -30,9 +34,10 @@ function Requests({ people, onClose, act }) {
           <div><strong>{u.name}</strong><span>{u.email}</span></div>
           {can('people') && <BranchSelect bare label={`Branch of ${u.name}`} value={branch[u.id] ?? u.branchId} onChange={(b) => setBranch({ ...branch, [u.id]: b })} />}
           <button onClick={() => act(() => api(`/admin/users/${u.id}`, { method: 'PATCH', body: { status: 'active', ...(u.id in branch && { branch_id: branch[u.id] }) } }))}>Let in</button>
-          <button className="ghost" onClick={() => act(() => api(`/admin/users/${u.id}`, { method: 'DELETE' }))}>Turn away</button>
+          <button className="ghost" onClick={() => setAway(u)}>Turn away</button>
         </div>
       ))}
+      <ConfirmModal open={!!away} title={`Turn away ${away?.name}?`} message="Their request to join is removed." confirmText="Turn away" onCancel={() => setAway(null)} onConfirm={async () => { await act(() => api(`/admin/users/${away.id}`, { method: 'DELETE' })); setAway(null); }} />
     </Modal>
   );
 }
@@ -101,10 +106,10 @@ export default function Today({ go, onTrip, onMap, onTell }) {
   const needs = [
     ...broken.map((b) => {
       const n = b.trip ? waitingOn(b.routeId) : 0, route = b.trip && lineOf(b);
-      return { key: `b${b.busId}`, title: `${b.name} broke down${route ? ` on ${route.name}` : ''}`, text: b.trip ? (n ? `${many(n, 'rider')} waiting on this route` : `Driver: ${b.trip.driverName}${b.trip.driverPhone ? `, ${b.trip.driverPhone}` : ''}`) : 'It cannot be used until its condition is changed.',
+      return { key: `b${b.busId}`, title: `${b.name} broke down${route ? ` on ${route.name}` : ''}`, text: b.trip ? (n ? `${many(n, 'rider')} waiting on this route` : driverOf(b.trip)) : 'It cannot be used until its condition is changed.',
         button: b.guest ? 'Show on map' : b.trip ? 'Send another bus' : place.can('buses') ? 'Open transport' : null, run: () => (b.guest ? onMap(b) : b.trip ? onTrip({ route: b.trip.routeId ?? b.routeId, direction: b.trip.direction }) : go('transport')), main: !!b.trip };
     }),
-    ...lost.map((b) => ({ key: `l${b.busId}`, title: b.link ? `${b.name}: ${LINK[b.link.kind]}` : `${b.name} sends no position`, text: `Driver: ${b.trip.driverName}${b.trip.driverPhone ? `, ${b.trip.driverPhone}` : ''}`, button: place.can('trips') ? 'Tell the driver' : 'Show on map', run: () => (place.can('trips') ? onTell(b) : onMap(b)) })),
+    ...lost.map((b) => ({ key: `l${b.busId}`, title: b.link ? `${b.name}: ${LINK[b.link.kind]}` : `${b.name} sends no position`, text: driverOf(b.trip), button: place.can('trips') ? 'Tell the driver' : 'Show on map', run: () => (place.can('trips') ? onTell(b) : onMap(b)) })),
     ...reported.map((b) => ({ key: `r${b.busId}`, title: `${b.name}: ${REPORTS[b.report.kind]}`, text: `Reported by ${b.trip.driverName}`, button: 'Show on map', run: () => onMap(b) })),
     ...wrong.map((p) => ({ key: `g${p.id}`, title: `Parcel #${p.id}: the count differs`, text: [gapsOf(p), p.busName].filter(Boolean).join(' · '), button: 'Look', run: () => setGoods(p) })),
     ...stuck.map((r) => ({ key: `s${r.id}`, title: r.state === 'missed' ? `${r.name} did not start` : r.name, text: `${fmtTime(r.startAt)}: ${r.problem.text}`, button: 'Open the schedule', run: () => go('schedules'), main: r.state === 'waiting' && r.startAt < now + 2 * 3_600_000 })),

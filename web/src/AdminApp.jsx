@@ -138,7 +138,7 @@ function Shell({ user, at, reload, refresh, onLogout }) {
         {can('trips') && !inCompany && <button className="outline start" onClick={() => newTrip()} aria-label="Start a trip">{phone ? '+ Trip' : 'Start a trip'}</button>}
         <span className="grow" />
         {!inCompany && <OnlineCount onClick={() => go('map')} />}
-        <button className="ghost find" onClick={() => setSearching(true)} aria-label="Search"><Icon name="search" size={16} /><span>Search</span><kbd>Ctrl K</kbd></button>
+        <button className="ghost find" onClick={() => setSearching(true)} aria-label="Search"><Icon name="search" size={16} /><span>Search</span><kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K'}</kbd></button>
         <MyFace user={user} refresh={refresh} />
       </header>
       {due && page !== 'billing' && <button className="due" onClick={() => go('billing')}>{due} <u>Billing</u></button>}
