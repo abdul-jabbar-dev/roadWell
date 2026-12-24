@@ -95,5 +95,48 @@ export async function saveFile(folder, kind, { bytes, type }) {
   await store.save(name, bytes, type);
   return name;
 }
-export const readFile = async (name) => (store ? store.read(name) : null);
+const reading = new Map(); // name -> promise: one picture for many is read once
+export const readFile = (name) => {
+  if (!store) return Promise.resolve(null);
+  if (!reading.has(name)) reading.set(name, store.read(name).finally(() => reading.delete(name)));
+  return reading.get(name);
+};
 export const removeFiles = async (names) => { if (store && names.length) await store.remove(names); };
+
+// A file is in memory as a whole while it comes or goes. Eighty papers at once were 480 MB, and a server that runs out of
+// memory ends for everybody. So only so many bytes at a time; the next ones wait, and are not even read from the network.
+const AT_ONCE = 24_000_000, WAIT_MS = 20_000;
+export function room() {
+  let used = 0;
+  const line = [];
+  const next = () => {
+    while (line.length && (!used || used + line[0].bytes <= AT_ONCE)) {
+      const x = line.shift();
+      clearTimeout(x.timer);
+      used += x.bytes;
+      x.go(true);
+    }
+  };
+  /** Holds room for `bytes` until this answer is done. False when there was none, and then it has answered. */
+  return async (res, bytes) => {
+    const got = await new Promise((go) => {
+      const x = { bytes, go, timer: setTimeout(() => { line.splice(line.indexOf(x), 1); go(false); }, WAIT_MS) };
+      line.push(x);
+      next();
+    });
+    if (!got) { res.status(503).set('Retry-After', '30').json({ error: 'Many files are on their way just now. Try again in a minute.' }); return false; }
+    const free = () => { used -= bytes; next(); };
+    if (!res.socket || res.socket.destroyed) { free(); return false; } // gone while it waited
+    res.once('close', free);
+    return true;
+  };
+}
+const roomOut = room();
+
+/** Answers with a file, or with `missing()`. `cache`: how long a browser may keep it. */
+export async function sendFile(res, f, cache, missing) {
+  if (!f || !store) return missing();
+  if (!(await roomOut(res, f.size ?? MAX_PICTURE))) return undefined;
+  const bytes = await readFile(f.name);
+  return bytes ? res.set('Cache-Control', cache).type(f.type ?? typeOf(bytes) ?? 'application/octet-stream').send(bytes) : missing();
+}

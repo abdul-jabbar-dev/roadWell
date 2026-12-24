@@ -82,7 +82,7 @@ export default function App() {
 
   return (
     <OrgContext.Provider value={user.org}>
-    <LiveProvider key={user.role} rests={user.role === 'rider' ? noAlert : undefined}>
+    <LiveProvider key={user.role} rests={user.role === 'rider' ? noAlert : undefined} driver={user.role === 'driver'}>
     <div className="app">
       <header className="topbar">
         <button className="ghost burger" onClick={() => setOpen(!open)} aria-label="Menu" aria-expanded={open}><Icon name="menu" /></button>

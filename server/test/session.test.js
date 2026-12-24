@@ -5,6 +5,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { inflateRawSync } from 'node:zlib';
 import { io } from 'socket.io-client';
 
 const PORT = 3184, BASE = `http://localhost:${PORT}`, sockets = [];
@@ -81,4 +82,47 @@ test('a new version sees the trips that the one before it still started while bo
     for (let i = 0; i < 60 && told.at(-1) !== id; i++) await wait(100);
     assert.deepEqual(told, [null, id]);
   } finally { next.kill(); }
+});
+
+test('a page that unzips by itself hears the same as the others, in bytes that are made once, and nothing is zipped twice', async () => {
+  const page = async (token, query) => {
+    const s = io(BASE, { auth: { token, batch: 1 }, query, transports: ['websocket'], forceNew: true }), heard = [];
+    sockets.push(s);
+    s.on('zip', (z) => heard.push(...JSON.parse(inflateRawSync(z))));
+    for (const e of ['buses:snapshot', 'bus:update', 'bus:updates', 'waiting', 'riders']) s.on(e, (data) => heard.push([e, data]));
+    await new Promise((ok) => s.once('connect', ok));
+    return { heard, raw: s.io.engine.transport.ws.extensions, of: (e) => heard.filter(([x]) => x === e).map(([, d]) => d) };
+  };
+  const pages = { bytes: await page(rider, { z: 1 }), text: await page(rider, {}), office: await page(office, { z: 1 }) };
+  assert.deepEqual([pages.bytes.raw, pages.office.raw], ['', '']);
+  assert.match(pages.text.raw, /permessage-deflate/);
+  await wait(300);
+  const seen = (p) => p.of('buses:snapshot')[0].map((b) => [b.busId, b.lat, b.trip?.id]);
+  assert.deepEqual(seen(pages.bytes), seen(pages.text));
+  assert.deepEqual(pages.bytes.heard.map(([e]) => e), ['buses:snapshot', 'waiting', 'riders']);
+  const s = await open(driver), me = await call('/me', driver);
+  await call('/driver/trips', driver, 'POST', { route_id: me.bus.route_id, bus_id: bus, direction: 'incoming' });
+  await ask(s, 'driver:location', { lat: 23.84123456789, lng: 90.4, speed: 5.123456, accuracy: 5, ts: Date.now() });
+  await wait(1200);
+  for (const p of Object.values(pages)) assert.deepEqual((({ lat, speed }) => [lat, speed])(p.of('bus:updates').flat().findLast((b) => b.busId === bus)), [23.841235, 5.1]);
+  // Movements wait for each other, news does not.
+  const before = pages.bytes.of('bus:updates').length;
+  for (let i = 1; i < 4; i++) { await wait(950); await ask(s, 'driver:location', { lat: 23.8412 + i * 0.0001, lng: 90.4, speed: 5, accuracy: 5, ts: Date.now() }); }
+  assert.ok(pages.bytes.of('bus:updates').length - before <= 2, 'not one message for each movement');
+  await call('/driver/status', driver, 'POST', { status: 'full' });
+  await wait(700);
+  assert.equal(pages.bytes.of('bus:updates').flat().findLast((b) => b.busId === bus).status, 'full');
+});
+
+test('a server that is asked to stop lets the drivers go first, and ends when all have gone', async () => {
+  const url = `http://localhost:${PORT + 1001}`, old = spawn('node', ['src/index.js'], { env: { ...env, PORT: String(PORT + 1001), LEAVE_MS: '1500' }, stdio: 'ignore' }), gone = {}, end = new Promise((r) => old.once('exit', r));
+  for (let i = 0; i < 100; i++) { try { if ((await fetch(`${url}/readyz`)).ok) break; } catch { /* retry */ } await wait(50); }
+  const all = [['driver', driver], ...Array.from({ length: 6 }, (_, i) => [`rider${i}`, rider])].map(([name, token]) => { const s = io(url, { auth: { token }, transports: ['websocket'], forceNew: true, reconnection: false }); sockets.push(s); s.on('disconnect', (why) => { gone[name] = [Date.now(), why]; }); return new Promise((ok) => s.once('connect', ok)); });
+  await Promise.all(all);
+  const from = Date.now();
+  old.kill('SIGTERM');
+  assert.equal(await end, 0);
+  assert.ok(gone.driver[0] - from < 400, 'the driver at once');
+  assert.ok(Object.values(gone).every(([at, why]) => at - from < 2500 && why === 'transport close'), 'a reason after which a page comes back by itself');
+  assert.ok(new Set(Object.values(gone).map(([at]) => Math.round((at - from) / 100))).size > 2, 'not all together');
 });

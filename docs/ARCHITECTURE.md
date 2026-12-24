@@ -67,7 +67,7 @@ It is one program, not several services. One developer can run it, and nothing i
 
 **Driving without internet:** the phone stores each position. When the connection is back it sends the newest one through `/driver/live`, so the map is right at once, and the rest in batches through `/driver/sync`. The server answers "ok" only after everything is in the database, and the phone deletes only then. A batch that arrives twice is stored once. Stops passed while offline are added to the history.
 
-**Who gets which position:** a driver's own page gets every position of its vehicle. Riders get a position of a vehicle at most every 2.5 seconds, other drivers every 9.5 seconds. Any other change (status, connection, seats, trip) goes to everybody at once. After a reconnect the server sends `config:now` with a version; the page loads its lists again only if that version changed.
+**Who gets which position:** a driver's own page gets every position of its vehicle. Riders get the positions of all vehicles together every 4 seconds (the phone app: each vehicle at most every 2.5), other drivers every 9.5 seconds, the office every half second. Any other change (status, connection, seats, trip) does not wait for that. After a reconnect the server sends `config:now` with a version; the page loads its lists again only if that version changed.
 
 **The live connection** (`connectSocket` in `web/src/api.js`). One Socket.IO connection per page carries what must be known at once: positions, trips that start and end, messages, SOS. Everything else is an ordinary request. A driver's connection lives from the start of the trip to its end:
 
@@ -77,7 +77,9 @@ It is one program, not several services. One developer can run it, and nothing i
 - One phone drives. If the same account presses Start on a second one, the first is told (`elsewhere`) and stops sending; the trip goes on.
 - A network that lets no WebSocket through gets the same over HTTP.
 - The page of a rider that nobody has looked at for 45 seconds gives up its connection, unless the alert for a near bus is on, and has it back at once when it is opened.
-- During a deploy the old version runs on for about a minute and may still start or end trips. So the new one reads the database once more after 90 seconds.
+- During a deploy the old version runs on for about a minute and may still start or end trips. So the new one reads the database once more after 100 seconds.
+- A server that is asked to stop closes the connections of drivers first and the others spread over 12 seconds, so that the new one does not get them all in one moment.
+- **Zipped once.** What riders and the office hear is zipped once and the same bytes go to all (`zip` in `realtime.js`, unzipped in `api.js`). The WebSocket library would do it again for every connection and keep 250 KB for each. A driver's page and browsers that cannot unzip (before 2023) still use the library.
 
 **Driving without internet on the web page:** the page keeps positions the server has not confirmed, also in the browser's storage, and sends them when the connection is back. The driver can end the trip without internet; the end is sent later with its true time. After the page is loaded again it goes on by itself. A browser stops the page when the screen is off, so a long trip needs the screen on until the phone app does this.
 
@@ -304,6 +306,21 @@ Measured on 2026-12-23 on the developer's PC, one server process, a position eve
 
 The work grows with vehicles x viewers inside one customer, so many small customers are cheap and one very large one is not. About 100 vehicles in one customer is comfortable. Before a customer with about 300, send each viewer only the vehicles in view or of their branch.
 
+**On the smallest server.** The free plan of Render has a tenth of a core and 512 MB. Measured on 2026-12-24 in a container held to the same, with SQLite in place of Postgres, before and after the work on it. The host itself was not measured.
+
+| | Before | After |
+|---|---|---|
+| First page after a start: the server answers nobody else for | 14.3 s | 0.15 s |
+| 20 vehicles, 150 riders, 3 office pages: share of the core that is there | 52% | 25% |
+| The same: memory | 146 MB | 97 MB |
+| 1,200 open pages: memory | 393 MB | 116 MB |
+| 80 papers of 2.9 MB sent at once: memory at most | 482 MB | 194 MB |
+| A new version: everybody is on it after | 37 s | 17 s |
+| The same: a driver's position is confirmed after, p50 / max | 5.0 / 23.5 s | 0.01 / 5.2 s |
+| The server ends without a word: everybody is back after | 16.6 s | 15.6 s |
+
+What keeps it there: the web app is zipped while it is built, not by the server; live messages are zipped once for all; pictures that come, papers that come and files that go have 24 MB of memory each, and the next ones wait up to 20 seconds (`room` in `files.js`); the server is started without npm. 50 vehicles with 300 riders used about half of the core. With more, take a plan with more core before one with more memory.
+
 The estimate below was made before the measurement, from assumptions.
 
 Assumed: 50 customers with 10 buses each, half of them driving at the same time, one position every 5 seconds, 100 people watching per customer.
@@ -321,7 +338,8 @@ Positions in are easy for one server. Two things need attention before this size
 | Driver's internet | positions wait on the phone and are sent later; seen again about a second after it is back |
 | Two phones drive one trip | the one on which Start was pressed last goes on, the other says so |
 | Database, briefly | the batch is refused, the phone keeps it and sends it again |
-| Server restarts | live state is loaded from the database; apps connect again by themselves |
+| Server restarts | live state is loaded from the database; apps connect again by themselves, drivers first |
+| Very many files at once | they wait for each other; after 20 seconds the page says to try again in a minute |
 | Server cannot start or hits an unexpected error | it prints the reason and exits with an error, so the host can restart it |
 | Road routing | routes are drawn as straight lines until it answers |
 | Many wrong passwords | the account is blocked after 20 in 15 minutes; a whole office or campus behind one address is not |

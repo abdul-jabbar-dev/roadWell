@@ -1,5 +1,6 @@
 // The only place that sends live messages. Each goes to ONE organization, never to everybody:
 // do not call io.emit() anywhere else.
+import { deflateRawSync } from 'node:zlib';
 import { orgOfBus } from './tracking.js';
 import { forgetAnswers } from './answers.js';
 import { may, isScoped, canSee, busesFor, waitingFor, ridersFor, isRider, forRiders } from './scope.js';
@@ -33,51 +34,94 @@ function forRider(event, data) {
 // with a "+" instead, and gets the vehicles that moved together, twice a second, each with its newest state.
 const BATCH_MS = 500;
 const together = (room) => `${room}+`;
-const both = (room) => [room, together(room)];
-const queued = new Map(); // room, or the id of one connection -> bus id -> state
-let flushing;
-function queue(target, view) {
-  if (!queued.has(target)) queued.set(target, new Map());
-  queued.get(target).set(view.busId, view);
-  flushing ??= setTimeout(() => {
-    flushing = undefined;
-    for (const [to, buses] of queued) io?.to(to).emit('bus:updates', [...buses.values()]);
-    queued.clear();
-  }, BATCH_MS);
+// The WebSocket library zips every message, also the smallest, for each connection on its own, and keeps 250 KB for each: most
+// of the work of the server. So the page of a rider or the office that can unzip by itself (`z`) does not get that. It is in the
+// room with a "*", where what goes to many is zipped once, and all get the same bytes. A driver's page has its own zipping:
+// what it hears most, its own vehicle, is then smallest, and drivers are few and have the worst internet.
+const asBytes = (room) => `${room}*`;
+const each = (room) => [room, together(room), asBytes(room)];
+const has = (room) => io.sockets.adapter.rooms.has(room);
+/** `news`: [event, data] ... */
+const zip = (...news) => deflateRawSync(JSON.stringify(news), { level: 6 });
+/** To the pages of a room. */
+function toPages(room, event, data) {
+  if (has(together(room))) io.to(together(room)).emit(event, data);
+  if (has(asBytes(room))) io.to(asBytes(room)).emit('zip', zip([event, data]));
 }
-/** To everybody of a room, each as their page wants it. A snapshot has all that was still waiting to be told. */
-function send(room, event, data, except = []) {
-  if (event !== 'bus:update') {
-    if (event === 'buses:snapshot') queued.delete(together(room));
-    return io.to(both(room)).except(except).emit(event, data);
-  }
-  io.to(room).except(except).emit(event, data);
-  if (io.sockets.adapter.rooms.has(together(room))) queue(together(room), data);
+/** To one page. */
+const toPage = (socket, event, data) => (socket.data.zips ? socket.emit('zip', zip([event, data])) : socket.emit(event, data));
+const queued = new Map(); // room, or the id of one connection -> { buses: bus id -> { view, since, due }, pace, next: when movements are told again, at, timer }
+/** `pace`: movements of all vehicles go together, this long after the last time. Without it, it is news and goes at the next half second. */
+function queue(target, view, pace = 0) {
+  if (!queued.has(target)) queued.set(target, { buses: new Map(), pace: 0, next: 0, at: Infinity });
+  const q = queued.get(target), now = Date.now(), soon = Math.min(now + BATCH_MS, q.at);
+  q.pace = Math.max(q.pace, pace);
+  const due = Math.min(pace ? Math.max(soon, q.next) : soon, q.buses.get(view.busId)?.due ?? Infinity);
+  q.buses.set(view.busId, { view, since: now, due });
+  if (due < q.at) arm(target, q, due);
+}
+function arm(target, q, at) {
+  clearTimeout(q.timer);
+  q.at = at;
+  q.timer = setTimeout(() => {
+    const now = Date.now(), list = [], one = io.sockets.sockets.get(target);
+    let later = Infinity;
+    for (const [id, { view, since, due }] of q.buses) {
+      if (due > now + 20) { later = Math.min(later, due); continue; }
+      list.push(view.ageMs == null ? view : { ...view, ageMs: view.ageMs + now - since });
+      q.buses.delete(id);
+    }
+    if (now + 20 >= q.next) q.next = now + q.pace;
+    q.at = Infinity;
+    if (q.buses.size) arm(target, q, later); else if (!q.pace) queued.delete(target);
+    if (one) toPage(one, 'bus:updates', list); else toPages(target, 'bus:updates', list);
+  }, Math.max(0, at - Date.now()));
+}
+/** A snapshot has all that was still waiting to be told. */
+const forget = (target) => { clearTimeout(queued.get(target)?.timer); queued.delete(target); };
+/** To everybody of a room, each as their page wants it. A movement goes through move() below. */
+function send(room, event, data) {
+  if (event === 'buses:snapshot') forget(room);
+  io.to(room).emit(event, data);
+  toPages(room, event, data);
 }
 
 /** A new connection: it hears its own organization, or its own branches, and nothing else. */
 export function welcome(socket) {
   const user = socket.data.user;
   const room = isScoped(user) ? scopedRoom(user.orgId) : isRider(user) ? ridersRoom(user.orgId) : user.role === 'driver' ? driversRoom(user.orgId) : roomOf(user.orgId);
-  socket.data.batch = !!socket.handshake.auth?.batch;
-  socket.join([socket.data.batch ? together(room) : room, `user:${user.id}`]);
+  const batch = socket.data.batch = !!socket.handshake.auth?.batch, zips = socket.data.zips = batch && socket.handshake.query.z === '1';
+  socket.join([zips ? asBytes(room) : batch ? together(room) : room, `user:${user.id}`]);
   // With how long ago that was: a page that began loading after it has nothing to load again.
   socket.emit('config:now', versionOf(user.orgId), Date.now() - (changedAt.get(user.orgId) ?? BOOT));
-  socket.emit('buses:snapshot', busesFor(user));
-  socket.emit('waiting', waitingFor(user));
-  socket.emit('riders', ridersFor(user));
+  const first = () => [['buses:snapshot', busesFor(user)], ['waiting', waitingFor(user)], ['riders', ridersFor(user)]];
+  if (!zips) return first().forEach((news) => socket.emit(...news));
+  if (isScoped(user)) return socket.emit('zip', zip(...first()));
+  // After a restart hundreds come in a moment. Everybody in this room sees the same, so it is made once for those of the same 50 ms.
+  if (arriving.has(room)) return arriving.get(room).push(socket);
+  const here = [socket];
+  arriving.set(room, here);
+  setTimeout(() => {
+    arriving.delete(room);
+    const bytes = zip(...first());
+    for (const s of here) s.emit('zip', bytes);
+  }, 50);
 }
+const arriving = new Map(); // room -> connections that wait for their first news
 
 // A vehicle that only drove a little further is not news for everybody. With 100 vehicles, every driver hearing every
 // movement of all the others is 100 x 100 messages; so they get it now and then, and anything else at once.
 const RIDERS_MS = 2500, DRIVERS_MS = 9500; // a page takes a vehicle for lost after 60 s
-const told = new Map(); // `room bus` -> { state, at }
+const TOGETHER_MS = 4000; // the same for riders who are told of all vehicles together
+const told = new Map(); // `room bus` -> { state, at }: `at` for those who are told one by one
 const stateOf = (b) => JSON.stringify([b.name, b.driverId, b.routeId, b.waiting, b.online, b.paused, b.link?.kind, b.status, b.report?.kind, b.offRoute, b.passed.length, b.trip && [b.trip.id, b.trip.rev, b.trip.seats, b.trip.load]]);
-function isNews(room, view, every) {
-  const key = `${room} ${view.busId}`, last = told.get(key), state = stateOf(view), now = Date.now();
-  if (last?.state === state && now - last.at < every) return false;
-  told.set(key, { state, at: now });
-  return true;
+function move(room, view, state, every, pace = every, except = []) {
+  const key = `${room} ${view.busId}`, last = told.get(key), now = Date.now(), news = last?.state !== state;
+  if (has(together(room)) || has(asBytes(room))) queue(room, view, news ? 0 : pace);
+  const one = has(room) && (news || now - last.at >= every); // the phone app
+  if (one) io.to(room).except(except).emit('bus:update', view);
+  if (told.size > 10_000) told.clear(); // vehicles of instant trips come and go
+  if (news || one) told.set(key, { state, at: one ? now : last?.at ?? 0 });
 }
 
 // What a page loads over HTTP has changed: it says so with a number, so that a page whose connection broke for a moment
@@ -93,20 +137,26 @@ export function toOrg(orgId, event, data) {
     changedAt.set(orgId, Date.now());
   }
   if (event === 'config:changed') { data = versionOf(orgId); forgetAnswers(); }
-  send(roomOf(orgId), event, data);
-  const moved = event === 'bus:update', drivers = driversRoom(orgId), own = `user:${data?.driverId}`;
-  if (!moved || isNews(drivers, data, DRIVERS_MS)) send(drivers, event, data, moved ? [own] : []);
-  if (moved && data.driverId != null) io.to(own).emit(event, data); // one's own vehicle is never held back
-  const some = forRider(event, data);
-  if (some && (!moved || isNews(ridersRoom(orgId), data, RIDERS_MS))) send(ridersRoom(orgId), event, ...some);
-  for (const id of both(scopedRoom(orgId)).flatMap((r) => [...(io.sockets.adapter.rooms.get(r) ?? [])])) {
+  const moved = event === 'bus:update', some = forRider(event, data);
+  if (moved) {
+    const state = stateOf(data), own = `user:${data.driverId}`;
+    move(roomOf(orgId), data, state, 0);
+    move(driversRoom(orgId), data, state, DRIVERS_MS, DRIVERS_MS, [own]);
+    if (data.driverId != null) for (const s of socketsOf(data.driverId)) toPage(s, event, data); // one's own vehicle is never held back
+    if (some) move(ridersRoom(orgId), data, state, RIDERS_MS, TOGETHER_MS);
+  } else {
+    send(roomOf(orgId), event, data);
+    send(driversRoom(orgId), event, data);
+    if (some) send(ridersRoom(orgId), event, ...some);
+  }
+  for (const id of each(scopedRoom(orgId)).flatMap((r) => [...(io.sockets.adapter.rooms.get(r) ?? [])])) {
     const socket = io.sockets.sockets.get(id);
     const out = socket && forBranches(socket.data.user, event, data);
     if (!out) continue;
     if (moved && socket.data.batch) queue(id, ...out);
     else {
-      if (event === 'buses:snapshot') queued.delete(id);
-      socket.emit(event, ...out);
+      if (event === 'buses:snapshot') forget(id);
+      toPage(socket, event, ...out);
     }
   }
 }
@@ -114,8 +164,8 @@ const inRooms = (rooms) => rooms.flatMap((r) => [...(io.sockets.adapter.rooms.ge
 /** A list that only the office may hear: never a driver or a rider. A person of some branches gets those of the list. */
 export function toOffice(orgId, event, list) {
   if (!io) return;
-  io.to(both(roomOf(orgId))).emit(event, list);
-  for (const socket of inRooms(both(scopedRoom(orgId)))) {
+  io.to(each(roomOf(orgId))).emit(event, list);
+  for (const socket of inRooms(each(scopedRoom(orgId)))) {
     const user = socket.data.user;
     if (may(user, 'view')) socket.emit(event, list.filter((x) => canSee(user, x.branchId)));
   }
@@ -126,4 +176,4 @@ export const busUpdate = (view) => { if (view) toOrg(orgOfBus(view.busId), 'bus:
 export const socketsOf = (userId) => [...(io?.sockets.adapter.rooms.get(`user:${userId}`) ?? [])].map((id) => io.sockets.sockets.get(id)).filter(Boolean);
 /** Rights changed: close these connections. The app connects again and gets the new rights. */
 export const dropUser = (userId) => io?.in(`user:${userId}`).disconnectSockets(true);
-export const dropOrg = (orgId) => io?.in([roomOf(orgId), driversRoom(orgId), scopedRoom(orgId), ridersRoom(orgId)].flatMap(both)).disconnectSockets(true);
+export const dropOrg = (orgId) => io?.in([roomOf(orgId), driversRoom(orgId), scopedRoom(orgId), ridersRoom(orgId)].flatMap(each)).disconnectSockets(true);

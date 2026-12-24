@@ -1,14 +1,31 @@
 import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
 const API = process.env.VITE_DEV_API || 'http://localhost:3000';
 
+// Zipped here, once and as small as it gets. Done by the server it took the small one of the free plan 14 seconds after each
+// start, and nobody got an answer meanwhile. Brotli is about 15% smaller than gzip, which is seconds on 2G.
+const zipped = () => ({
+  name: 'zipped',
+  apply: 'build',
+  writeBundle({ dir }, bundle) {
+    for (const name of Object.keys(bundle).filter((f) => /^assets\/.*\.(js|css)$/.test(f))) {
+      const file = path.join(dir, name), raw = fs.readFileSync(file);
+      fs.writeFileSync(`${file}.br`, zlib.brotliCompressSync(raw, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11 } }));
+      fs.writeFileSync(`${file}.gz`, zlib.gzipSync(raw, { level: 9 }));
+    }
+  },
+});
+
 // `npm run phone` uses mode "phone": reachable on the Wi-Fi network, over HTTPS.
 export default defineConfig(({ mode }) => ({
   plugins: [
     react(),
+    zipped(),
     VitePWA({
       registerType: 'autoUpdate',
       manifest: {

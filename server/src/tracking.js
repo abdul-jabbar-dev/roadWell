@@ -419,6 +419,7 @@ function arrivalsOf(bus, d, fix, stops, through) {
   return eta;
 }
 
+const round = (x, by) => (x == null ? null : Math.round(x * by) / by); // 14 digits of a filtered position are data that nobody sees
 function view(bus, lastKnown, now = Date.now()) {
   const d = active.get(bus.id);
   // A started trip has no position until the driver shares one: show the bus at the route's start.
@@ -438,9 +439,9 @@ function view(bus, lastKnown, now = Date.now()) {
     plate: bus.plate,
     routeId: bus.route_id,
     driverId: bus.driver_id,
-    lat: (waiting ? d.plan?.from ?? stops[0] : fix)?.lat ?? null, // `from`: where the vehicle before it stopped
-    lng: (waiting ? d.plan?.from ?? stops[0] : fix)?.lng ?? null,
-    speed: fix?.speed ?? null,
+    lat: round((waiting ? d.plan?.from ?? stops[0] : fix)?.lat, 1e6), // `from`: where the vehicle before it stopped
+    lng: round((waiting ? d.plan?.from ?? stops[0] : fix)?.lng, 1e6),
+    speed: round(fix?.speed, 10),
     heading: fix?.heading ?? null,
     ts: fix?.ts ?? null,
     accuracy: fix?.accuracy ?? null,

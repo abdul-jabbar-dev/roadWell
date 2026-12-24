@@ -64,7 +64,7 @@ export async function forgetCount(p) {
 /** The name and type of a picture that belongs to this parcel, or undefined. */
 export async function pictureIn(p, fileId) {
   const its = [p.load_file, p.got_file].includes(fileId) || (await get('SELECT 1 AS x FROM parcel_items WHERE parcel_id = ? AND file_id = ?', p.id, fileId));
-  return its ? get('SELECT name, type FROM files WHERE id = ?', fileId) : undefined;
+  return its ? get('SELECT name, type, size FROM files WHERE id = ?', fileId) : undefined;
 }
 export const picturesOf = async (p) => [p.load_file, p.got_file, ...(await goodsIn(p.id)).map((g) => g.file_id)];
 const KEEP_MS = 90 * 86_400_000;

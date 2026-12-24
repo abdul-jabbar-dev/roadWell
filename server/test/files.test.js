@@ -161,3 +161,18 @@ test('with Supabase: a private bucket, accounts that can log in at once, and onl
   const config = await call('GET', '/config');
   assert.ok(!config.bytes.toString().includes('secret'));
 });
+
+test('only so many bytes of files are in memory at a time; the next ones wait, also behind one who has gone', async () => {
+  const roomIn = (await import('../src/files.js')).room(), { EventEmitter } = await import('node:events'), MB = 1e6;
+  const answer = () => Object.assign(new EventEmitter(), { socket: { destroyed: false } }), got = [], first = Array.from({ length: 11 }, answer);
+  first.forEach((res, i) => roomIn(res, 3 * MB).then((ok) => got.push([i, ok])));
+  await new Promise(setImmediate);
+  assert.deepEqual(got.map(([i]) => i), [0, 1, 2, 3, 4, 5, 6, 7]);
+  first[8].socket.destroyed = true; // closed the page while it waited
+  first[0].emit('close');
+  await new Promise(setImmediate); await new Promise(setImmediate);
+  assert.deepEqual(got.slice(8).sort((a, b) => a[0] - b[0]), [[8, false], [9, true]]);
+  for (const res of first.slice(1, 10)) res.emit('close');
+  await new Promise(setImmediate);
+  assert.equal(got.length, 11);
+});

@@ -7,7 +7,7 @@ import { all, get, run } from './db.js';
 import { requireAuth, noEntry } from './auth.js';
 import { may, inScope, canSee, isScoped } from './scope.js';
 import { toOrg } from './realtime.js';
-import { filesOn, saveFile, readFile, removeFiles, typeOf, MAX_PICTURE, MAX_PAPER } from './files.js';
+import { filesOn, saveFile, sendFile, room, removeFiles, typeOf, MAX_PICTURE, MAX_PAPER } from './files.js';
 
 export const mediaApi = express.Router();
 const ORG_LIMIT = (Number(process.env.ORG_FILES_MB) || 100) * 1_000_000; // one customer must not fill the storage of all
@@ -76,10 +76,8 @@ async function reach(req, what) {
 }
 mediaApi.get('/files/:id', login, async (req, res) => {
   const f = await reach(req, 'see');
-  const bytes = f && (await readFile(f.name));
-  if (!bytes) return missing(res);
   // A file never changes: a new picture has a new id. So a browser asks once, which saves traffic. Papers are not left on a shared computer.
-  res.set('Cache-Control', KINDS[f.kind].paper || KINDS[f.kind].secret ? 'private, no-store' : 'private, max-age=31536000, immutable').type(f.type).send(bytes);
+  await sendFile(res, f, f && (KINDS[f.kind].paper || KINDS[f.kind].secret) ? 'private, no-store' : 'private, max-age=31536000, immutable', () => missing(res));
 });
 
 const uploads = rateLimit({ windowMs: 15 * 60_000, limit: 100, keyGenerator: (r) => String(r.user.id), message: { error: 'Too many files at once. Try again in a few minutes.' } });
@@ -97,7 +95,14 @@ async function mayAdd(req, res, next) {
   next();
 }
 const about = z.object({ title: z.string().trim().max(80).default(''), until: z.coerce.number().int().min(0).max(4_102_444_800_000).optional() });
-const raw = (limit) => express.raw({ type: () => true, limit });
+// Pictures and papers each have their own room: big papers on a slow connection must not keep a driver's photo waiting.
+const raw = (limit) => {
+  const read = express.raw({ type: () => true, limit }), roomIn = room();
+  return async (req, res, next) => {
+    const size = Number(req.headers['content-length']) || limit;
+    if (size > limit || (await roomIn(res, size))) read(req, res, next); // one that is too big is refused there, unread
+  };
+};
 export const rawPicture = raw(MAX_PICTURE);
 const rawPaper = raw(MAX_PAPER);
 /** Keeps the bytes for the organization of `user`: { id }, or an error to answer. */

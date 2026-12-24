@@ -7,7 +7,7 @@ services:
     plan: free
     region: frankfurt # near the database, which is in London
     buildCommand: npm ci --include=dev --prefix web && npm run build --prefix web && npm ci --prefix server
-    startCommand: cd server && npm run db:setup && npm start
+    startCommand: cd server && node src/db-setup.js && exec node src/index.js # without npm, which would stay beside it with 50 MB of the 512
     healthCheckPath: /readyz
     envVars:
       - key: NODE_VERSION

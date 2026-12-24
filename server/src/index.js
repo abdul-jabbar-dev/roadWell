@@ -3,7 +3,6 @@ import http from 'node:http';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { gzipSync, brotliCompressSync, constants as zlib } from 'node:zlib';
 import { Server } from 'socket.io';
 import cors from 'cors';
 import helmet from 'helmet';
@@ -73,6 +72,8 @@ const server = http.createServer(app);
 // A phone that lost its signal is noticed in ~15 s (default 45 s), so the app reconnects and shows "Offline" sooner.
 // perMessageDeflate: live bus messages are zipped when both sides can, so they cost less data on a weak connection.
 const io = new Server(server, { cors: { origin: origins }, pingInterval: 8000, pingTimeout: 7000, perMessageDeflate: { threshold: 512, zlibDeflateOptions: { level: 1 }, concurrencyLimit: 4 } });
+// A page that unzips by itself (realtime.js) is not offered the zipping of the WebSocket library.
+server.prependListener('upgrade', (req) => { if (/[?&]z=1(&|$)/.test(req.url)) delete req.headers['sec-websocket-extensions']; });
 attach(io);
 
 // ---- REST fallback for GPS fixes (used by the Android background-location plugin) ----
@@ -148,7 +149,7 @@ setTimeout(async () => {
   const before = new Map(allOrgs().map((o) => [o.id, tripsOf(o.id)]));
   await reload().catch((e) => console.error('[db]', e.message));
   for (const o of allOrgs()) if (tripsOf(o.id) !== before.get(o.id)) { toOrg(o.id, 'config:changed'); toOrg(o.id, 'buses:snapshot', snapshot(o.id)); }
-}, Number(process.env.SECOND_LOOK_MS) || 90_000).unref();
+}, Number(process.env.SECOND_LOOK_MS) || 100_000).unref();
 // Two phones with the same account would make the bus jump between them. The one on which Start was pressed last drives.
 const phones = new Map(); // driver id -> the name that this phone gave itself
 function drivesWith(driverId, fix) {
@@ -200,19 +201,16 @@ io.on('connection', (socket) => {
 // ---- Serve the built web app (production) ----
 const dist = path.join(__dirname, '..', '..', 'web', 'dist');
 if (fs.existsSync(dist)) {
-  // The name of these files changes with what is in them: zipped once, and a browser keeps them for good.
-  // Brotli is about 15% smaller than gzip, which is seconds on 2G. Every browser takes it over https.
-  const zipped = new Map();
-  const ZIP = { br: (raw) => brotliCompressSync(raw, { params: { [zlib.BROTLI_PARAM_QUALITY]: 11 } }), gzip: (raw) => gzipSync(raw, { level: 9 }) };
+  // The name of these files changes with what is in them, so a browser keeps them for good. The build put them there zipped
+  // too (web/vite.config.js): doing it here would keep everybody else waiting.
   app.get(/^\/assets\/([\w.-]+\.(?:js|css))$/, (req, res, next) => {
     const file = path.join(dist, 'assets', req.params[0]);
     if (!fs.existsSync(file)) return next();
     res.set({ 'Cache-Control': 'public, max-age=31536000, immutable', Vary: 'Accept-Encoding' }).type(path.extname(file));
     const takes = req.headers['accept-encoding'] ?? '';
-    const how = ['br', 'gzip'].find((x) => new RegExp(`\\b${x}\\b`).test(takes));
-    if (!how) return res.sendFile(file);
-    if (!zipped.has(how + file)) zipped.set(how + file, ZIP[how](fs.readFileSync(file)));
-    res.set('Content-Encoding', how).send(zipped.get(how + file));
+    const [how, end] = [['br', '.br'], ['gzip', '.gz']].find(([x, e]) => new RegExp(`\\b${x}\\b`).test(takes) && fs.existsSync(file + e)) ?? [];
+    if (how) res.set('Content-Encoding', how);
+    res.sendFile(file + (end ?? ''));
   });
   app.use(express.static(dist));
   app.get(/^\/(?!api|socket\.io|assets\/).*/, (_req, res) => res.sendFile(path.join(dist, 'index.html')));
@@ -221,10 +219,13 @@ if (fs.existsSync(dist)) {
 await ensureDebugDriver();
 server.listen(PORT, () => console.log(`Routewell server on http://localhost:${PORT}, files in ${filesIn}`));
 
-// The host asks us to stop before a new version starts: finish what is being answered, then go.
-process.on('SIGTERM', () => {
-  io.close(() => process.exit(0));
-  setTimeout(() => process.exit(0), 8000).unref();
+// The host asks us to stop. The new version runs already, and everybody coming to it in the same second is the most work it
+// ever has: so the drivers go first and the others little by little.
+const LEAVE_MS = Number(process.env.LEAVE_MS) || 12_000; // the host waits 30 s
+process.once('SIGTERM', () => {
+  server.close(() => process.exit(0)); // takes nobody new, finishes what is being answered, and waits for those who are connected
+  for (const s of io.sockets.sockets.values()) setTimeout(() => s.conn.close(), s.data.user.role === 'driver' ? 0 : Math.random() * LEAVE_MS);
+  setTimeout(() => process.exit(0), LEAVE_MS + 8000).unref();
 });
 
 export { app, server };

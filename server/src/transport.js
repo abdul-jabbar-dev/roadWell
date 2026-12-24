@@ -14,7 +14,7 @@ import { toOrg, busUpdate } from './realtime.js';
 import { rulesOf, routeRules } from './rules.js';
 import { note, diff } from './activity.js';
 import { gotOff, countOff, parcelBack } from './carried.js';
-import { readFile, removeFiles, typeOf } from './files.js';
+import { sendFile, removeFiles } from './files.js';
 import { rawPicture, addFile, dropFiles } from './media.js';
 import { goodsField, countField, goodsOf, goodsIn, itemView, titleOf, listOf, saveGoods, counted, offIn, writeCount, forgetCount, pictureIn, picturesOf } from './goods.js';
 
@@ -609,9 +609,8 @@ const photoOfMine = [async (req, res, next) => {
 }];
 /** A picture of the goods. `find`: the parcel, if this person may see it. */
 const showPicture = (find) => async (req, res) => {
-  const p = await find(req), f = p && (await pictureIn(p, idOf(req.params.file))), bytes = f && (await readFile(f.name));
-  if (!bytes) return answer(res, no(404, 'There is no picture'));
-  res.set('Cache-Control', 'private, max-age=86400, immutable').type(f.type).send(bytes); // a new picture has a new id
+  const p = await find(req), f = p && (await pictureIn(p, idOf(req.params.file)));
+  await sendFile(res, f, 'private, max-age=86400, immutable', () => answer(res, no(404, 'There is no picture'))); // a new picture has a new id
 };
 const pictures = rateLimit({ windowMs: 15 * 60_000, limit: 200, keyGenerator: (r) => String(r.user.id), message: { error: 'Too many pictures at once. Try again in a few minutes.' } });
 transportApi.get('/admin/parcels/:id/pictures/:file', need('trips'), showPicture(ownParcel));
@@ -637,7 +636,5 @@ transportApi.post('/driver/parcels/:id/failed', driver, couldNot);
 export const driverParcels = { list: listMine, count: countMine, photo: photoOfMine, picture: showPicture(myParcel), handOver: handOverMine, giveBack: couldNot };
 transportApi.get('/admin/parcels/:id/proof/:kind', need('trips'), async (req, res) => {
   const name = (await ownParcel(req))?.[proofColumn(req)];
-  const bytes = name && (await readFile(name));
-  if (!bytes) return answer(res, no(404, 'There is no picture'));
-  res.set('Cache-Control', 'private, max-age=300').type(typeOf(bytes) ?? 'application/octet-stream').send(bytes);
+  await sendFile(res, name && { name }, 'private, max-age=300', () => answer(res, no(404, 'There is no picture')));
 });

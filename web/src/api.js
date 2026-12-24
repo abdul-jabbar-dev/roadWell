@@ -138,15 +138,20 @@ export const auth = {
 
 const REST_MS = 45_000;  // out of sight for this long
 const ANSWER_MS = 6000;  // the server answers sooner than this, or the connection is dead
+const UNZIPS = (() => { try { return !!new DecompressionStream('deflate-raw'); } catch { return false; } })(); // browsers since 2023
+const unzip = (bytes) => new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).json();
+// When the server itself was away, riders come back within 6 s of each other, and drivers, who are there in 1 s, need not wait behind them.
+const MANY = { reconnectionDelay: 3000, reconnectionDelayMax: 10_000, randomizationFactor: 0.9 };
 
 /**
  * The one live connection of a page. It comes back by itself, and at once when the phone is back on the network or in the hand:
  * without that it could take 5 s until the next try, and 15 s until a connection that is dead is noticed.
- * `rests()`: whether this page needs no news while nobody can see it. Then it is not connected meanwhile.
+ * `driver`: the page of a driver, for whom everything is made as small as it gets.
+ * `rests()`: for pages that many have open: whether this one needs no news while nobody can see it. Then it is not connected meanwhile.
  */
-export function connectSocket(rests = () => false) {
+export function connectSocket({ rests, driver } = {}) {
   // A function, so every reconnect sends a current token. Some networks let no WebSocket through: then it goes on over HTTP.
-  const socket = io(SERVER || undefined, { auth: (cb) => token().then((t) => cb({ token: t, batch: 1 })), transports: ['websocket', 'polling'], tryAllTransports: true });
+  const socket = io(SERVER || undefined, { auth: (cb) => token().then((t) => cb({ token: t, batch: 1 })), query: UNZIPS && !driver ? { z: 1 } : {}, transports: ['websocket', 'polling'], tryAllTransports: true, ...(rests ? MANY : null) });
   let retry, soon, rest, resting = false;
   const again = () => { clearTimeout(retry); socket.disconnect(); socket.connect(); };
   /** `moved`: the phone is on another network, where the old connection cannot work. */
@@ -161,9 +166,15 @@ export function connectSocket(rests = () => false) {
   const online = () => wake(false);
   const seen = () => {
     clearTimeout(rest);
-    if (document.visibilityState !== 'visible') { rest = setTimeout(() => { if (rests()) { resting = true; clearTimeout(retry); socket.disconnect(); } }, REST_MS); return; }
+    if (document.visibilityState !== 'visible') { rest = setTimeout(() => { if (rests?.()) { resting = true; clearTimeout(retry); socket.disconnect(); } }, REST_MS); return; }
     if (resting) { resting = false; socket.connect(); } else wake(false);
   };
+  // What many get comes zipped once for all of them: [event, data] ... One after the other, because unzipping takes a moment.
+  let line = Promise.resolve();
+  socket.on('zip', (bytes) => {
+    line = line.then(() => unzip(bytes)).then((news) => news.forEach(([event, data]) => socket.listeners(event).forEach((hear) => hear(data))))
+      .catch((e) => console.error('[live]', e.message));
+  });
   let network = navigator.connection?.type; // "change" also comes for every new guess of the speed
   const changed = () => { const now = navigator.connection.type; if (now !== network && now !== 'none') wake(true); network = now; };
   window.addEventListener('online', online);

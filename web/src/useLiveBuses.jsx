@@ -44,9 +44,9 @@ export const useLiveBuses = () => useContext(Live);
  * and the plain route where no trip is running.
  * An admin gets only what belongs to the place they chose; `everyone` is every bus they may see on a map,
  * and `fleet` the organization's own vehicles, without those of instant trips.
- * `rests()`: see connectSocket().
+ * `rests()` and `driver`: see connectSocket().
  */
-export function LiveProvider({ children, rests }) {
+export function LiveProvider({ children, rests, driver }) {
   const { follows, inPlace, can } = usePlace(), office = can('view');
   const [allRoutes, setRoutes] = useState([]);
   const [allBoard, setBoard] = useState(null);
@@ -77,7 +77,7 @@ export function LiveProvider({ children, rests }) {
   }, [tripIds]);
 
   useEffect(() => {
-    const s = connectSocket(rests);
+    const s = connectSocket({ rests, driver });
     socket.current = s;
     let known = null; // what this page has loaded. After a reconnect it loads again only if something changed while we were away.
     const since = performance.now(); // when the first load began
