@@ -42,7 +42,7 @@ const COMPANY_PAGES = new Set(['branches', 'team', 'permissions', 'billing', 'or
 // The address keeps the place and the page, so reload and the back button work: #/branches, #/all/trips, #/3/today
 const readHash = () => {
   const [a, b, c] = window.location.hash.replace(/^#\/?/, '').split('/');
-  if (COMPANY_PAGES.has(a)) return { place: null, page: a };
+  if (COMPANY_PAGES.has(a)) return { place: null, page: a, sub: b };
   return a === 'all' || /^\d+$/.test(a) ? { place: a === 'all' ? 'all' : Number(a), page: b || 'today', sub: c } : { place: null, page: null };
 };
 function useHash() {
@@ -99,7 +99,7 @@ function Shell({ user, at, reload, refresh, onLogout }) {
   const inCompany = at.place === null;
   const { branches, company, can, id } = place;
   const to = (hash) => { window.location.hash = hash; if (isPhone()) setOpen(false); };
-  const go = (page) => to(COMPANY_PAGES.has(page) ? `/${page}` : `/${id}/${page}`);
+  const go = (page) => to(COMPANY_PAGES.has(page.split('/')[0]) ? `/${page}` : `/${id}/${page}`);
   const enter = (branch) => to(`/${branch}/${inCompany || at.page === 'settings' ? 'today' : at.page}`);
   const newTrip = (start = null) => { setPrefill(start); setFormKey((n) => n + 1); to(`/${id}/trips/new`); };
   const showOnMap = (b) => { setFocus({ busId: b.busId ?? null, routeId: b.routeId ?? null }); go('map'); };
@@ -172,7 +172,7 @@ function Shell({ user, at, reload, refresh, onLogout }) {
             {page === 'branches' && <Branches open={(b) => to(`/${b}/today`)} reload={reload} />}
             {page === 'team' && <Team go={go} />}
             {page === 'permissions' && <Permissions go={go} />}
-            {page === 'org' && <OrgSettings user={user} refresh={refresh} />}
+            {page === 'org' && <OrgSettings user={user} refresh={refresh} sub={at.sub} open={(s) => go(`org/${s}`)} />}
             {page === 'billing' && <div className="page wide-page"><header className="head"><div><h1>Plan and billing</h1></div></header><Billing key={user.billing?.until} /></div>}
           </Suspense>
         </main>

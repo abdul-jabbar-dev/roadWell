@@ -61,6 +61,7 @@ export function LiveProvider({ children, rests, driver }) {
   const [ridden, setRidden] = useState(0); // goes up when the driver said that this rider is on board, or not
   const [spots, setSpots] = useState([]); // where they stand: for the office and drivers
   const [allPlaces, setPlaces] = useState([]); // saved places, for the office only
+  const [costNews, setCostNews] = useState([]); // costs that drivers added, changed or removed since this page was opened, newest first: for the office
   const socket = useRef(null);
   const [version, setVersion] = useState(0); // bumps when an admin changes something
 
@@ -104,6 +105,8 @@ export function LiveProvider({ children, rests, driver }) {
     s.on('spots', setSpots);
     s.on('sos', setSos);
     s.on('parcels', ({ trips }) => setCargo((c) => ({ ...c, ...Object.fromEntries(trips.map((id) => [id, (c[id] ?? 0) + 1])) })));
+    let costNo = 0;
+    s.on('cost', (list) => setCostNews((old) => [...list.map((c) => ({ ...c, key: ++costNo })).reverse(), ...old].slice(0, KEPT_EVENTS)));
     s.on('messages', ({ trip }) => setTalk((c) => ({ ...c, [trip]: (c[trip] ?? 0) + 1 })));
     s.on('driver:message', (m, got) => {
       got?.();
@@ -165,5 +168,5 @@ export function LiveProvider({ children, rests, driver }) {
     };
   }, [routes, board]);
 
-  return <Live.Provider value={{ routes, board, lines, lineOf, list, fleet, everyone, places, connected, socket, version, cargo, waiting, ridden, spots, talk, sos, activity, messages, confirm }}>{children}</Live.Provider>;
+  return <Live.Provider value={{ routes, board, lines, lineOf, list, fleet, everyone, places, connected, socket, version, cargo, waiting, ridden, spots, talk, sos, activity, messages, confirm, costNews }}>{children}</Live.Provider>;
 }

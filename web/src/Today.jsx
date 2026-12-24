@@ -11,11 +11,35 @@ import Modal from './Modal.jsx';
 import ConfirmModal from './ConfirmModal.jsx';
 import { useFiles, validity } from './media.jsx';
 import { GoodsModal, gapsOf } from './Goods.jsx';
+import TripBill from './TripBill.jsx';
+import { COST } from './Fleet.jsx';
+import { taka } from './money.js';
 
 const many = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
 const isBroken = (b) => b.status === 'broken';
 /** 'Driver: name, phone', with the phone a link that calls. */
 const driverOf = (trip) => <>Driver: {trip.driverName}{trip.driverPhone && <>, <a href={`tel:${trip.driverPhone.replace(/[^\d+]/g, '')}`}>{trip.driverPhone}</a></>}</>;
+
+const MINUTE = 60_000;
+/** What each trip on the road has cost so far, { trip id: total }; again when a driver writes a cost, and every minute. Null while not allowed. */
+function useRunningCosts(on, news, trips) {
+  const [totals, setTotals] = useState(null);
+  const [again, setAgain] = useState(0);
+  useEffect(() => {
+    if (!on) return setTotals(null);
+    let current = true;
+    api('/admin/costs/running').then((t) => current && setTotals(t)).catch(() => {});
+    const t = setTimeout(() => setAgain((n) => n + 1), MINUTE);
+    return () => { current = false; clearTimeout(t); };
+  }, [on, news, trips, again]);
+  return { totals, reload: () => setAgain((n) => n + 1) };
+}
+/** 'Bus 1: Karim added ৳500 fuel' */
+const costText = (c) => {
+  const what = (COST[c.kind] ?? 'cost').toLowerCase();
+  const did = c.what === 'removed' ? `removed ${taka(c.amount)} ${what}` : c.what === 'changed' ? `changed ${what} to ${taka(c.amount)}` : `added ${taka(c.amount)} ${what}`;
+  return `${c.bus ?? 'A bus'}: ${c.driver ?? 'The driver'} ${did}`;
+};
 
 function Tile({ icon, label, value, note }) {
   return <div className="tile"><i><Icon name={icon} size={20} /></i><div><span>{label}</span><strong>{value}</strong>{note && <small>{note}</small>}</div></div>;
@@ -58,13 +82,15 @@ function Setup({ steps, go }) {
 
 export default function Today({ go, onTrip, onMap, onTell }) {
   const org = useOrg(), place = usePlace();
-  const { list, fleet, board, routes, lineOf, waiting, version, connected, cargo } = useLiveBuses();
+  const { list, fleet, board, routes, lineOf, waiting, version, connected, cargo, costNews } = useLiveBuses();
   const [people, setPeople] = useState(null);
   const [days, setDays] = useState(7);
   const [figures, setFigures] = useState(null);
   const [review, setReview] = useState(false);
   const [goods, setGoods] = useState(null); // the parcel whose count is looked at
   const [error, setError] = useState('');
+  const [bill, setBill] = useState(null); // the running bus whose costs are looked at
+  const [seenCosts, setSeenCosts] = useState(0); // news of costs up to this one were closed
   const loadPeople = () => api('/admin/users').then(setPeople).catch((e) => setError(e.message));
   useEffect(() => { loadPeople(); }, [version]);
   const { id } = place;
@@ -86,6 +112,9 @@ export default function Today({ go, onTrip, onMap, onTell }) {
   const moving = running.filter((b) => b.online && !b.link && !b.waiting && !isBroken(b));
   const late = moving.filter(isLate), lost = running.filter((b) => isLost(b) && !isBroken(b));
   const broken = list.filter(isBroken), reported = running.filter((b) => b.report && !isBroken(b));
+  const mayCost = !!org.costs && place.can('buses');
+  const { totals, reload: loadTotals } = useRunningCosts(mayCost, costNews, running.map((b) => b.trip.id).join());
+  const costsNow = mayCost ? costNews.filter((c) => c.key > seenCosts && place.inPlace(c.branchId)).slice(0, 3) : [];
   const issues = broken.length + lost.length + reported.length;
   const now = Date.now();
   const next = (board?.trips ?? []).filter((t) => !t.endedAt && t.startAt > now).sort((a, b) => a.startAt - b.startAt)[0];
@@ -146,14 +175,19 @@ export default function Today({ go, onTrip, onMap, onTell }) {
         <section className="box live">
           <header><h2><i className={`beat${connected ? '' : ' off'}`} /> Live now</h2><button className="link" onClick={() => go('map')}>Open live map</button></header>
           {!running.length && <p className="muted">No bus is on a trip.{place.can('trips') && ' Start one with “Start a trip”.'}</p>}
+          {costsNow.length > 0 && <div className="cost-news" role="status">
+            {costsNow.map((c) => <p key={c.key}>{c.tripId ? <button className="link" onClick={() => setBill(running.find((b) => b.trip.id === c.tripId) ?? { trip: { id: c.tripId }, name: c.bus })}>{costText(c)}</button> : costText(c)}</p>)}
+            <button className="ghost small close" aria-label="Close the news of costs" onClick={() => setSeenCosts(costNews[0].key)}>✕</button>
+          </div>}
           {running.map((b) => {
-            const stop = b.etas?.[0];
+            const stop = b.etas?.[0], spent = totals?.[b.trip.id];
             return (
-              <button className="live-row" key={b.busId} onClick={() => onMap(b)}>
-                <span><strong>{lineOf(b)?.name ?? b.trip.title ?? 'Trip'}</strong><small><Presence bus={b} /> · {b.name}{b.waiting ? '' : stop ? ` · next ${stop.name}` : ''}{b.trip.seats ? ` · ${b.trip.seats.free} seats free` : ''}{b.trip.load ? ` · ${b.trip.load.parcels - b.trip.load.delivered} to deliver` : ''}</small></span>
+              <div className="live-row" key={b.busId} onClick={() => onMap(b)}>
+                <button className="live-open"><strong>{lineOf(b)?.name ?? b.trip.title ?? 'Trip'}</strong><small><Presence bus={b} /> · {b.name}{b.waiting ? '' : stop ? ` · next ${stop.name}` : ''}{b.trip.seats ? ` · ${b.trip.seats.free} seats free` : ''}{b.trip.load ? ` · ${b.trip.load.parcels - b.trip.load.delivered} to deliver` : ''}</small></button>
                 <b className={stop ? undefined : 'none'}>{stop ? fmtEta(stop.seconds) : '—'}</b>
                 {isBroken(b) ? <StatusPill bus={b} /> : <span className={`pill ${tripTone(b)}`}>{tripStatus(b)}</span>}
-              </button>
+                {spent != null && <button className="cost-tag" title="Costs of this trip" aria-label={`Costs of ${b.name}: ${taka(spent)}`} onClick={(e) => { e.stopPropagation(); setBill(b); }}>{taka(spent)}</button>}
+              </div>
             );
           })}
           {running.length > 0 && <footer>On time <b>{moving.length - late.length}</b> Late <b>{late.length}</b> Broken <b>{running.filter(isBroken).length}</b> Full <b>{running.filter((b) => b.status === 'full').length}</b></footer>}
@@ -175,6 +209,7 @@ export default function Today({ go, onTrip, onMap, onTell }) {
         <select aria-label="Period" value={days} onChange={(e) => setDays(Number(e.target.value))}><option value={7}>Last 7 days</option><option value={30}>Last 30 days</option></select>
       </div>
       {goods && <GoodsModal parcel={goods} onSeen={async () => { await loadDiffering(); setGoods(null); }} onClose={() => setGoods(null)} />}
+      {bill && <Modal title={`Costs of ${bill.name ?? 'this trip'}`} lead="What was paid on this trip so far, with the receipts." onClose={() => { setBill(null); loadTotals(); }}><TripBill id={bill.trip.id} /></Modal>}
       {review && <Requests people={pending} act={act} onClose={() => setReview(false)} />}
     </div>
   );
