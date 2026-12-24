@@ -5,6 +5,7 @@ import { Btn, Hint, Icon, T, useWords } from '../common/ui.jsx';
 import { useColors } from '../common/look.js';
 import { Frame, Tabs } from '../common/Shell.jsx';
 import Login from '../common/Login.jsx';
+import { StartCheck } from '../common/Ready.jsx';
 import { confirm, useCalls } from './alerts.js';
 import { useDrive } from './drive.js';
 import { tellServer } from './live.js';
@@ -15,7 +16,9 @@ import Me from './Me.jsx';
 
 const TABS = [['trip', 'steering', 'steering', 'tabTrip', Trip], ['map', 'map-outline', 'map', 'tabMap', MapPage], ['plan', 'calendar-clock-outline', 'calendar-clock', 'tabPlan', Plan], ['me', 'account-circle-outline', 'account-circle', 'tabMe', Me]];
 
-const Pages = () => { const [tab, setTab] = useState('trip'); return <Tabs tabs={TABS} tab={tab} onTab={setTab} busy={useDrive((s) => s.sharing)}><Office /></Tabs>; };
+// What a trip needs from the phone, asked once when the app starts.
+const CHECKS = ['located', 'precise', 'gpsOn', 'saver', 'tell'];
+const Pages = () => { const [tab, setTab] = useState('trip'); return <Tabs tabs={TABS} tab={tab} onTab={setTab} busy={useDrive((s) => s.sharing)}><Office /><StartCheck checks={CHECKS} /></Tabs>; };
 export default () => <Frame login={<Login logo={require('../../assets/driver/icon.png')} />} Inside={Pages} />;
 
 /** Over everything, with one button. The phone rings (alerts.js) until it is pressed. */

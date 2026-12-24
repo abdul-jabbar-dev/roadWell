@@ -23,4 +23,8 @@ export function labels({ points, stays }, view, box, width = 74) {
   return all.filter((x) => shown.has(x.id) && (x.to || !again(x))).map((x) => ({ ...x, side: shown.get(x.id) }));
 }
 /** The box around it: [west, south, east, north]. */
-export const boxOf = (list) => [Math.min(...list.map((p) => p[1])), Math.min(...list.map((p) => p[0])), Math.max(...list.map((p) => p[1])), Math.max(...list.map((p) => p[0]))];
+export function boxOf(list) { // a loop: a long day has more points than a function may take as arguments
+  const box = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const [lat, lng] of list) { if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue; box[0] = Math.min(box[0], lng); box[1] = Math.min(box[1], lat); box[2] = Math.max(box[2], lng); box[3] = Math.max(box[3], lat); }
+  return box;
+}

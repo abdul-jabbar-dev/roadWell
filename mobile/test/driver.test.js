@@ -169,3 +169,11 @@ test('a check-in without the internet waits with its own time, and goes when it 
   await assert.rejects(q.checkIn(), /does not use/);
   assert.equal(q.get(), null);
 });
+
+test('a trip of a schedule says who made it and on which days', async () => {
+  const { repeatsIn } = await import('../src/driver/words.js');
+  assert.equal(repeatsIn('en', { scheduled: true, days: '12345', by: 'Rahim' }), 'Scheduled trip, created by Rahim · Mon, Tue, Wed, Thu, Fri');
+  assert.equal(repeatsIn('en', { scheduled: true, days: '0123456', by: null }), 'Scheduled trip · Every day');
+  assert.equal(repeatsIn('bn', { scheduled: true, days: '', by: 'Karim' }), 'নিয়মিত ট্রিপ, বানিয়েছেন Karim');
+  assert.equal(repeatsIn('en', { name: 'A one-off' }), null);
+});
