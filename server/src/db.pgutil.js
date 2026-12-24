@@ -30,3 +30,19 @@ export async function patiently(ask, forMs = 40_000) {
     }
   }
 }
+
+/** The database has no connection left for us. The question was never asked, so asking it again does no harm. */
+const FULL = (e) => e.code === '53300' || /max clients|too many (clients|connections)/i.test(e.message ?? '');
+/**
+ * Somebody else may hold most of the connections. A question that got none waits for one of those that we do have,
+ * which is a matter of milliseconds: slower for a moment, but no error on a screen, and no server that fails to start.
+ */
+export async function whenRoom(ask, forMs = 15_000) {
+  const until = Date.now() + forMs;
+  for (let wait = 50; ; wait = Math.min(wait * 2, 1000)) {
+    try { return await ask(); } catch (e) {
+      if (!FULL(e) || Date.now() + wait > until) throw e;
+      await new Promise((next) => setTimeout(next, wait * (0.5 + Math.random())));
+    }
+  }
+}

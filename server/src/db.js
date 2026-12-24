@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { loadPg, patiently, pgOptions } from './db.pgutil.js';
+import { loadPg, patiently, pgOptions, whenRoom } from './db.pgutil.js';
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
 export const isPg = !!process.env.DATABASE_URL;
@@ -21,7 +21,7 @@ async function postgres() {
   await patiently(() => pool.query('SELECT organizations.trial_until, organizations.trial_phone, users.admin_level, payments.until_at, branches.id, user_branches.user_id, buses.type_id, dispatches.walk_on, dispatches.back_kg, trip_log.trip_type, trip_seats.seat, parcels.proof_photo, files.kind, vendors.target, users.driver_type, routes.bill, buses.blocked, dispatches.km, trip_plans.days, planned_runs.state, holidays.date, shifts.starts, fuel_logs.litres, trip_costs.amount, trip_costs.file_id, routes.rules, parcels.route_id, route_riders.user_id, activity.text, activity_items.kind, organizations.costs, organizations.secure_parcels, parcels.secure, users.guest, buses.guest, places.kind, instant_trips.token_hash, parcels.differs, parcel_items.loaded, push_subs.stop_id, reminders_sent.at FROM push_subs, push_keys, reminders_sent, parcel_items, places, instant_trips, routes, route_riders, activity, activity_items, vendors, trip_plans, planned_runs, holidays, shifts, fuel_logs, trip_costs, organizations, users, payments, branches, user_branches, buses, dispatches, trip_log, transport_types, trip_seats, parcels, files LIMIT 0')).catch((e) => {
     throw new Error(`Cannot use the Postgres database (${e.message}). Run "npm run db:setup", or start with "npm run dev", which does it for you.`);
   });
-  const query = (sql, params) => pool.query(toPg(sql), params);
+  const query = (sql, params) => { const text = toPg(sql); return whenRoom(() => pool.query(text, params)); };
   return {
     all: async (sql, ...p) => (await query(sql, p)).rows,
     run: async (sql, ...p) => { await query(sql, p); },
