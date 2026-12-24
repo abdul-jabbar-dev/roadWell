@@ -1,12 +1,13 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { api, fmtDelay, fmtTime } from './api.js';
 import Table from './Table.jsx';
 import { TRIP_TYPE, DRIVER_TYPE, taka, kilo } from './load.jsx';
 import { To } from './links.jsx';
 import { csv, download } from './csv.js';
 import { usePlace } from './place.jsx';
-import TripPath from './TripPath.jsx';
 import DayPicker, { dayOf, dayTitle } from './DayPicker.jsx';
+
+const TripPath = lazy(() => import('./TripPath.jsx')); // the map library is big: only when somebody opens a trip's way
 
 const unique = (list) => [...new Set(list.filter(Boolean))].sort();
 const minutes = (ms) => { const m = Math.round(ms / 60_000); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; };
@@ -54,7 +55,7 @@ const Carried = ({ trip: { riders: r, parcels: p, spent: s, trip_id: id, went_on
 function Way({ trip, own }) {
   const [open, setOpen] = useState(false);
   if (!trip.trip_id || (own && trip.went_on)) return null;
-  return open ? <TripPath id={trip.trip_id} live={!trip.ended} own={own} /> : <p><button className="ghost" onClick={() => setOpen(true)}>🗺️ Where it was and when</button></p>;
+  return open ? <Suspense fallback={<p className="muted">Loading the map…</p>}><TripPath id={trip.trip_id} live={!trip.ended} own={own} /></Suspense> : <p><button className="ghost" onClick={() => setOpen(true)}>🗺️ Where it was and when</button></p>;
 }
 
 export default function History({ isAdmin }) {
