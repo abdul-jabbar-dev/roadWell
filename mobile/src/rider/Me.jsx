@@ -1,7 +1,7 @@
-// The rider about themselves: picture, phone, ID, and how this phone is set.
+// The rider about themselves: one page in two parts, what is personal (phone, ID) and how the app is set; then the password and logging out.
 import { useEffect, useState } from 'react';
 import { AppState, Switch, View } from 'react-native';
-import { Foot, Hint, Input, Page, Row, Rows, Sheet, T, Trouble, useWords } from '../common/ui.jsx';
+import { Foot, Head, Hint, Input, Page, Row, Rows, Sheet, T, Trouble, useWords } from '../common/ui.jsx';
 import { useColors } from '../common/look.js';
 import { api, changesPassword, logout } from '../common/api.js';
 import { reloadMe, useGet, useLive } from '../common/live.js';
@@ -20,13 +20,14 @@ export default function Me() {
   const done = () => { reload(); reloadMe().catch(() => {}); setOpen(null); }, phone = p?.phone ?? me?.phone, id = p?.memberId ?? me?.memberId;
   return (
     <Page title={t.tabMe} refresh={pull}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}><Face me={me} /><View style={{ flex: 1 }}><T size={22} w={800}>{me?.name}</T><Hint>{[me?.org?.name, p?.branch].filter(Boolean).join(', ')}</Hint>{me?.priority ? <Hint>{t.star}</Hint> : null}</View></View>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}><Face me={me} /><View style={{ flex: 1 }}><T size={22} w={800}>{me?.name}</T>{p?.email ?? me?.email ? <Hint size={14} numberOfLines={1}>{p?.email ?? me?.email}</Hint> : null}<Hint>{[me?.org?.name, p?.branch].filter(Boolean).join(', ')}</Hint>{me?.priority ? <Hint>{t.star}</Hint> : null}</View></View>
       {error && !p && <Trouble text={troubleOf(error)} />}
+      <Head>{t.personal}</Head>
       <Rows>
-        <Row first icon="account" title={t.email} right={p?.email ?? me?.email ?? ''} />
-        <Row icon="phone" title={t.phone} sub={phone ?? t.noPhone} right={change(phone)} chevron={false} onPress={() => setOpen('phone')} />
+        <Row first icon="phone" title={t.phone} sub={phone ?? t.noPhone} right={change(phone)} chevron={false} onPress={() => setOpen('phone')} />
         <Row icon="ticket-confirmation-outline" title={t.id} sub={id ?? t.noPhone} right={change(id)} chevron={false} onPress={() => setOpen('id')} />
       </Rows>
+      <Head>{t.appSettings}</Head>
       <Rows>
         <Row first icon={alert ? 'bell-ring' : 'bell-outline'} title={t.alert} sub={alert && denied ? t.alertDenied : t.alertMore} chevron={false} onPress={alert && denied ? openSettings : undefined} right={<Switch accessibilityLabel={t.alert} value={alert} onValueChange={(on) => { if (on) alertOn(null).then((ok) => setDenied(!ok)); else alertOff(); }} trackColor={{ true: c.brand, false: c.line }} thumbColor="#fff" />} />
         <Row icon="crosshairs-gps" title={`${t.location}: ${['on', 'finding'].includes(here) ? t.on : t.off}`} sub={t.locationMore} onPress={() => (['on', 'finding'].includes(here) ? openSettings() : find(true).then(() => here === 'denied' && openSettings()))} />

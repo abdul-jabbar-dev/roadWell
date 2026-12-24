@@ -13,7 +13,7 @@ import { troubleOf } from './words.js';
 import { alertOff, alertOn, mayTell } from './alerts.js';
 import { advice, tripTo, waitPoint, walkMinutes, WALKED_M } from './pick.js';
 import { find, forgetHere, hereNow, useHere } from './here.js';
-import { chooseRoute, goTo, nav, useLook } from './live.js';
+import { adopt, chooseRoute, goTo, nav, useLook } from './live.js';
 import { board, calm, notOn, useWaiting, wait } from './waiting.js';
 import BusCard, { REPORT, until } from './BusCard.jsx';
 import Picker from './Picker.jsx';
@@ -105,7 +105,7 @@ function StopCard({ v, onChange, onWalk }) {
       </View>
       {waits ? <View style={{ gap: 8 }}><View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, justifyContent: 'center' }}><Icon name="check-circle" c="okFg" /><T w={600} c="okFg" style={{ flexShrink: 1 }}>{t.waitOn}{w.spot ? ` (${t.onRoad})` : ''}</T></View><Btn small kind="plain" busy={w.busy} label={t.waitOff} onPress={() => wait(null)} /></View>
         : <View style={{ gap: 8 }}>
-          {beside && <Btn icon="hand-back-left-outline" busy={w.busy} label={t.waitHere} sub={beside.name ?? t.onRoad} onPress={() => wait(beside)} />}
+          {beside && <Btn icon="hand-back-left-outline" busy={w.busy} label={t.waitHere} sub={beside.name ?? t.onRoad} onPress={() => wait(beside).then((ok) => ok && adopt(beside, v.routes))} />}
           {comes ? <Btn icon={beside ? undefined : 'hand-back-left-outline'} small={!!beside} kind={beside ? 'plain' : 'go'} busy={w.busy} label={beside ? `${stop.name}: ${t.waitAt}` : t.waitHere} sub={beside ? undefined : stop.name} onPress={() => wait(comes)} /> : !beside && <Hint size={14} center>{t.waitNoTrip}</Hint>}
           {(comes || beside) && <Hint size={14} center>{t.waitTap}</Hint>}
         </View>}
