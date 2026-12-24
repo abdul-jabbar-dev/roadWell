@@ -7,13 +7,15 @@ import ConfirmModal from './ConfirmModal.jsx';
 import PlaceSearch from './PlaceSearch.jsx';
 import { RouteBubble } from './BusMap.jsx';
 import EditablePath, { justDragged, waypoints } from './EditablePath.jsx';
+import { OffRoad, across, besideRoad } from './offRoad.jsx';
 
 import { BranchSelect } from './place.jsx';
 const COLORS = ['#3b17d6', '#2563eb', '#16a34a', '#ea580c', '#9333ea', '#0891b2', '#db2777', '#ca8a04', '#dc2626'];
 const at = (p) => [p.lat, p.lng];
 const pin = (text, kind, color) => L.divIcon({ className: '', html: `<div class="pin ${kind}"${color ? ` style="--route:${color}"` : ''}><span>${text}</span></div>`, iconSize: [28, 28], iconAnchor: [14, 14] });
 let nextKey = 0;
-const toPoint = ({ id, name, lat, lng, via }) => ({ key: id ?? `new-${++nextKey}`, id, name, lat, lng, via: via ?? [] });
+const toPoint = ({ id, name, lat, lng, via, back }) => ({ key: id ?? `new-${++nextKey}`, id, name, lat, lng, via: via ?? [], back: back ?? null });
+const metres = (a, b) => L.latLng(at(a)).distanceTo(at(b));
 const strip = ({ key, ...p }) => p;
 
 /** Show the whole route when editing starts. */
@@ -75,6 +77,20 @@ export default function RouteBuilder({ panel, base, depots, count, route, branch
       .catch(() => {});
     return () => { stale = true; };
   }, [key]);
+  const beside = besideRoad(points, road.key === key ? road.path : null);
+
+  // Across a divided road a stop has a second place, for the way back. The road back says where.
+  const twoSides = stops.some((s) => s.back), [sides, setSides] = useState(''); // '', 'busy' or 'same'
+  async function otherSide() {
+    setSides('busy'); setError('');
+    try {
+      const { path } = await api('/admin/road', { method: 'POST', body: { points: [...points].reverse().map(({ lat, lng }) => ({ lat, lng, own: true })) } });
+      if (!path) throw new Error('The road back is not known now. Try again in a minute.');
+      const places = besideRoad([...points].reverse(), path).reverse().map(across);
+      setStops((list) => list.map((s) => ({ ...s, back: places[points.findIndex((p) => p.key === s.key)] ?? null })));
+      setSides(stops.some((s) => places[points.indexOf(s)]) ? '' : 'same');
+    } catch (e) { setError(e.message); setSides(''); }
+  }
 
   function confirmPoint(e) {
     e.preventDefault();
@@ -96,6 +112,8 @@ export default function RouteBuilder({ panel, base, depots, count, route, branch
 
   // Dragged path points belong to a leg, so a leg whose ends change loses them.
   function move(p, to) {
+    if (metres(p, to) > 100) to = { ...to, back: null }; // its other side is somewhere else now
+    setSides('');
     const i = stops.indexOf(p);
     if (p === depot) return setDepot({ ...p, ...to, via: [] });
     if (i === 0) setDepot({ ...depot, via: [] });
@@ -171,11 +189,16 @@ export default function RouteBuilder({ panel, base, depots, count, route, branch
                     <button type="button" className="ghost small" aria-label={`Remove ${p.name}`} onClick={() => (p === depot ? setDepot(null) : removeStop(p))}>✕</button>
                   </div>
                   {p === depot && <span className="muted small">Depot</span>}
+                  <OffRoad at={beside[points.indexOf(p)]} onMove={(to) => change(p, to)} />
                 </li>
               )))}
           </ol>
         )}
         {!!depot && <span className="muted small">Drag a pin to move a stop. Drag the line to use another road.</span>}
+        {!onApply && stops.length > 0 && <div className="row wrap">
+          <button type="button" className="ghost small" disabled={sides === 'busy'} onClick={() => (twoSides ? setStops(stops.map((s) => ({ ...s, back: null }))) : otherSide())}>{twoSides ? 'Same place both ways' : sides === 'busy' ? 'Looking…' : 'Other side of the road for the way back'}</button>
+          <span className="muted small">{twoSides ? 'The pins with ↩ are for the way back. Drag them to correct.' : sides === 'same' ? 'Both ways use the same side here.' : 'For a divided road.'}</span>
+        </div>}
         {error && <div className="error">{error}</div>}
         {!depot && <span className="muted small">Set the depot first.</span>}
         <button className="big" disabled={busy || !uni || !depot || (!!route && !dirty)} onClick={save}>{busy ? (route ? 'Saving…' : 'Creating…') : onApply ? 'Use for this trip' : route ? 'Save changes' : 'Create route'}</button>
@@ -205,6 +228,11 @@ export default function RouteBuilder({ panel, base, depots, count, route, branch
                 <Tooltip permanent direction="top" offset={[0, -14]}>{p.name}</Tooltip>
               </Marker>
             )))}
+          {stops.map((s) => s.back && (
+            <Marker key={`back-${s.key}`} position={s.back} draggable icon={pin('↩', 'stop back', color)} eventHandlers={{ dragend: (e) => { const to = e.target.getLatLng(); change(s, { back: [to.lat, to.lng] }); } }}>
+              <Tooltip direction="top" offset={[0, -14]}>{s.name}, way back</Tooltip>
+            </Marker>
+          ))}
           {pick && <CircleMarker center={at(pick)} radius={10} pathOptions={{ color: '#ef4444', fillColor: '#ef4444', fillOpacity: 0.4 }} />}
     </>
   );

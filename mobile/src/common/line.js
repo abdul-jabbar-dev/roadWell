@@ -139,3 +139,10 @@ export function linesOf(routes, trips) {
   const busy = new Set(running.map((t) => t.routeId));
   return { byId, lines: [...[...byId.values()].filter((r) => !busy.has(r.id)), ...ofTrip.values()], lineOf: (bus) => ofTrip.get(bus?.trip?.id) ?? byId.get(bus?.routeId) ?? null };
 }
+
+/** The clock time of a stop still ahead: counted back from the one arrival time that everybody sees, so that no two places say different minutes. */
+export function timeAt(bus, eta) {
+  const last = bus?.etas?.at(-1);
+  if (eta?.seconds == null) return null;
+  return bus.trip?.arrival && last?.seconds != null ? bus.trip.arrival - (last.seconds - eta.seconds) * 1000 : Date.now() + eta.seconds * 1000;
+}

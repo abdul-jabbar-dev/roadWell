@@ -8,7 +8,8 @@ import SmartStop from './SmartStop.jsx';
 import NearMe from './NearMe.jsx';
 import { useHere } from './useHere.js';
 import { around, tripTo, waitPoint, walkMinutes } from './near.js';
-import { useMyWaiting } from './Waiting.jsx';
+import { Riding, useMyWaiting } from './Waiting.jsx';
+import Cross, { useCross } from './Cross.jsx';
 import { useLiveBuses } from './useLiveBuses.jsx';
 import { useMyRoute } from './myRoute.js';
 
@@ -33,14 +34,16 @@ export default function RiderMap({ focus, onSchedule, covered }) {
   };
 
   const choices = myRoute ? routes.filter((r) => r.id === myRoute) : routes;
-  const nearby = useMemo(() => (where.here ? around(where.here, lines, buses) : []), [where.here, lines, buses]);
+  const ride = wait.ride; // on a bus nothing is near any more: only a stop that the rider chose counts
+  const nearby = useMemo(() => (where.here && !ride ? around(where.here, lines, buses) : []), [where.here, lines, buses, !ride]); // eslint-disable-line
   // What the rider is looking at: what they tapped, else their own route, else the nearest.
   const chosen = nearby.find((r) => r.key === picked) ?? nearby.find((r) => r.routeId === myRoute) ?? nearby[0];
   // Their own stop if they have set one, else the nearest.
   const stops = [...routes.flatMap((r) => r.stops), ...lines.flatMap((l) => l.stops)];
   const own = stops.find((s) => s.id === myStop);
   const stop = own ?? chosen?.stop;
-  const walkTo = chosen && (own ? own : chosen.roadWalk < chosen.walk - 150 ? chosen.point : chosen.stop);
+  const walkTo = !ride && chosen && (own ? own : chosen.roadWalk < chosen.walk - 150 ? chosen.point : chosen.stop);
+  const cross = useCross(where.picking ? null : where.here, walkTo), near = own || !stop ? nearby : nearby.filter((r) => r !== chosen);
   const toStop = where.here && stop ? around(where.here, [{ id: 0, stops: [stop, stop], path: [[stop.lat, stop.lng], [stop.lat, stop.lng]] }], [])[0]?.walk : null;
   const all = buses.map((b) => ({ ...b, eta: (stop && b.online && b.etas.find((e) => e.stopId === stop.id)) || null }))
     .sort((a, b) => (a.eta?.seconds ?? 1e9) - (b.eta?.seconds ?? 1e9));
@@ -59,9 +62,10 @@ export default function RiderMap({ focus, onSchedule, covered }) {
           <div className={`pill ${connected ? 'ok' : 'bad'}`}>{connected ? 'Live' : 'Reconnecting…'}</div>
           <button className="ghost small" onClick={onSchedule}>📅 Today’s schedule</button>
         </div>
-        {stop && <SmartStop stop={stop} buses={all.filter((b) => !myRoute || !own || b.routeId === myRoute)} trips={board?.trips ?? []} waiting={waiting} wait={wait} trip={atStop} beside={beside}
-          walkMin={toStop != null && toStop <= 3000 ? walkMinutes(toStop) : null} onUnset={own ? () => pickStop(null) : null} />}
-        <NearMe where={where} routes={nearby} chosen={chosen?.key} onChoose={(r) => { setPicked(r.key); if (myRoute) setMyRoute(r.routeId); if (myStop) pickStop(r.stop.id); }} />
+        {ride && <Riding wait={wait} bus={buses.find((b) => b.busId === ride.busId)} />}
+        {!ride && stop && <SmartStop stop={stop} buses={all.filter((b) => !myRoute || !own || b.routeId === myRoute)} trips={board?.trips ?? []} waiting={waiting} wait={wait} trip={atStop} beside={beside}
+          walkMin={toStop != null && toStop <= 3000 ? (walkTo === stop && cross?.left?.minutes) || walkMinutes(toStop) : null} onUnset={own ? () => pickStop(null) : null} />}
+        {!ride && <NearMe where={where} routes={near} chosen={chosen?.key} onChoose={(r) => { setPicked(r.key); if (myRoute) setMyRoute(r.routeId); if (myStop) pickStop(r.stop.id); }} />}
         {notice && <button className="notice-line" onClick={onSchedule}>📢 <span>{notice.text}</span></button>}
         <div className="pickers">
           <label>My route
@@ -85,7 +89,7 @@ export default function RiderMap({ focus, onSchedule, covered }) {
         <h3>Buses on the way</h3>
         {!trips.length && <p className="muted">{myRoute ? 'No bus on your route right now.' : 'No active trips right now.'}</p>}
         {trips.map((b) => (
-          <TripCard key={b.trip.id} bus={b} route={lineOf(b)} aside={b.eta && <div className="eta">{fmtEta(b.eta.seconds)}</div>}><Pic id={photos.of(b.busId)} alt={`Photo of ${b.name}`} className="bus-photo" /><MySeat trip={b.trip} stops={lineOf(b)?.stops ?? []} stopId={stop?.id} /></TripCard>
+          <TripCard key={b.trip.id} bus={b} route={lineOf(b)} aside={b.eta && <div className="eta">{fmtEta(b.eta.seconds)}</div>}><Pic id={photos.of(b.busId)} alt={`Photo of ${b.name}`} className="bus-photo" /><MySeat trip={b.trip} stops={lineOf(b)?.stops ?? []} stopId={stop?.id} aboard={ride?.tripId === b.trip.id} /></TripCard>
         ))}
         {idle.map((b) => (
           <div key={b.busId} className="bus-row">
@@ -99,7 +103,7 @@ export default function RiderMap({ focus, onSchedule, covered }) {
       </aside>
 
       <BusMap asleep={covered} lines={lines} lineOf={lineOf} buses={all} focus={focus} onlyRoute={myRoute} mainRoute={chosen?.routeId} myStop={myStop} onPickStop={pickStop}
-        here={where.here} walkTo={walkTo} onHere={where.picking ? where.pick : undefined} wait={wait} />
+        here={where.here} walkTo={walkTo} foot={cross?.path} top={cross && <Cross cross={cross} bus={walkTo === stop ? list.find((b) => b.eta && b.trip)?.eta.seconds : chosen?.atRoad?.seconds} />} onHere={where.picking ? where.pick : undefined} wait={ride ? undefined : wait} />
     </div>
   );
 }

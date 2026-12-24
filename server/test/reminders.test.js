@@ -206,7 +206,7 @@ test('the rider: one alert when it is time to leave, for the direction they aske
   assert.ok(await eta() > 7 * 60, 'far away');
   await quiet();
   await wait(600);
-  await drive(0.5);
+  await drive(0.58);
   const left = await eta();
   assert.ok(left <= 7 * 60 && left >= 5 * 60 - 45, `time to leave: ${left}`);
   await quiet();

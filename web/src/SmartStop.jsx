@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, fmtEta, fmtTime, BUS_STATUS, REPORTS } from './api.js';
 import { advice } from './advice.js';
+import { timeAt } from './line.js';
 import { clearPush, myEndpoint, pushState, turnOn } from './push.js';
 
 const WALKS = [0, 2, 5, 10, 15, 20];
@@ -84,7 +85,7 @@ export default function SmartStop({ stop, buses, trips, waiting, wait, trip, bes
 
   // For somebody at home or at the other end: when the bus gets there, by the phone's own ways of sharing.
   function share() {
-    const text = `${bus.name} reaches ${stop.name} at about ${fmtTime(Date.now() + bus.eta.seconds * 1000)}.`;
+    const text = `${bus.name} reaches ${stop.name} at about ${fmtTime(timeAt(bus, bus.eta))}.`;
     if (navigator.share) navigator.share({ text }).catch(() => {});
     else window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
   }
@@ -92,7 +93,7 @@ export default function SmartStop({ stop, buses, trips, waiting, wait, trip, bes
   const count = waiting[stop.id] ?? 0;
   return (
     <section className="smart" aria-label="My stop">
-      <div className="smart-head"><strong>📍 {stop.name}</strong>{onUnset ? <button className="ghost small" onClick={onUnset} aria-label="Forget my stop">✕</button> : <span className="muted small">nearest to you</span>}</div>
+      <div className="smart-head"><strong>📍 {stop.name}</strong>{onUnset ? <button className="ghost small" onClick={onUnset} aria-label="Forget my stop">✕</button> : <span className="muted small">near you</span>}</div>
       {bus ? (
         <>
           <div className="smart-eta">

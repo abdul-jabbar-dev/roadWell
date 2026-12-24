@@ -111,9 +111,10 @@ test('proof is deleted 90 days after the delivery', async () => {
   const db = new Database(env.DB_FILE);
   db.prepare('UPDATE parcels SET done_at = ? WHERE proof_photo IS NOT NULL').run(Date.now() - 91 * 86_400_000);
   await start(); // it cleans when it starts, then daily
-  for (let i = 0; i < 50 && files().length; i++) await new Promise((r) => setTimeout(r, 100));
+  const named = () => db.prepare('SELECT COUNT(*) AS n FROM parcels WHERE proof_photo IS NOT NULL OR proof_sign IS NOT NULL').get().n;
+  for (let i = 0; i < 50 && (files().length || named()); i++) await new Promise((r) => setTimeout(r, 100)); // the files go first, then their names
   assert.equal(files().length, 0);
-  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM parcels WHERE proof_photo IS NOT NULL OR proof_sign IS NOT NULL').get().n, 0);
+  assert.equal(named(), 0);
   db.close();
 });
 

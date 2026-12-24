@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createFilter, createTrail, due, metres, packed, toFix } from '../src/driver/gps.js';
 import { createOutbox } from '../src/driver/outbox.js';
 import { allWords, awayIn, dayIn, LANGS, numberIn, plainDigits, say, takaIn, timeIn, troubleOf, wordsOf } from '../src/driver/words.js';
-import { byStop, counted, marked, seated, sortParcels } from '../src/driver/sums.js';
+import { byPhone, byStop, counted, marked, seated, sortParcels } from '../src/driver/sums.js';
 
 const at = (o = {}) => ({ lat: 23.8, lng: 90.4, accuracy: 8, speed: 10, heading: 90, ts: 10_000, mocked: false, ...o });
 
@@ -94,6 +94,9 @@ test('seats are counted before the server answers', () => {
   m = marked({ id: 7, seat: '1B', name: 'Rahim' }, 'reserved')(m); assert.deepEqual([m.reserved, m.free], [1, 2]);
   m = marked({ id: 7, seat: '1B', name: 'Rahim' }, 'absent')(m); assert.deepEqual([m.reserved, m.free, m.absent.length], [0, 3, 1]);
   m = seated('1A', false)(m); assert.equal(m.free, 4);
+  m = counted(seats({ phones: 2 }), {}); assert.deepEqual([m.free, byPhone(m)], [2, 2], 'two say so by their phones');
+  m = seated('1A', true)(m); assert.deepEqual([m.free, byPhone(m)], [2, 1], 'the driver counts one of them');
+  m = counted(m, { walkOn: 1 }); assert.deepEqual([m.free, byPhone(m)], [2, 0]);
 });
 test('riders and parcels come in the order of the stops', () => {
   const stops = [{ name: 'Tongi' }, { name: 'Airport' }];

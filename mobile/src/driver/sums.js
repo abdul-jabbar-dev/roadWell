@@ -1,7 +1,9 @@
 // Counting seats and sorting people and parcels. No phone code in here, so that it can be tested.
+/** On board by their own phones, whom the driver has not counted: they take a seat too. */
+export const byPhone = (m) => Math.max(0, (m.phones ?? 0) - m.walkOn - m.seats.filter((s) => s.state === 'boarded' && !s.booking?.name).length);
 export const counted = (m, more) => {
   const x = { ...m, ...more }, n = (state) => x.seats.filter((s) => s.state === state).length, boarded = n('boarded'), reserved = n('reserved');
-  return { ...x, boarded, reserved, free: Math.max(0, m.offered - boarded - reserved - x.walkOn) };
+  return { ...x, boarded, reserved, free: Math.max(0, m.offered - boarded - reserved - x.walkOn - byPhone(x)) };
 };
 export const seated = (seat, taken) => (m) => counted(m, {
   walkOn: taken && !m.free && m.walkOn ? m.walkOn - 1 : m.walkOn,

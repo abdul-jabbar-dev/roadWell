@@ -192,7 +192,8 @@ test('the phone of a rider on the bus ticks their seat; the driver has the last 
   await ok('POST', `/trips/${id}/seat`, T.rider2, { seat: '1B' });
   await ok('POST', '/driver/live', T.driver1, { sentAt: Date.now(), fix: { trip: id, ...A, lng: 90.30, ts: Date.now(), speed: 0, accuracy: 5 } });
   const here = { busId: bus.small, lat: A.lat, lng: A.lng, accuracy: 5 }, { s, heard } = await listen(T.driver1);
-  await ok('POST', '/here/board', T.rider2, { busId: bus.small }); assert.equal((await seat('rider2')).state, 'reserved', 'no place, no proof');
+  await ok('POST', '/here/board', T.rider2, { busId: bus.small }); assert.equal((await seat('rider2')).state, 'boarded', 'they say so');
+  await ok('POST', '/here/missed', T.rider2, { why: 'wrong' }); assert.equal((await seat('rider2')).state, 'reserved');
   await ok('POST', '/here/board', T.rider2, here); assert.equal((await seat('rider2')).state, 'boarded');
   await wait(100); assert.ok(heard.some(([, d]) => JSON.stringify(d).includes(`"rev"`)), 'the open page of the driver hears of it'); s.close();
   await ok('POST', '/here/missed', T.rider2); assert.equal((await seat('rider2')).state, 'reserved', 'not on it after all');
@@ -200,9 +201,41 @@ test('the phone of a rider on the bus ticks their seat; the driver has the last 
   await ok('PATCH', `/trips/${id}/seats/${b.id}`, T.driver1, { state: 'absent' });
   await ok('POST', '/here/board', T.rider2, here); assert.equal((await seat('rider2')).state, 'absent', 'the driver said so after the tick');
   await ok('POST', '/here/missed', T.rider2); assert.equal((await seat('rider2')).state, 'absent');
-  await ok('POST', '/here/board', T.rider, here); assert.equal((await ok('GET', `/trips/${id}/seats`, T.driver1)).boarded, 0, 'without a booking there is nothing to tick');
+  await ok('POST', '/here/board', T.rider, here); {
+    const m = await ok('GET', `/trips/${id}/seats`, T.driver1); assert.deepEqual([m.boarded, m.walkOn, m.phones, m.free], [0, 0, 1, 3], 'without a booking there is nothing to tick, but one seat less is free');
+    const { seats } = (await live(bus.small, T.rider)).trip; assert.deepEqual([seats.free, seats.aboard], [3, 1]);
+    await ok('POST', `/trips/${id}/walk-on`, T.driver1, { count: 1 }); assert.equal((await ok('GET', `/trips/${id}/seats`, T.driver1)).free, 3, 'the driver counted the same person');
+    await ok('POST', `/trips/${id}/walk-on`, T.driver1, { count: 0 });
+  }
   await ok('POST', `/trips/${id}/seat`, T.rider, { seat: '1C' }); assert.equal((await ok('GET', `/trips/${id}/seats`, T.driver1)).boarded, 1, 'who books on the bus sits already');
+  assert.equal((await ok('GET', `/trips/${id}/seats`, T.driver1)).free, 3);
+  await ok('POST', '/here/missed', T.rider, { why: 'off' }); { const m = await ok('GET', `/trips/${id}/seats`, T.driver1); assert.deepEqual([m.boarded, m.free], [0, 4], 'got off: the seat is free'); }
   for (const t of [T.rider, T.rider2]) await ok('DELETE', '/here', t);
+  await end(id);
+});
+
+test('a stop has its own place for the way back, across a divided road, and only then', async () => {
+  const saved = (await ok('GET', '/routes', T.boss)).find((r) => r.id === S.route), back = [23.8101, 90.3002];
+  const put = (stops) => ok('PUT', `/admin/routes/${S.route}`, T.boss, { name: saved.name, color: saved.color, ...((list) => ({ depot: list[0], stops: list.slice(1, -1) }))(stops.map((s) => ({ id: s.id, name: s.name, lat: s.lat, lng: s.lng, offset_min: s.offset_min, ...(s.back !== undefined && { back: s.back }) }))) });
+  await put(saved.stops.map((s, i) => ({ ...s, back: i < 2 ? (i ? back : null) : null })));
+  const now = (await ok('GET', '/routes', T.boss)).find((r) => r.id === S.route);
+  assert.deepEqual(now.stops.map((s) => s.back ?? null), saved.stops.map((_s, i) => (i === 1 ? back : null)));
+  const placeOn = async (direction) => {
+    const { id } = (await trip({ route_id: S.route, driver_id: U.driver1, bus_id: bus.small, direction })).data;
+    const t = (await ok('GET', '/board', T.boss)).trips.find((x) => x.id === id), s = t.stops.find((x) => x.name === saved.stops[1].name);
+    await end(id);
+    return [s.lat, s.lng];
+  };
+  assert.deepEqual(await placeOn('outgoing'), back);
+  assert.deepEqual(await placeOn('incoming'), [saved.stops[1].lat, saved.stops[1].lng]);
+  await put(saved.stops);
+});
+
+test('fewer seats on offer than the bus has: only the first ones can be taken', async () => {
+  const { id } = (await trip({ route_id: S.route, driver_id: U.driver1, bus_id: bus.small, seats: 2 })).data;
+  const m = await ok('GET', `/trips/${id}/seats`, T.rider);
+  assert.deepEqual(m.seats.filter((s) => s.state === 'free').map((s) => s.seat), ['1A', '1B']);
+  await no(409, 'POST', `/trips/${id}/seat`, T.rider, { seat: '1D' });
   await end(id);
 });
 

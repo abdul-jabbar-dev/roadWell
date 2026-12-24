@@ -6,7 +6,7 @@ import { SeatPlan } from '../common/SeatPlan.jsx';
 import { useColors } from '../common/look.js';
 import { useSeats } from '../common/seats.js';
 import Waiters from './Waiters.jsx';
-import { byStop, counted, marked, seated } from './sums.js';
+import { byPhone, byStop, counted, marked, seated } from './sums.js';
 
 function Person({ b, children }) {
   const c = useColors();
@@ -22,11 +22,11 @@ function Fold({ title, children }) {
   return <View><Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}><T w={600}>{title}</T><Icon name={open ? 'chevron-up' : 'chevron-down'} c="muted" /></Pressable>{open && children}</View>;
 }
 
-/** `waiting`: riders at each stop. `spots`: the places where they stand, also between two stops. `onSpace`: for a vehicle whose seats are not counted. */
-export default function Riders({ bus, status, stops, waiting, spots, onSpace }) {
+/** `waiting`: riders at each stop. `spots`: the places where they stand, also between two stops. `ahead`: the stops still to come. `skip`: the button that leaves the next one out. `onSpace`: for a vehicle whose seats are not counted. */
+export default function Riders({ bus, ahead, skip, status, stops, waiting, spots, onSpace }) {
   const { trip } = bus, t = useWords(), { map, error, change } = useSeats(trip.seats ? trip.id : null, trip.rev);
   const [asked, setAsked] = useState(null), [plan, setPlan] = useState(false); // asked: the booking whose seat was pressed
-  const ahead = bus.waiting ? [] : bus.etas ?? [], [next, ...later] = ahead, total = ahead.reduce((sum, e) => sum + (waiting[e.stopId] ?? 0), 0) + spots.filter((s) => s.stopId == null).reduce((sum, s) => sum + s.n, 0);
+  const [next, ...later] = ahead, total = ahead.reduce((sum, e) => sum + (waiting[e.stopId] ?? 0), 0) + spots.filter((s) => s.stopId == null).reduce((sum, s) => sum + s.n, 0);
   const [who, setWho] = useState(null), looked = spots.find((s) => s.key === who), road = spots.filter((s) => s.stopId == null), hereAt = next && spots.find((s) => s.stopId === next.stopId);
   // A short buzz when someone new starts waiting further on.
   const before = useRef(total);
@@ -52,6 +52,7 @@ export default function Riders({ bus, status, stops, waiting, spots, onSpace }) 
           {here.length > 0 && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Icon name="ticket-confirmation-outline" c="muted" /><T w={600}>{t.n(here.length)} {t.toBoard}</T></View>}
         </View>
         {waits(here)}
+        {skip}
         {later.some((e) => waiting[e.stopId]) && <Hint>{t.later}: {later.filter((e) => waiting[e.stopId]).slice(0, 3).map((e) => `${e.name} ${t.n(waiting[e.stopId])}`).join(', ')}</Hint>}
         {road.map((s) => <Pressable key={s.key} accessibilityRole="button" onPress={() => setWho(s.key)} style={{ minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 6 }}><Icon name="road-variant" c="muted" /><T w={600} style={{ textDecorationLine: 'underline' }}>{t.roadWait}: {t.n(s.n)}</T></Pressable>)}
       </Card>}
@@ -60,7 +61,7 @@ export default function Riders({ bus, status, stops, waiting, spots, onSpace }) 
       {map && <Card>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <Btn kind="plain" icon="minus" accessibilityLabel={t.less} disabled={!map.walkOn && !nameless.length} onPress={less} style={{ width: 64, height: 64, borderRadius: 32, paddingHorizontal: 0 }} />
-          <View style={{ alignItems: 'center' }}><Hint>{t.aboard}</Hint><T size={44} w={800}>{t.n(map.boarded + map.walkOn)}</T><Hint>{t.free} {t.n(map.free)}{map.walkOn > 0 ? `, ${t.standing} ${t.n(map.walkOn)}` : ''}</Hint></View>
+          <View style={{ alignItems: 'center' }}><Hint>{t.aboard}</Hint><T size={44} w={800}>{t.n(map.boarded + map.walkOn)}</T><Hint>{t.free} {t.n(map.free)}{map.walkOn > 0 ? `, ${t.standing} ${t.n(map.walkOn)}` : ''}</Hint>{byPhone(map) > 0 && <Hint>{t.byPhone.replace('#', t.n(byPhone(map)))}</Hint>}</View>
           <Btn kind="plain" icon="plus" accessibilityLabel={t.more} onPress={more} style={{ width: 64, height: 64, borderRadius: 32, paddingHorizontal: 0 }} />
         </View>
         {plan ? <><SeatPlan seats={map.seats} words={{ free: t.seatFree, reserved: t.seatBooked, boarded: t.gotOn, out: t.seatOut }} onPress={tap} off={(s) => s.state === 'out' || (s.state === 'free' && !(map.free > 0 || map.walkOn > 0))} /><Hint size={14}>{t.seatHint}</Hint></> : null}

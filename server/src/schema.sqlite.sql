@@ -118,7 +118,8 @@ CREATE TABLE IF NOT EXISTS stops (
   lat REAL NOT NULL,
   lng REAL NOT NULL,
   seq INTEGER NOT NULL,
-  via TEXT                                 -- points the path was dragged through after this stop: JSON [[lat,lng],...]
+  via TEXT,                                -- points the path was dragged through after this stop: JSON [[lat,lng],...]
+  back TEXT                                -- where it is on the way back, across a divided road: JSON [lat,lng]; NULL: the same place
 );
 CREATE INDEX IF NOT EXISTS idx_stops_route ON stops(route_id, seq);
 
@@ -362,6 +363,16 @@ CREATE TABLE IF NOT EXISTS trip_events (
   PRIMARY KEY (driver_id, phone_ts, type)
 );
 CREATE INDEX IF NOT EXISTS idx_events_ts ON trip_events(org_id, ts);
+
+-- Who is on which trip right now (see riders.js). Gone when they get off or the trip ends; here only so that a restart forgets nobody.
+CREATE TABLE IF NOT EXISTS riding (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  org_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  trip_id INTEGER NOT NULL,
+  bus_id INTEGER NOT NULL,
+  since INTEGER NOT NULL,
+  state TEXT NOT NULL                      -- JSON {sure, proven, told}
+);
 
 CREATE TABLE IF NOT EXISTS notices (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

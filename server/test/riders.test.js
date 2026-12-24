@@ -142,26 +142,53 @@ test('"I am not on this bus" takes them off, and that bus does not count them ag
 
 // ---------- the driver's list of seats ----------
 /** A seat list that only writes down what it is told. */
-const list = () => { const said = []; return { said, tick: async (trip) => { said.push(`on ${trip}`); return 77; }, untick: async (trip, _user, mark) => { said.push(`off ${trip} ${mark}`); } }; };
+const list = () => { const said = []; return { said, tick: async (trip) => { said.push(`on ${trip}`); return 77; }, untick: async (trip, _user, mark) => { said.push(`off ${trip} ${mark}`); }, left: async (trip) => { said.push(`left ${trip}`); } }; };
 const tell = (seats, s) => riders.tellSeats(7, seats, T0 + s * 1000);
 test('a seat is ticked when they drive along, once, and not while they only stand beside the bus', async () => {
   const seats = list();
   go(0, 60, still(12)); await tell(seats, 60); assert.deepEqual(seats.said, [], 'on board, but not sure');
   go(65, 90, (s) => 12 + (s - 60) * 8, (s) => (s - 60) * 8); await tell(seats, 90); await tell(seats, 95); assert.deepEqual(seats.said, ['on 5']);
   assert.equal(riders.provenOn(7, 5), true); assert.equal(riders.provenOn(7, 6), false);
-  go(500, 540, still(5_000), still(240)); await tell(seats, 540); assert.deepEqual(seats.said, ['on 5'], 'got off on the way: they did ride');
-  assert.equal(riders.boardByHand(rider, 1, { ...at(0), accuracy: 8 }, [bus()], T0 + 600_000).state, 'onboard'); await tell(seats, 600); assert.deepEqual(seats.said, ['on 5'], 'what the driver has changed since then stays');
+  go(500, 540, still(5_000), still(240)); await tell(seats, 540); assert.deepEqual(seats.said, ['on 5', 'left 5'], 'got off on the way: they did ride, and the seat is free');
+  assert.equal(riders.boardByHand(rider, 1, { ...at(0), accuracy: 8 }, [bus()], T0 + 600_000).state, 'onboard'); await tell(seats, 600); assert.deepEqual(seats.said, ['on 5', 'left 5'], 'what the driver has changed since then stays');
 });
-test('by hand a seat is ticked only beside the bus; without a place, from further away or with a rough place not yet', async () => {
+test('by hand a seat is ticked at once, also without a place: the driver must not look for somebody who is on board', async () => {
   const seats = list(), by = (fix) => riders.boardByHand(rider, 1, fix, [bus()], T0);
-  by(null); await tell(seats, 0); by({ ...at(300), accuracy: 8 }); await tell(seats, 0); by({ ...at(5), accuracy: 120 }); await tell(seats, 0); assert.deepEqual(seats.said, []);
-  go(5, 5, still(10)); await tell(seats, 5); assert.deepEqual(seats.said, ['on 5'], 'now their place is beside it');
+  by(null); await tell(seats, 0); by({ ...at(300), accuracy: 8 }); await tell(seats, 0); assert.deepEqual(seats.said, ['on 5']);
+});
+test('"got off" gives the seat back at once, "wrong bus" opens the booking again however late it is said', async () => {
+  const seats = list(), on = (s) => riders.boardByHand(rider, 1, null, [bus()], T0 + s * 1000);
+  on(0); await tell(seats, 0); riders.missed(7, T0 + 10_000, 'off'); await tell(seats, 10); assert.deepEqual(seats.said, ['on 5', 'left 5']);
+  riders._reset(); on(0); await tell(seats, 0); riders.missed(7, T0 + 900_000, 'wrong'); await tell(seats, 900); assert.deepEqual(seats.said.slice(2), ['on 5', 'off 5 77']);
+});
+test('who is on a bus is written down, comes back after a restart, and only the end of the trip or they themselves take them off', () => {
+  const kept = new Map();
+  riders.onRide((x) => (x.gone ? kept.delete(x.userId) : kept.set(x.userId, x)));
+  go(0, 60, still(12)); assert.equal(JSON.parse(kept.get(7).state).sure, false);
+  go(65, 90, (s) => 12 + (s - 60) * 8, (s) => (s - 60) * 8); const { orgId, tripId, busId, since, state } = kept.get(7); assert.equal(JSON.parse(state).sure, true);
+  riders._reset();
+  const hour = T0 + 4 * 3_600_000;
+  riders.bringBack([{ user_id: 7, org_id: orgId, trip_id: tripId, bus_id: busId, since, state, name: 'Rahim', member_id: '2630CSE50466' }], hour - 3_700_000);
+  riders.remove(7); assert.equal(riders.mine(7).state, 'onboard', 'an app that starts again does not put them off');
+  riders.prune([bus()], hour); assert.equal(riders.mine(7).state, 'onboard', 'quiet for an hour: the phone is in a pocket');
+  assert.deepEqual(riders.ridersOn(5, hour), [], 'but a seat is not kept for them that long'); assert.deepEqual(riders.ridersOn(5, hour - 3_600_000), [7]);
+  assert.equal(riders.update(rider, { ...at(5), accuracy: 8 }, [bus()], hour).state, 'onboard');
+  riders.prune([bus({ trip: { id: 6 } })], hour); assert.equal(riders.mine(7), null); assert.equal(kept.size, 0);
+  riders.onRide(() => {});
+});
+test('the driver ticks a seat: that person is on board; the driver takes it back: they are not', () => {
+  const who = { id: 7, orgId: 1, name: 'Rahim', memberId: '2630CSE50466' };
+  setWaiting(7, { orgId: 1, stopId: 42 });
+  riders.seated(who, { busId: 1, trip: { id: 5 } }, 77, T0); assert.deepEqual([riders.mine(7).state, waitingOf(7).stopId], ['onboard', null]);
+  assert.equal(go(1, 1, still(10)).state, 'onboard');
+  riders.unseated(7, 5, T0 + 2000); assert.equal(riders.mine(7).state, 'waiting');
+  assert.equal(go(5, 200, still(10)).state, 'waiting', 'and the phone does not say otherwise at once');
 });
 test('off the bus soon after the tick, it is taken back; and ticked again when they do get on', async () => {
   const seats = list(), on = (s) => riders.boardByHand(rider, 1, { ...at(5), accuracy: 8 }, [bus()], T0 + s * 1000);
   on(0); await tell(seats, 0); go(10, 45, still(5), still(2_000)); await tell(seats, 45); assert.deepEqual(seats.said, ['on 5', 'off 5 77'], 'the bus left without them');
   on(50); await tell(seats, 50); riders.missed(7, T0 + 60_000); await tell(seats, 60); assert.deepEqual(seats.said.slice(2), ['on 5', 'off 5 77'], '"I am not on this bus"');
-  on(70); await tell(seats, 70); riders.missed(7, T0 + 400_000); await tell(seats, 400); assert.deepEqual(seats.said.slice(4), ['on 5'], 'minutes later they got off');
+  on(70); await tell(seats, 70); riders.missed(7, T0 + 400_000); await tell(seats, 400); assert.deepEqual(seats.said.slice(4), ['on 5', 'left 5'], 'minutes later they got off');
 });
 test('a list that cannot be reached is told again with the next place', async () => {
   const seats = list(), broken = { tick: async () => { throw new Error('away'); }, untick: async () => { throw new Error('away'); } };

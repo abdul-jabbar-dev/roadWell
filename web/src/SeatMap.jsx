@@ -27,8 +27,8 @@ export default function SeatMap({ tripId, go }) {
     if (moving && s.seat !== moving.seat) { await change(moving, { seat: s.seat }); setMoving(null); }
     setChosen(s.seat); setName('');
   };
-  const service = (off) => act(`/admin/buses/${bus.busId}/seats-out`, 'PUT', { seats: map.seats.filter((s) => (s.seat === chosen ? off : s.state === 'out')).map((s) => s.seat) });
-  const aboard = map && map.boarded + map.walkOn;
+  const service = (off) => act(`/admin/buses/${bus.busId}/seats-out`, 'PUT', { seats: map.seats.filter((s) => (s.seat === chosen ? off : s.state === 'out' && !s.spare)).map((s) => s.seat) });
+  const aboard = map && map.boarded + Math.max(map.walkOn, map.phones);
 
   return (
     <div className="page wide-page">
@@ -42,7 +42,7 @@ export default function SeatMap({ tripId, go }) {
               <span className="muted">On board</span>
               <p className="big-count"><strong>{aboard}</strong> of {map.offered} offered</p>
               <progress value={Math.min(aboard, map.offered)} max={Math.max(1, map.offered)} />
-              <p className="muted small">Booked and not here yet {map.reserved} · Without a booking {map.walkOn} · Free {map.free}{!map.booking && ' · Riders do not book on this type'}</p>
+              <p className="muted small">Booked and not here yet {map.reserved} · Without a booking {Math.max(map.walkOn, map.phones)} · Free {map.free}{!map.booking && ' · Riders do not book on this type'}</p>
             </section>
             <section className="box">
               {moving ? <><h2>Move {moving.name || 'the passenger'}</h2><p className="muted">Press a free seat.</p><button className="ghost" onClick={() => setMoving(null)}>Do not move</button></>
@@ -64,8 +64,8 @@ export default function SeatMap({ tripId, go }) {
                         <input aria-label="Name of the guest" placeholder="Name of a guest" value={name} onChange={(e) => setName(e.target.value)} required maxLength={80} /><button disabled={busy}>Give this seat</button>
                       </form>
                     )}
-                    {seat.state === 'out' && <p className="muted">Out of service on every trip of this vehicle.</p>}
-                    {place.can('buses') && bus && ['free', 'out'].includes(seat.state) && <button className="ghost" disabled={busy} onClick={() => service(seat.state === 'free')}>{seat.state === 'free' ? 'Take out of service' : 'Works again'}</button>}
+                    {seat.state === 'out' && <p className="muted">{seat.spare ? `This trip offers ${map.offered} seats, and this is not one of them.` : 'Out of service on every trip of this vehicle.'}</p>}
+                    {place.can('buses') && bus && ['free', 'out'].includes(seat.state) && !seat.spare && <button className="ghost" disabled={busy} onClick={() => service(seat.state === 'free')}>{seat.state === 'free' ? 'Take out of service' : 'Works again'}</button>}
                   </>}
             </section>
             {next && <section className="box"><h2>Next stop: {next.name}</h2><p className="muted">{atNext ? `${atNext} waiting there, ${map.free} seats free. ${atNext <= map.free ? 'All can get on.' : `${atNext - map.free} will not find a seat.`}` : 'Nobody has said that they wait there.'}</p></section>}

@@ -109,3 +109,10 @@ export function summary(line, stops, seconds) {
   const time = minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
   return { ...along(line, cum, meters / 2), time, distance: `${(meters / 1000).toFixed(1)} km` };
 }
+
+/** The clock time of a stop still ahead: counted back from the one arrival time that everybody sees, so that no two places say different minutes. */
+export function timeAt(bus, eta) {
+  const last = bus?.etas?.at(-1);
+  if (eta?.seconds == null) return null;
+  return bus.trip?.arrival && last?.seconds != null ? bus.trip.arrival - (last.seconds - eta.seconds) * 1000 : Date.now() + eta.seconds * 1000;
+}

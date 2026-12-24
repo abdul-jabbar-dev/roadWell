@@ -4,13 +4,13 @@ import { walkMinutes } from './near.js';
 const distance = (m) => (m < 1000 ? `${m} m` : `${(m / 1000).toFixed(1)} km`);
 const FAR_M = 3000; // further than this is not walking distance
 
-/** The routes around the rider, nearest first, with the next bus at the stop and on the road in front. */
+/** The other routes around the rider, nearest first (the nearest stop is in the card above already), with the next bus at the stop and on the road in front. */
 export default function NearMe({ where, routes, chosen, onChoose }) {
   const { here, error, picking, follow, choose } = where;
   return (
-    <section className="near-me" aria-label="Routes near me">
+    <section className="near-me" aria-label="Other routes near me">
       <div className="smart-head">
-        <strong>Routes near you</strong>
+        <strong>{routes.length ? 'Other routes near you' : 'Where you are'}</strong>
         <span className="near-actions">
           <button className="ghost small" onClick={follow}>◎ My location</button>
           <button className={`small ${picking ? '' : 'ghost'}`} onClick={choose}>👆 On map</button>
@@ -18,7 +18,6 @@ export default function NearMe({ where, routes, chosen, onChoose }) {
       </div>
       {error && <div className="muted small">{error}</div>}
       {!here && !error && <div className="muted small">{picking ? 'Tap the map where you are.' : 'Finding you…'}</div>}
-      {here && !routes.length && <div className="muted">No routes yet.</div>}
       {routes.map((r) => (
         <button key={r.key} className={`near-route${r.key === chosen ? ' on' : ''}`} style={{ '--route': r.color }} onClick={() => onChoose(r)}>
           <span className="near-name"><strong>{r.name}</strong>{r.outgoing && <em>from base</em>}</span>

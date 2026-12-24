@@ -24,6 +24,7 @@ const FIRST = {
   weak: null, why: null,     // error radius (m) and reason, while there is no good position
   net: true, pending: 0, ending: null, // the trip that ended here while the server does not know
   finished: false, expired: false, status: undefined, report: undefined, // said here, not confirmed yet; undefined: nothing
+  skipped: null,             // { trip, ids }: stops left out here, before the server says so too
   sos: 'idle',               // idle, sending, waiting, sent, failed
 };
 const drive = createStore(FIRST);
@@ -206,6 +207,15 @@ export function sayStatus(trip, value) {
   outbox().add([{ k: 'status', trip, ts: Date.now(), value }], true);
   return outbox().flush({ soon: true });
 }
+/** This stop is left out: the next one is on. It also works without internet. */
+export function skipStop(trip, id) {
+  const { skipped } = drive.get();
+  drive.set({ skipped: { trip, ids: [...(skipped?.trip === trip ? skipped.ids : []), id] } });
+  outbox().add([{ k: 'skip', trip, ts: Date.now(), value: id }], true);
+  return outbox().flush({ soon: true });
+}
+/** What is still ahead of a trip. */
+export const aheadOf = (trip, etas, skipped) => (skipped?.trip === trip ? (etas ?? []).filter((e) => !skipped.ids.includes(e.stopId)) : etas ?? []);
 /** 'jam', 'accident' or null. */
 export function sayReport(kind) { drive.set({ report: kind }); return sendReport(kind); }
 let telling = false;

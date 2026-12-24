@@ -21,7 +21,7 @@ const StopTable = ({ stops }) => (!stops.length ? <p className="muted">No stop p
 ));
 
 const WHAT = {
-  pause: 'Paused', end: 'Driver ended the trip', status: 'Bus status', net_lost: 'Internet lost', net_back: 'Internet back',
+  pause: 'Paused', skip: 'Skipped a stop', end: 'Driver ended the trip', status: 'Bus status', net_lost: 'Internet lost', net_back: 'Internet back',
   gps_lost: 'GPS lost', gps_back: 'GPS back', restarted: 'App or phone restarted',
 };
 const kmh = (ms) => (ms == null ? '—' : `${Math.round(ms * 3.6)} km/h`);

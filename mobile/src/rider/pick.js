@@ -2,12 +2,18 @@
 // The same rules as web/src/near.js, advice.js and RiderMap.jsx. No phone code in here, so that it can be tested.
 import { locate, measure, metres, stopsAt } from '../common/line.js';
 
-const WALK_M_PER_MIN = 75;
-const DETOUR = 1.3;      // streets are longer than a straight line
+const WALK_M_PER_MIN = 75; // 4.5 km/h, straight there; the real way is asked for by the rider (cross.js)
 const SAME_M = 80;       // two stops this close are one place: every route has stops of its own
 export const WALKED_M = 3000;   // farther away nobody walks: then the chosen time counts
 const FAR_MIN = 20;      // nobody runs for a bus that far away
-export const walkMinutes = (m) => Math.max(0, Math.round((m * DETOUR) / WALK_M_PER_MIN));
+export const walkMinutes = (m) => Math.max(0, Math.round(m / WALK_M_PER_MIN));
+const WAY_MS = 10 * 60_000, WAY_OFF_M = 150;
+/** Minutes left of a real way { from, to, path, seconds, at }, or null when it is old, for another place, or the rider went elsewhere. */
+export function wayLeft(way, me, to, now = Date.now()) {
+  if (!way || !me || !to || now - way.at > WAY_MS || metres(way.to, to) > 30) return null;
+  const cum = measure(way.path), on = locate(way.path, cum, [me.lat, me.lng]);
+  return !on || on.off > WAY_OFF_M ? null : { minutes: Math.max(1, Math.round((way.seconds / 60) * (1 - on.at / (cum.at(-1) || 1)))), meters: Math.round(way.meters * (1 - on.at / (cum.at(-1) || 1))) };
+}
 
 // ---------- what is around ----------
 // The length along a road is worked out once for each road, and where the rider is on it once for each place.
@@ -106,16 +112,18 @@ export const plannedAt = (trips, ids, { routeId = null, direction = null } = {},
 
 /**
  * Everything the first page and the map show.
+ * `riding`: on a bus nothing is near any more: only a stop that the rider chose counts. `way`: a real way on foot, see cross.js.
  * `route`, `stopId`: what the rider chose for good. `picked`: what they tapped in the list of what is near. `walk`: the minutes they said they need.
  */
-export function look({ lines, routes, trips, buses, here, route, stopId, picked, walk }, now = Date.now()) {
-  const near = here ? around(here, lines, buses, now) : [];
+export function look({ lines, routes, trips, buses, here, route, stopId, picked, walk, riding = false, way = null }, now = Date.now()) {
+  const near = here && !riding ? around(here, lines, buses, now) : [];
   const chosen = near.find((r) => r.key === picked) ?? near.find((r) => r.routeId === route) ?? near[0] ?? null;
   const own = stopId == null ? null : [...(routes ?? []), ...lines].flatMap((r) => r.stops).find((s) => s.id === stopId) ?? null;
   const stop = own ?? chosen?.stop ?? null, ids = samePlace(stop, lines);
   const toStop = here && stop ? metres(here, stop) : null;
-  const known = toStop != null && toStop <= WALKED_M ? walkMinutes(toStop) : null; // from where the rider is, when that is known
-  const walkTo = !here || !stop ? null : own || !chosen ? stop : chosen.roadWalk < chosen.walk - 150 ? chosen.point : chosen.stop;
+  const walkTo = !here || !stop || riding ? null : own || !chosen ? stop : chosen.roadWalk < chosen.walk - 150 ? chosen.point : chosen.stop;
+  const real = walkTo && metres(walkTo, stop) < SAME_M ? wayLeft(way, here, walkTo, now) : null;
+  const known = toStop != null && toStop <= WALKED_M ? real?.minutes ?? walkMinutes(toStop) : null; // from where the rider is, when that is known
   const all = buses.map((b) => ({ ...b, eta: (b.online && !b.waiting && b.etas?.find((e) => ids.has(e.stopId))) || null })).sort((a, b) => (a.eta?.seconds ?? 1e9) - (b.eta?.seconds ?? 1e9));
   const list = route ? all.filter((b) => b.routeId === route) : all;
   const coming = (own ? list : all).filter((b) => b.eta?.seconds != null);

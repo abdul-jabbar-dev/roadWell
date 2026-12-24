@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react';
 import { Marker, Popup, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
-import { api } from './api.js';
+import { api, fmtEta, fmtTime } from './api.js';
+import { timeAt } from './line.js';
 import Modal from './Modal.jsx';
 import { useLiveBuses } from './useLiveBuses.jsx';
 import { waitPoint } from './near.js';
@@ -70,19 +71,38 @@ export function WaitingAt({ tripId, line }) {
   );
 }
 
-/** The rider's own place: { mine: { stopId, tripId, spot }, busy, error, go(place or null) }. */
+/** The rider's own place: { mine: { stopId, tripId, spot }, busy, error, go(place or null) }, and `ride` { busId, tripId, busName } while the server knows them on a bus. */
 export function useMyWaiting() {
-  const { waiting, connected } = useLiveBuses(), [mine, setMine] = useState(null), [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const { waiting, connected, ridden } = useLiveBuses(), [mine, setMine] = useState(null), [ride, setRide] = useState(null), [busy, setBusy] = useState(false), [error, setError] = useState('');
   const waits = mine?.stopId != null || !!mine?.spot;
   // Asked at the start, and again when something changed while I wait: a bus has been there, or the trip is over.
   useEffect(() => { if (connected && (!mine || waits)) api('/waiting').then(setMine).catch(() => {}); }, [waiting, connected]); // eslint-disable-line
+  useEffect(() => { if (connected) api('/here').then((h) => setRide(h.state === 'onboard' ? { busId: h.busId, tripId: h.tripId, busName: h.busName } : null)).catch(() => {}); }, [ridden, connected]);
+  /** `why`: 'off', got off; 'wrong', this is not my bus. */
+  async function leave(why) {
+    setError(''); setBusy(true);
+    try { await api('/here/missed', { method: 'POST', body: { why } }); setRide(null); } catch (e) { setError(e.message); }
+    setBusy(false);
+  }
   async function go(place) {
     setError(''); setBusy(true);
     const body = !place ? { stopId: null } : place.stopId != null ? { stopId: place.stopId, tripId: place.tripId } : { spot: { lat: place.lat, lng: place.lng }, tripId: place.tripId };
     try { const { tripId } = await api('/waiting', { method: 'POST', body }); setMine({ stopId: place?.stopId ?? null, tripId: tripId ?? null, spot: place && place.stopId == null ? body.spot : null }); } catch (e) { setError(e.message); }
     setBusy(false);
   }
-  return { mine, waits, busy, error, go };
+  return { mine, waits, busy, error, go, ride, leave };
+}
+/** On a bus there is nothing to wait for: only this. */
+export function Riding({ wait, bus }) {
+  const next = bus?.online ? bus.etas?.[0] : null, last = bus?.etas?.at(-1);
+  return (
+    <section className="smart" aria-label="My bus">
+      <div className="smart-head"><strong>🚌 You are on the bus</strong></div>
+      <div>{wait.ride.busName ?? bus?.name}{next && <div className="muted small">Next: {next.name}{next.seconds != null && `, ${fmtEta(next.seconds)}`}</div>}{last && last !== next && <div className="muted small">At the end: {fmtTime(timeAt(bus, last))}</div>}</div>
+      <div className="smart-row"><button className="ghost" disabled={wait.busy} onClick={() => wait.leave('off')}>I got off</button><button className="ghost small" disabled={wait.busy} onClick={() => wait.leave('wrong')}>Wrong bus</button></div>
+      {wait.error && <div className="error">{wait.error}</div>}
+    </section>
+  );
 }
 
 /** On the rider's map: a press on the way of a running trip marks where to wait; near a stop it is that stop. */

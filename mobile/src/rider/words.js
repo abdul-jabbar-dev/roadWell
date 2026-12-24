@@ -45,7 +45,7 @@ addWords({
   // my stop
   myStop: ['আমার স্টপ', 'My stop', 'मेरा स्टॉप'],
   myStopSet: ['এটাই আমার স্টপ', 'Make it my stop', 'यही मेरा स्टॉप'],
-  nearest: ['আপনার সবচেয়ে কাছে', 'Nearest to you', 'आपके सबसे पास'],
+  nearest: ['আপনার কাছের স্টপ', 'The stop near you', 'आपके पास का स्टॉप'],
   findStop: ['আপনার বাস কখন আসবে?', 'When does your bus come?', 'आपकी बस कब आएगी?'],
   findStopMore: ['লোকেশন দিন, কাছের স্টপ নিজে বের হবে। না হলে স্টপ বেছে নিন।', 'Allow the location and the nearest stop is found for you. Or choose a stop.', 'लोकेशन दें, पास का स्टॉप अपने आप मिलेगा। या स्टॉप चुनें।'],
   useHere: ['আমার লোকেশন', 'My location', 'मेरी लोकेशन'],
@@ -100,15 +100,27 @@ addWords({
   waitOn: ['ড্রাইভার জানে আপনি আছেন', 'The driver knows you are here', 'ड्राइवर को पता है आप यहाँ हैं'],
   waitOff: ['আর দাঁড়িয়ে নেই', 'I am not waiting any more', 'अब इंतज़ार नहीं'],
   onBus: ['আপনি বাসে উঠেছেন', 'You are on the bus', 'आप बस में हैं'],
-  notOn: ['নেমেছি / এই বাসে নেই', 'Got off, or not on it', 'उतर गया / इस बस में नहीं'],
+  gotOff: ['নেমেছি', 'I got off', 'उतर गया/गई'],
+  wrongBus: ['ভুল বাসে উঠেছি', 'Wrong bus', 'ग़लत बस में हूँ'],
   gotOn: ['আমি বাসে উঠেছি', 'I am on a bus', 'मैं बस में हूँ'],
-  gotOnThis: ['আমি এই বাসে উঠেছি', 'I am on this bus', 'मैं इस बस में हूँ'],
   whichBus: ['কোন বাসে উঠেছেন?', 'Which bus are you on?', 'आप किस बस में हैं?'],
   autoOn: ['লোকেশন চালু আর অ্যাপ খোলা থাকলে নিজে থেকেই ধরা পড়ে, আধা থেকে এক মিনিটে।', 'With the location on and the app open it is noticed by itself, in half a minute to a minute.', 'लोकेशन चालू और ऐप खुला हो तो आधे से एक मिनट में अपने आप पता चलता है।'],
   notThere: ['আপনি এই বাসের কাছে নেই, বা ট্রিপ শেষ।', 'You are not near this bus, or its trip is over.', 'आप इस बस के पास नहीं हैं, या ट्रिप ख़त्म है।'],
 
+  // the last bit on foot, on the map
+  crossStraight: ['সরাসরি পার', 'Straight across', 'सीधे पार'],
+  crossReal: ['আসল পথ', 'Real way', 'असली रास्ता'],
+  crossNote: ['সরাসরি পার ধরে', 'Counted straight across the road', 'सीधे पार मानकर'],
+  crossSafe: ['নিরাপদ পথের জন্য আসল পথ দেখুন', 'For the safe way, see the real way', 'सुरक्षित रास्ते के लिए असली रास्ता देखें'],
+  crossVia: ['রাস্তা, ব্রিজ আর ক্রসিং ধরে', 'By streets, bridges and crossings', 'सड़क, पुल और क्रॉसिंग से'],
+  crossAsk: ['আসল পথ দেখতে এখানে চাপুন', 'Press here to see the real way', 'असली रास्ता देखने के लिए यहाँ दबाएँ'],
+  crossBusy: ['পথ খুঁজছি…', 'Looking for the way…', 'रास्ता ढूँढ रहे हैं…'],
+  wayFar: ['জায়গাটা হাঁটার জন্য অনেক দূর।', 'That is too far to walk.', 'यह जगह पैदल के लिए बहुत दूर है।'],
+  waySoon: ['একটু পরে আবার চাপুন।', 'Press again in a moment.', 'थोड़ी देर बाद फिर दबाएँ।'],
+  wayNone: ['এখন পথটা পাওয়া যাচ্ছে না। একটু পরে আবার চাপুন।', 'The way cannot be found now. Press again a little later.', 'अभी रास्ता नहीं मिल रहा। थोड़ी देर बाद फिर दबाएँ।'],
+
   // near me
-  nearMe: ['আপনার কাছে', 'Near you', 'आपके पास'],
+  nearMe: ['কাছের অন্য রুট', 'Other routes near you', 'पास के दूसरे रूट'],
   passes: ['কাছের রাস্তা দিয়ে যাবে', 'Passes near you', 'पास की सड़क से गुज़रेगी'],
   more: ['আরও দেখুন', 'Show more', 'और देखें'],
   less: ['কম দেখুন', 'Show less', 'कम देखें'],
@@ -160,7 +172,7 @@ addWords({
   idTaken: ['এই আইডি অন্য কেউ নিয়েছে। অফিসে জানান।', 'Another account already has this ID. Tell the office.', 'यह आईडी किसी और के पास है। ऑफ़िस को बताएँ।'],
   add: ['যোগ করুন', 'Add', 'जोड़ें'],
   location: ['লোকেশন', 'Location', 'लोकेशन'],
-  locationMore: ['শুধু এই ফোনে থাকে। বাসের জন্য দাঁড়ালে, বাসের পাশে বা বাসে থাকলে তবেই যায়।', 'It stays on this phone. It is sent only while you wait for a bus, are beside one or on it.', 'सिर्फ़ इस फ़ोन में रहती है। बस का इंतज़ार करते, उसके पास या उसमें हों तभी जाती है।'],
+  locationMore: ['শুধু এই ফোনে থাকে। বাসের জন্য দাঁড়ালে, বাসের পাশে বা বাসে থাকলে, আর “আসল পথ” চাপলে তবেই যায়।', 'It stays on this phone. It is sent only while you wait for a bus, are beside one or on it, and when you ask for the real way.', 'सिर्फ़ इस फ़ोन में रहती है। बस का इंतज़ार करते, उसके पास या उसमें हों, या “असली रास्ता” दबाएँ तभी जाती है।'],
   on: ['চালু', 'On', 'चालू'],
   off: ['বন্ধ', 'Off', 'बंद'],
 });

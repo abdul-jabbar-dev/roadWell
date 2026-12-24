@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Polyline, CircleMarker, Tooltip } from 'react-leaflet';
 import { api, connectSocket, BUS_STATUS } from './api.js';
 import Trips from './Trips.jsx';
+import { FarPill } from './offRoad.jsx';
 import RouteBuilder from './RouteBuilder.jsx';
 import { waypoints } from './EditablePath.jsx';
 import MapView, { Reach } from './OneMap.jsx';
@@ -98,7 +99,7 @@ function Routes({ d, run, building, setBuilding }) {
       {!open && (
         <section className="under">
           <Table rows={d.routes} rowKey={(r) => r.id} search="Search a route or stop" empty="No routes yet."
-            phone={routePhone} columns={[...routeColumns, ...(place.id === 'all' && place.branches.length ? [{ key: 'branch', label: 'Branch', value: (r) => branchName(place, r.branch_id) }] : []), { key: 'edit', label: '', cell: (r) => <span className="row"><To kind="route" id={r.id} className="button-link">Connections</To><button className="ghost small" onClick={() => setEditing(r)}>✎ Edit</button></span> }]}
+            phone={routePhone} columns={[...routeColumns, ...(place.id === 'all' && place.branches.length ? [{ key: 'branch', label: 'Branch', value: (r) => branchName(place, r.branch_id) }] : []), { key: 'edit', label: '', cell: (r) => <span className="row"><FarPill route={r} /><To kind="route" id={r.id} className="button-link">Connections</To><button className="ghost small" onClick={() => setEditing(r)}>✎ Edit</button></span> }]}
             onRow={setEditing} onHover={(r) => setHover(r?.id ?? null)}
             tools={<button onClick={() => setBuilding(true)}>+ New route</button>} />
         </section>

@@ -69,7 +69,7 @@ branchApi.post('/branches', need('company'), async (req, res) => {
   if (d.copy_routes_from != null) {
     for (const r of await all('SELECT * FROM routes WHERE org_id = ? AND branch_id = ? ORDER BY id', req.user.orgId, d.copy_routes_from)) {
       const copy = (await get('INSERT INTO routes (org_id,branch_id,name,color,direction) VALUES (?,?,?,?,?) RETURNING id', req.user.orgId, id, r.name, r.color, r.direction)).id;
-      await run('INSERT INTO stops (route_id,name,lat,lng,seq,via) SELECT c.id, s.name, s.lat, s.lng, s.seq, s.via FROM stops s JOIN routes c ON c.id = ? WHERE s.route_id = ? ORDER BY s.seq', copy, r.id);
+      await run('INSERT INTO stops (route_id,name,lat,lng,seq,via,back) SELECT c.id, s.name, s.lat, s.lng, s.seq, s.via, s.back FROM stops s JOIN routes c ON c.id = ? WHERE s.route_id = ? ORDER BY s.seq', copy, r.id);
     }
   }
   await changed(req.user.orgId);

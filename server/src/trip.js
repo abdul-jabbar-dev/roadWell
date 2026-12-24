@@ -7,13 +7,26 @@ const AWAY_M = 300;          // ... but only for a bus that has been at least th
 const SCHEDULE_WINDOW_MS = 45 * 60_000; // a departure further off than this belongs to no timetable slot
 const MIN_TRIPS = 3;                    // travel times are trusted only after this many trips
 
-export const newTrip = (now) => ({ start: now, passed: new Map(), lastSeq: 0, atStart: null, prev: null, sched: null, delay: null, away: false });
+export const newTrip = (now) => ({ start: now, passed: new Map(), lastSeq: 0, atStart: null, prev: null, sched: null, delay: null, away: false, line: null, here: null, joined: null, reached: null });
+
+const BEHIND_M = 50;     // a stop this far behind the bus is passed, also when the bus did not come close to it
+const SAME_PASS_M = 400; // a stop beside the bus, but this much further along the line, is for later: the road comes here twice
+/** Stops that the bus has left behind without coming close: no signal there, or the pin is on another road. [{stop, ts}] */
+function leftBehind(trip, stops, along, fix) {
+  if (trip.here == null || trip.reached?.along == null || trip.joined?.along == null) return [];
+  // Only on the way that it really drove: not before the place where it began, and not while it is still coming to its start.
+  const out = stops.flatMap((stop, i) => (i && i < stops.length - 1 && stop.seq > trip.lastSeq && along[i] >= trip.joined.along && along[i] < trip.reached.along - BEHIND_M ? [{ stop, along: along[i] }] : []));
+  if (!out.length) return [];
+  const a = trip.before ?? { along: trip.joined.along, ts: trip.joined.ts }, b = { along: trip.reached.along, ts: fix.ts };
+  return out.map((x) => ({ stop: x.stop, behind: true, ts: b.along > a.along ? Math.round(Math.min(b.ts, Math.max(a.ts, a.ts + ((x.along - a.along) / (b.along - a.along)) * (b.ts - a.ts)))) : fix.ts }));
+}
 
 /**
- * Feed one position into a trip. Returns the stops newly passed as [{stop, ts}].
+ * Feed one position into a trip. Returns the stops newly passed as [{stop, ts, behind}].
  * The first stop counts when the bus LEAVES it (departure), the others when it reaches them.
+ * `along`: metres along the line to each stop. With it a stop also counts once it is behind the bus (`behind`).
  */
-export function advanceTrip(trip, stops, fix) {
+export function advanceTrip(trip, stops, fix, along = null) {
   if (!stops.length) return [];
   const out = [];
   // Check the whole stretch since the last position, so a fast bus cannot jump over a stop.
@@ -22,10 +35,10 @@ export function advanceTrip(trip, stops, fix) {
   const end = stops.at(-1);
   const near = (stop) => projectOnSegment(stop, prev, fix).dist <= (stop === end ? ARRIVE_M : STOP_RADIUS_M);
   if (haversine(end, fix) > Math.min(AWAY_M, haversine(stops[0], end) / 2)) trip.away = true;
-  const record = (stop, ts) => {
+  const record = (stop, ts, behind = false) => {
     trip.passed.set(stop.id, ts);
-    trip.lastSeq = stop.seq;
-    out.push({ stop, ts });
+    trip.lastSeq = Math.max(trip.lastSeq, stop.seq);
+    out.push({ stop, ts, behind });
   };
 
   const [first, ...rest] = stops;
@@ -34,9 +47,10 @@ export function advanceTrip(trip, stops, fix) {
     if (trip.atStart != null) record(first, trip.atStart);
     else if (near(first)) record(first, fix.ts);
   }
-  for (const stop of rest) {
-    if (stop.seq > trip.lastSeq && (stop !== end || trip.away) && near(stop)) record(stop, fix.ts);
-  }
+  const later = along && trip.here != null ? (stop) => along[stops.indexOf(stop)] > trip.here + SAME_PASS_M : () => false;
+  const beside = rest.filter((stop) => stop.seq > trip.lastSeq && (stop !== end || trip.away) && near(stop) && !later(stop));
+  const behind = along ? leftBehind(trip, stops, along, fix).filter((x) => !beside.includes(x.stop)) : [];
+  for (const x of [...beside.map((stop) => ({ stop, ts: fix.ts })), ...behind].sort((a, b) => a.stop.seq - b.stop.seq)) record(x.stop, x.ts, x.behind);
   return out;
 }
 

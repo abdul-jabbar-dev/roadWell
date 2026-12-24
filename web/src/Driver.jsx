@@ -36,6 +36,13 @@ const save = (trip, box = []) => { try { if (trip) localStorage.setItem(KEY, JSO
 const native = Capacitor.isNativePlatform();
 const BackgroundGeolocation = native ? registerPlugin('BackgroundGeolocation') : null;
 
+function SkipStop({ t, stop, after, onSkip }) {
+  const [asking, setAsking] = useState(false);
+  return asking
+    ? <div className="go-sure" role="group" aria-label={t.skipSure}><strong>{t.skipSure}: {stop.name}</strong><p className="go-hint">{t.skipMore}: {after.name}</p><div><button className="go-button" onClick={onSkip}>{t.skipYes}</button><button className="go-button plain" autoFocus onClick={() => setAsking(false)}>{t.skipNo}</button></div></div>
+    : <button className="go-button plain small" onClick={() => setAsking(true)}>⏭ {t.skip}: {stop.name}</button>;
+}
+
 /** `covered`: another page lies over this one. */
 export default function Driver({ focus, covered }) {
   const [me, setMe] = useState(null);
@@ -61,6 +68,7 @@ export default function Driver({ focus, covered }) {
   const tripNow = useRef(null);
   const [ending, setEnding] = useState(false); // ended here, and the server does not know yet
   const [finished, setFinished] = useState(false);
+  const [skipped, setSkipped] = useState({ trip: null, ids: [] }); // stops left out here
   const rough = useRef(null); // { since, count } while the GPS only gives rough readings
   const noPlace = useRef(false); // the phone does not know where it is, or may not say it
   const [weak, setWeak] = useState(null); // error radius (m) while there is no good position
@@ -206,6 +214,15 @@ export default function Driver({ focus, covered }) {
     catchUp();
   }
 
+  /** Nobody gets on or off there: the next stop is on, here at once and for the riders as soon as there is internet. */
+  function skipStop(id) {
+    setSkipped((s) => ({ trip: tripNow.current, ids: [...(s.trip === tripNow.current ? s.ids : []), id] }));
+    box.current.push({ k: 'skip', trip: tripNow.current, ts: Date.now(), value: id });
+    behind.current = true;
+    save(tripNow.current, box.current);
+    catchUp();
+  }
+
   // Send the current position again as soon as the connection is back.
   useEffect(() => {
     if (native) return;
@@ -312,7 +329,7 @@ export default function Driver({ focus, covered }) {
 
   const line = lineOf(mine), trip = mine?.trip, type = trip?.type ?? 'passenger';
   const tripLine = useMemo(() => pathOf(lineOf(mine)) ?? [], [lineOf(mine)?.key ?? mine?.trip?.id, version]); // eslint-disable-line
-  const stops = (trip && line?.stops) || [], next = mine?.waiting ? null : mine?.etas?.[0], end = mine?.waiting ? null : mine?.etas?.at(-1);
+  const stops = (trip && line?.stops) || [], ahead = (!mine?.waiting && mine?.etas?.filter((e) => !(skipped.trip === trip?.id && skipped.ids.includes(e.stopId)))) || [], [next] = ahead, end = ahead.at(-1);
   const parcels = useMyParcels(tripId, stops), toGive = parcels.left.length;
   // Parcels stay on the page as long as the driver has any, or their money, whatever they drive now.
   const tabs = [
@@ -357,6 +374,7 @@ export default function Driver({ focus, covered }) {
             {end && <div><span>{shown === 'people' && next ? next.name : t.left}</span><strong>{shown === 'people' && next ? (minutes == null ? distanceIn(lang, next.meters) : minutes < 1 ? t.nearly : `${n(minutes)} ${t.minutes}`) : distanceIn(lang, end.meters)}</strong></div>}
             {trip.arrival && <div><span>{t.arrives}</span><strong>{clockIn(lang, trip.arrival)}</strong></div>}
           </div>}
+          {trip && sharing && ahead.length > 1 && <SkipStop key={next.stopId} t={t} stop={next} after={ahead[1]} onSkip={() => skipStop(next.stopId)} />}
           {trip && sharing && <div className="go-tells" role="group">
             {tell('jam', '🚦', mine.report?.kind === 'jam', () => report('jam'))}
             {tell('broken', '🔧', broken, () => setBusStatus(broken ? null : 'broken'))}
@@ -366,7 +384,7 @@ export default function Driver({ focus, covered }) {
           {me?.bus && (sharing || trip) && <Sos t={t} send={() => api('/driver/sos', { method: 'POST' })} />}
           {sharing && !native && <StayAwake t={t} lang={lang} title={title} good={state === 'live'} onBack={lookAgain} onDark={setDark} />}
 
-          {trip && shown === 'people' && <DriverPassengers key={tripId} bus={mine} stops={stops} waiting={waiting} t={t} lang={lang} onSpace={setBusStatus} />}
+          {trip && shown === 'people' && <DriverPassengers key={tripId} bus={mine} ahead={ahead} stops={stops} waiting={waiting} t={t} lang={lang} onSpace={setBusStatus} />}
           {shown === 'parcels' && <DriverParcels mine={parcels} stops={stops} next={next} t={t} lang={lang} />}
           {costs && <DriverCosts send={account} trip={tripId} t={t} lang={lang} />}
           {trip && <DriverNext busy t={t} lang={lang} lines={lines} />}

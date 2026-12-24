@@ -3,8 +3,8 @@ import { LoadLine } from './load.jsx';
 import { fmtDelay, fmtTime, BUS_STATUS, REPORTS } from './api.js';
 
 export const directionLabel = { incoming: 'Incoming → Base', outgoing: 'Outgoing ← Base' };
-/** `trip.title` is there only when the trip follows no route. */
-const wayOf = (trip) => (trip.instant ? 'Instant trip' : trip.title ? 'No fixed route' : directionLabel[trip.direction]);
+/** `trip.title` is there only when the trip follows no route: then its name says where it goes. */
+const wayOf = (trip) => (trip.instant ? 'Instant trip' : trip.title ? 'One-time trip' : directionLabel[trip.direction]);
 
 /** How full the bus is, or that it is broken. Nothing when the driver has not said. */
 export function StatusPill({ bus }) {

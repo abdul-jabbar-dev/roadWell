@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { atAnyBase } from './orgs.js';
-import { once } from './geo.js';
+import { haversine, once, pointsOf, snapToPolyline } from './geo.js';
 
 // Turns a route's stops into the path along real roads, using the free Valhalla routing server run
 // by FOSSGIS, in its "bus" mode: it keeps to main roads where a car router would cut through lanes.
@@ -15,7 +15,7 @@ const MAX_CACHED = 2000; // shared by all customers
 
 // key -> [[lat, lng], ...]. Kept on disk too, so a saved route keeps the same curve after a restart,
 // even when the routing server cannot be reached.
-const FILE = fileURLToPath(new URL('../road-cache.json', import.meta.url));
+const FILE = process.env.ROAD_FILE || fileURLToPath(new URL('../road-cache.json', import.meta.url));
 const stored = () => { try { return JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch { return []; } };
 const cache = new Map(BASE ? stored() : []);
 const persist = () => {
@@ -30,9 +30,9 @@ let queue = Promise.resolve();
 
 const plainKey = once((stops) => stops.map((s) => `${s.lng.toFixed(6)},${s.lat.toFixed(6)}${s.through ? '*' : ''}`).join(';'));
 // The number goes up when the way of routing changes, so that saved routes are worked out again.
-const keyOf = (stops) => `3|${plainKey(stops)}`;
+const keyOf = (stops) => `4|${plainKey(stops)}`;
 /** A path saved the old way: better than straight lines while the new one is not there yet. */
-const older = (stops) => cache.get(`2|${plainKey(stops)}`) ?? cache.get(plainKey(stops)) ?? null;
+const older = (stops) => cache.get(`3|${plainKey(stops)}`) ?? cache.get(`2|${plainKey(stops)}`) ?? cache.get(plainKey(stops)) ?? null;
 
 // A dragged point is only there to choose a road: any street, but not a service lane or alley, and the
 // bus does not stop or turn round at it. Within `radius` metres the router takes the better road, so a
@@ -48,8 +48,28 @@ async function ask(stops, uturn) {
     body: JSON.stringify({ locations: stops.map((p, i) => location(p, i, stops, uturn)), costing: 'bus', costing_options: { bus: BUS } }),
     signal: AbortSignal.timeout(5000),
   });
-  return (await res.json()).trip.legs.flatMap((leg) => decodePolyline(leg.shape));
+  return (await res.json()).trip.legs.map((leg) => decodePolyline(leg.shape));
 }
+
+// A pin on the other side of a divided road can be reached only by driving on to the next gap and back, sometimes for
+// kilometres. No bus does that: people cross the road to it. So such a stop does not bend the way; the line drives past it.
+const DETOUR = 3, DETOUR_M = 150; // a leg this many times the straight way, and this much longer
+const BESIDE_M = 80;              // the line has to come this near to a stop, or the long way is the only one: a bridge, a loop
+const lengthOf = (leg) => leg.reduce((m, [lat, lng], i) => (i ? m + haversine({ lat: leg[i - 1][0], lng: leg[i - 1][1] }, { lat, lng }) : 0), 0);
+const isDetour = (leg, a, b) => { const straight = haversine(a, b), m = lengthOf(leg); return m > straight * DETOUR && m > straight + DETOUR_M; };
+/** The line through these points. `ask(points)` gives the legs between them. The ends and dragged points always count. */
+export async function throughStops(points, ask) {
+  const legs = await ask(points), long = legs.map((leg, i) => isDetour(leg, points[i], points[i + 1])), whole = legs.flat();
+  const loose = new Set(points.filter((p, i) => i > 0 && i < points.length - 1 && !p.through && (long[i - 1] || long[i])));
+  for (let tries = 0; loose.size && tries < 3; tries++) {
+    const line = (await ask(points.filter((p) => !loose.has(p)))).flat(), at = pointsOf(line);
+    const far = [...loose].filter((p) => snapToPolyline(p, at).dist > BESIDE_M);
+    if (!far.length) return lengthOf(line) < lengthOf(whole) ? line : whole;
+    for (const p of far) loose.delete(p);
+  }
+  return whole;
+}
+const pause = () => new Promise((r) => setTimeout(r, 1000).unref()); // fair use: one question a second
 
 // Valhalla sends each leg as an encoded polyline with 6 decimals.
 function decodePolyline(text) {
@@ -72,8 +92,8 @@ function decodePolyline(text) {
   return out;
 }
 
-/** A stop row as stored (via is JSON text) -> with via as a list of [lat, lng]. */
-export const withVia = (s) => ({ ...s, via: s.via ? JSON.parse(s.via) : [] });
+/** A stop row as stored (`via` and `back` are JSON text) -> with via as a list of [lat, lng], and back as one [lat, lng] or null. */
+export const withVia = (s) => ({ ...s, via: s.via ? JSON.parse(s.via) : [], back: s.back ? JSON.parse(s.back) : null });
 
 /** Everything the road must pass through: each stop, then the dragged points on the way to the next one. */
 export const waypoints = once((stops) => stops.flatMap((s, i) => [
@@ -81,8 +101,9 @@ export const waypoints = once((stops) => stops.flatMap((s, i) => [
 ]));
 
 // The admin sets one path, and everyone sees that one. A trip from the base is the same path driven
-// backwards, so it is always worked out in the direction that ends at the base.
-const homeward = (stops) => stops.length > 1 && atAnyBase(stops[0]) && !atAnyBase(stops.at(-1));
+// backwards, so it is always worked out in the direction that ends at the base. Unless some stop has its own place for the
+// way back (`own`): then that way is a road of its own.
+const homeward = (stops) => stops.length > 1 && !stops.some((s) => s.own) && atAnyBase(stops[0]) && !atAnyBase(stops.at(-1));
 const flip = once((list) => list.toReversed());
 const turned = (path) => (path ? flip(path) : null);
 
@@ -110,7 +131,9 @@ export function roadPath(stops) {
   const request = queue.then(async () => {
     try {
       // Where driving on is impossible (a dead end), allow turning round after all.
-      const path = await ask(stops, false).catch(() => ask(stops, true));
+      let asked = 0;
+      const legs = async (points) => { if (asked++) await pause(); return ask(points, false).catch(() => ask(points, true)); };
+      const path = await throughStops(stops, legs);
       if (cache.size >= MAX_CACHED) cache.delete(cache.keys().next().value);
       cache.set(key, path);
       persist();
@@ -123,6 +146,33 @@ export function roadPath(stops) {
     }
   });
   pending.set(key, request);
-  queue = request.then(() => new Promise((r) => setTimeout(r, 1000).unref()));
+  queue = request.then(pause);
   return request;
+}
+
+// ---------- the way of a rider to the bus ----------
+// Along streets, bridges and crossings, for somebody who does not want to run across the road. Asked for only when they press
+// for it (never while the phone only tells where it is), and kept for a few minutes.
+const WALK_KMH = 4.5, WALK_KEEP_MS = 5 * 60_000, WALKS = 300;
+const walks = new Map(); // key -> { at, way: a promise of { path, meters, seconds } or null }
+export function walkWay(from, to, now = Date.now()) {
+  if (!BASE) return Promise.resolve(null);
+  const point = (p, digits) => `${p.lat.toFixed(digits)},${p.lng.toFixed(digits)}`, key = `${point(from, 4)}>${point(to, 5)}`; // about ten metres more or less are the same place
+  const had = walks.get(key);
+  if (had && now - had.at < WALK_KEEP_MS) return had.way;
+  const way = queue.then(async () => {
+    const res = await fetch(BASE, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'user-agent': 'routewell' },
+      body: JSON.stringify({ locations: [from, to].map((p) => ({ lat: Number(p.lat.toFixed(5)), lon: Number(p.lng.toFixed(5)) })), costing: 'pedestrian', costing_options: { pedestrian: { walking_speed: WALK_KMH } } }),
+      signal: AbortSignal.timeout(6000),
+    });
+    const { summary, legs } = (await res.json()).trip;
+    return { path: legs.flatMap((leg) => decodePolyline(leg.shape)), meters: Math.round(summary.length * 1000), seconds: Math.round(summary.time) };
+  }).catch(() => { walks.delete(key); return null; });
+  walks.delete(key);
+  if (walks.size >= WALKS) walks.delete(walks.keys().next().value);
+  walks.set(key, { at: now, way });
+  queue = way.then(pause);
+  return way;
 }

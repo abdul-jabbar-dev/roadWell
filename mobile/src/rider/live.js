@@ -9,6 +9,8 @@ import { useShown } from '../common/Shell.jsx';
 import { createStore } from '../common/store.js';
 import { hereNow, useHere } from './here.js';
 import { look } from './pick.js';
+import { useCross, wayNow } from './cross.js';
+import { riding, useWaiting } from './waiting.js';
 
 export * from '../common/live.js';
 
@@ -32,13 +34,14 @@ function useBuses() {
 }
 export function useLook() {
   const l = useLines(), buses = useBuses(), here = useHere((s) => s.at), route = usePref('route') ?? null, stopId = usePref('stop') ?? null, walk = usePref('walk') ?? 5, picked = nav.use((s) => s.picked);
-  const seen = useMemo(() => look({ lines: l.lines, routes: l.routes, trips: l.trips, buses: [...buses.values()], here, route, stopId, picked, walk }), [l.lines, l.routes, l.trips, buses, here, route, stopId, picked, walk]);
+  const on = useWaiting((s) => !!s.ride), asked = useCross((s) => s.way), way = usePref('cross') === 'real' ? asked : null;
+  const seen = useMemo(() => look({ lines: l.lines, routes: l.routes, trips: l.trips, buses: [...buses.values()], here, route, stopId, picked, walk, riding: on, way }), [l.lines, l.routes, l.trips, buses, here, route, stopId, picked, walk, on, way]);
   return { ...l, ...seen, here, route, every: [...buses.values()] };
 }
 /** The same, without a screen: for the alert. */
 export function lookNow() {
   const routes = kept('/routes'), { route = null, stop: stopId = null, walk = 5 } = getPrefs(), { lines, trips } = linesFor(routes, kept('/board')?.trips, liveNow().over);
-  return { trips, ...look({ lines, routes, trips, buses: [...liveNow().buses.values()], here: hereNow().at, route, stopId, picked: nav.get().picked, walk }) };
+  return { trips, ...look({ lines, routes, trips, buses: [...liveNow().buses.values()], here: hereNow().at, route, stopId, picked: nav.get().picked, walk, riding: riding(), way: wayNow() }) };
 }
 
 /** My stop, for good. It belongs to a route: a route that was chosen follows it. */

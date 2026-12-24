@@ -78,7 +78,7 @@ const W = {
   front: ['সামনে', 'Front', 'आगे'],
   seat: ['সিট', 'Seat', 'सीट'],
   seatFree: ['খালি', 'Free', 'ख़ाली'],
-  seatOut: ['নষ্ট', 'Broken', 'ख़राब'],
+  seatOut: ['বন্ধ', 'Not in use', 'बंद'],
   noSeat: ['সিট আর খালি নেই', 'No seat is free any more', 'कोई सीट ख़ाली नहीं'],
   empty: ['খালি', 'Empty', 'ख़ाली'],
   seats: ['সিট আছে', 'Seats free', 'सीट है'],

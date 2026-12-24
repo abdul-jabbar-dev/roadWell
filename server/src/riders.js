@@ -1,4 +1,5 @@
-// "I am waiting here" and who is on which bus. Live only: kept in memory, never in the database.
+// "I am waiting here" and who is on which bus. Live, in memory. Only who is on a bus is also written down (table `riding`), so
+// that a restart of the server puts nobody off it: see onRide() and bringBack().
 //
 // Nobody has to press a button to be on a bus. A phone that is beside a running bus sends its place every few seconds:
 //   - both drive the same way together:  on the bus after 30 seconds. Somebody who stays at the stop cannot do that.
@@ -18,7 +19,7 @@ const READINGS = 4, GAP_MS = 20_000;   // so many places in that time, and no lo
 const LEAVE_M = 100, LEAVE_MS = 30_000; // so far from the bus for so long: got off
 const QUIET_MS = 3 * 60_000;           // no place for this long: the phone is off or the app closed
 const OLD_MS = 10_000;                 // a bus that was last heard of this long ago is somewhere else by now
-const RIDE_QUIET_MS = 60 * 60_000;     // on a bus the phone is often in a pocket: that is no reason to be off it
+const RIDE_QUIET_MS = 60 * 60_000;     // on a bus the phone is often in a pocket: that is no reason to be off it. But after this long nobody keeps a seat taken who has none
 const TOO_FAR_M = 700;                 // "I am on this bus" from here cannot be true
 const UNDO_MS = 3 * 60_000;            // off the bus this soon after the seat list was ticked: they never rode with it
 export const MISSED_MS = 5 * 60_000;   // after "I am not on this bus", that bus does not count this person for this long
@@ -28,6 +29,26 @@ let listener = () => {};
 
 /** Called with the organization whose summary changed. */
 export const onRiders = (fn) => { listener = fn; };
+
+let writeDown = () => {};
+/** Called when somebody gets on or off, with what has to be kept: { userId, orgId, tripId, busId, since, state } or { userId, gone }. `told`: not the phone but the driver said so. */
+export const onRide = (fn) => { writeDown = fn; };
+/** Writes it down when it is different from what was written before. */
+function keep(r, told = false) {
+  const on = r.state === 'onboard', text = on ? JSON.stringify({ trip: r.tripId, sure: r.sure, proven: r.proven, told: r.told ?? null }) : null;
+  if ((r.kept ?? null) === text) return;
+  r.kept = text;
+  writeDown(on ? { userId: r.id, orgId: r.orgId, tripId: r.tripId, busId: r.busId, since: r.since, state: text } : { userId: r.id, gone: true }, told);
+}
+/** At the start: those who were on a bus. `rows`: of the table, with the name and the ID of the person. */
+export function bringBack(rows, now = Date.now()) {
+  for (const x of rows) {
+    if (riders.has(x.user_id)) continue;
+    const { sure, proven, told } = JSON.parse(x.state);
+    riders.set(x.user_id, { id: x.user_id, orgId: x.org_id, branchId: x.branch_id ?? null, ...cleanProfile({ memberId: x.member_id, priority: !!x.priority }, x.name), email: x.email ?? null, state: 'onboard', wants: false, busId: x.bus_id, tripId: x.trip_id,
+      sure, proven, told, had: { wants: false, place: null }, from: null, me: null, since: x.since, at: now, beside: null, far: null, kept: x.state });
+  }
+}
 
 const ID = /^[A-Za-z0-9-]{4,20}$/;
 /** What a rider chooses to show: a name and an ID such as 2630CSE50466. Shown to everyone. */
@@ -69,15 +90,15 @@ function boarding(r, fix, buses, now) {
   return (driven && ms >= MOVING_MS) || ms >= STILL_MS ? { bus: best.bus, sure: driven } : null;
 }
 /** `sure`: it is certain, so there is nothing to take back. `had`: what they were doing before. */
-function board(r, bus, sure, now, fix) {
+function board(r, bus, sure, now, fix, hand = false) {
   const place_ = placeOf(r.id);
-  Object.assign(r, { state: 'onboard', busId: bus.busId, tripId: bus.trip.id, sure, had: { wants: r.wants, place: place_ }, from: place(bus), me: fix && place(fix), proven: !!fix && isBeside(fix, bus, now), beside: null, far: null, since: now, wants: false });
+  Object.assign(r, { state: 'onboard', busId: bus.busId, tripId: bus.trip.id, sure, had: { wants: r.wants, place: place_ }, from: place(bus), me: fix && place(fix), proven: hand || (!!fix && isBeside(fix, bus, now)), beside: null, far: null, since: now, wants: false });
   setWaiting(r.id, null); // served: not waiting at any stop any more
 }
-/** Off the bus so soon after the tick: the seat list has to be told. */
-const takeBack = (r, now) => {
-  if (r.told?.tripId !== r.tripId || !r.told.mark || now - r.told.at > UNDO_MS) return;
-  r.undo = r.told; r.told = null;
+/** Off the bus: the seat list has to be told. Soon after the tick they never rode with it, and the booking is open again. Later the seat is free. */
+const takeBack = (r, now, why) => {
+  const ticked = r.told?.tripId === r.tripId && r.told.mark;
+  if (why !== 'off' && ticked && (why === 'wrong' || now - r.told.at <= UNDO_MS)) { r.undo = r.told; r.told = null; } else if (why !== 'wrong') r.left = { tripId: r.tripId };
 };
 const off = (r, now, wants = false) => Object.assign(r, { state: 'waiting', busId: null, tripId: null, beside: null, far: null, since: now, wants });
 
@@ -85,6 +106,7 @@ function riding(r, fix, buses, now) {
   const bus = buses.find((b) => b.busId === r.busId);
   if (bus?.trip?.id !== r.tripId) return off(r, now); // the trip is over
   if (!rideable(bus) || now - (bus.ts ?? now) > OLD_MS || fix.accuracy > ROUGH_M) return r; // no signal of one of the two says nothing
+  r.from ??= place(bus);
   const gone = haversine(fix, bus) > LEAVE_M + slack(bus, now), drove = haversine(r.from, bus) >= DRIVEN_M;
   if (!gone) {
     r.far = null;
@@ -130,6 +152,7 @@ export function update(user, fix, buses, now = Date.now()) {
   if (r.state === 'onboard') riding(r, fix, buses, now);
   else { const on = boarding(r, fix, buses, now); if (on) board(r, on.bus, on.sure, now, fix); }
   if (r.state !== wasState || (r.state === 'waiting' && r.wants !== wasWants)) listener(r.orgId);
+  keep(r);
   return answer(r, buses);
 }
 
@@ -141,26 +164,50 @@ export function boardByHand(user, busId, fix, buses, now = Date.now()) {
   const r = recordOf(user, now);
   if (fix) { r.lat = fix.lat; r.lng = fix.lng; }
   r.missed = null;
-  board(r, bus, true, now, fix);
+  board(r, bus, true, now, fix, true);
+  keep(r);
   listener(r.orgId);
   return answer(r, buses);
 }
 
-/** "I am not on this bus", or got off it. Take them off, and do not count them on that bus again for a while. */
-export function missed(userId, now = Date.now()) {
+/** `why`: 'off', got off; 'wrong', never was on this one; an older app does not say. Take them off, and do not count them on that bus again for a while. */
+export function missed(userId, now = Date.now(), why = null) {
   const r = riders.get(userId);
   if (!r || r.state !== 'onboard') return false;
   r.missed = { busId: r.busId, until: now + MISSED_MS };
-  takeBack(r, now);
+  takeBack(r, now, why);
   off(r, now);
+  keep(r);
   listener(r.orgId);
   return true;
 }
+/** The driver ticked their seat: they are on board, whatever the phone knows. `who`: { id, orgId, name, memberId }. `mark`: see tellSeats(). */
+export function seated(who, bus, mark, now = Date.now()) {
+  const old = riders.get(who.id);
+  if (old?.state === 'onboard' && old.tripId === bus.trip.id) { old.sure = old.proven = true; old.told ??= { tripId: old.tripId, at: now, mark }; return keep(old); }
+  const r = old ?? recordOf({ id: who.id, orgId: who.orgId, name: who.name, profile: { memberId: who.memberId }, wants: false }, now);
+  board(r, bus, true, now, null, true);
+  Object.assign(r, { told: { tripId: bus.trip.id, at: now, mark }, missed: null });
+  keep(r, true);
+  return listener(r.orgId);
+}
+/** The driver took the tick away: not on board. */
+export function unseated(userId, tripId, now = Date.now()) {
+  const r = riders.get(userId);
+  if (r?.state !== 'onboard' || r.tripId !== tripId) return;
+  r.missed = { busId: r.busId, until: now + MISSED_MS };
+  off(r, now);
+  keep(r, true);
+  listener(r.orgId);
+}
 
-/** Certainly on this trip: sure of it, and their place was beside the bus. Only then is a seat ticked: a tick that is missing costs the driver one tap, a wrong one leaves somebody behind. */
+/** Certainly on this trip: sure of it, and their place was beside the bus or they said so. Only then is a seat ticked: a tick that is missing costs the driver one tap, a wrong one leaves somebody behind. */
 export const provenOn = (userId, tripId) => { const r = riders.get(userId); return r?.state === 'onboard' && r.sure && r.proven && r.tripId === tripId; };
+/** Who is surely on this trip, and was heard of not too long ago. */
+export const ridersOn = (tripId, now = Date.now()) => [...riders.values()].filter((r) => r.state === 'onboard' && r.sure && r.tripId === tripId && now - r.at <= RIDE_QUIET_MS).map((r) => r.id);
 /**
- * Brings the seat list up to what is known of this person. `seats`: tick(tripId, userId) gives back a mark or null, untick(tripId, userId, mark).
+ * Brings the seat list up to what is known of this person. `seats`: tick(tripId, userId) gives back a mark or null, untick(tripId, userId, mark),
+ * left(tripId, userId) gives their seat back, recount(tripId) counts those on board without a seat again.
  * A trip is ticked once: what the driver changes after that stays.
  */
 export async function tellSeats(userId, seats, now = Date.now()) {
@@ -171,14 +218,29 @@ export async function tellSeats(userId, seats, now = Date.now()) {
     r.undo = null;
     await seats.untick(u.tripId, userId, u.mark).catch((e) => { r.undo = u; throw e; }); // the next place tries again
   }
+  if (r.left) {
+    const l = r.left;
+    r.left = null;
+    await seats.left(l.tripId, userId).catch((e) => { r.left = l; throw e; });
+  }
+  const counts = r.state === 'onboard' && r.sure ? r.tripId : null;
+  if (counts !== (r.counted ?? null)) {
+    const trips = [r.counted, counts].filter((x) => x != null);
+    r.counted = counts;
+    for (const id of trips) await seats.recount?.(id);
+  }
   if (!provenOn(userId, r.tripId) || r.told?.tripId === r.tripId) return;
   const told = r.told = { tripId: r.tripId, at: now, mark: null };
-  await seats.tick(told.tripId, userId).then((mark) => { told.mark = mark; }, (e) => { if (r.told === told) r.told = null; throw e; });
+  await seats.tick(told.tripId, userId).then((mark) => { told.mark = mark; if (r.told === told) keep(r); }, (e) => { if (r.told === told) r.told = null; throw e; });
 }
 
+/** The phone has nothing to tell any more. Who is surely on a bus stays on it: an app that starts again must not put them off. */
 export function remove(userId) {
   const r = riders.get(userId);
-  if (riders.delete(userId)) listener(r.orgId);
+  if (!r || (r.state === 'onboard' && r.sure)) return;
+  riders.delete(userId);
+  if (r.kept) writeDown({ userId, gone: true }, false);
+  listener(r.orgId);
 }
 
 export const mine = (userId) => riders.get(userId) ?? null;
@@ -188,7 +250,7 @@ export function prune(buses, now = Date.now()) {
   const orgs = new Set();
   for (const [id, r] of riders) {
     const on = r.state === 'onboard', busGone = on && buses.find((b) => b.busId === r.busId)?.trip?.id !== r.tripId;
-    if (now - r.at > (on && r.sure ? RIDE_QUIET_MS : QUIET_MS) || busGone) { riders.delete(id); orgs.add(r.orgId); }
+    if (busGone || (!(on && r.sure) && now - r.at > QUIET_MS)) { riders.delete(id); orgs.add(r.orgId); if (r.kept) writeDown({ userId: id, gone: true }, false); } // sure of it: on it until its trip is over
   }
   for (const id of orgs) listener(id);
   return orgs.size > 0;

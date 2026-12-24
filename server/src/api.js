@@ -12,7 +12,7 @@ import { setWaiting, waitingOf, peopleAt } from './waiting.js';
 import * as riders from './riders.js';
 import { sync, live, MAX_ITEMS } from './sync.js';
 import { exchange } from './contact.js';
-import { roadPath, roadSoon, isCurrent, withVia, waypoints, cachedRoad } from './roads.js';
+import { roadPath, roadSoon, isCurrent, withVia, waypoints, cachedRoad, walkWay } from './roads.js';
 import { haversine, pointsOf, snapToPolyline } from './geo.js';
 import { addLog } from './logs.js';
 import { baseOf, orgOf, orgByCode, loadOrgs, newJoinCode } from './orgs.js';
@@ -254,8 +254,19 @@ api.get('/routes', anyUser, (req, res) => shared(res, `routes ${req.user.orgId} 
 
 // Road path for a route that is still being drawn.
 api.post('/admin/road', can('routes'), async (req, res) => {
-  const d = parse(z.object({ points: z.array(z.object({ ...coordinates, through: z.boolean().optional() })).min(2).max(200) }), req.body, res);
+  const d = parse(z.object({ points: z.array(z.object({ ...coordinates, through: z.boolean().optional(), own: z.boolean().optional() })).min(2).max(200) }), req.body, res);
   if (d) res.json({ path: await roadPath(d.points) });
+});
+
+// The real way of a rider to their stop: only when they press for it. Further away than this nobody walks.
+const WALKED_M = 5000;
+api.post('/walk', requireAuth(['rider']), rateLimit({ windowMs: 60_000, limit: 6, keyGenerator: (r) => String(r.user.id) }), async (req, res) => {
+  const d = parse(z.object({ from: z.object(coordinates), to: z.object(coordinates) }), req.body, res);
+  if (!d) return;
+  if (haversine(d.from, d.to) > WALKED_M) return res.status(400).json({ error: 'That is too far to walk', code: 'too_far' });
+  const way = await walkWay(d.from, d.to);
+  if (!way) return res.status(503).json({ error: 'The way cannot be found now', code: 'no_way' });
+  res.json(way);
 });
 
 api.get('/base', anyUser, async (req, res) => res.json(base(req)));
@@ -548,7 +559,8 @@ api.delete('/admin/notices/:id', can('trips'), remove('notices'));
 
 const viaList = z.array(z.tuple([coordinates.lat, coordinates.lng])).max(30);
 const place = z.object({ name: name80, ...coordinates });
-const routePoint = place.extend({ via: viaList.optional() });
+const routePoint = place.extend({ via: viaList.optional(), back: z.tuple([coordinates.lat, coordinates.lng]).nullish() }); // back: where it is on the way back, across a divided road
+const asText = (list) => (list?.length ? JSON.stringify(list) : null);
 const clearVia = (routeId, seq) => run('UPDATE stops SET via = NULL WHERE route_id = ? AND seq = ?', routeId, seq);
 
 // Dragged points between this stop and the next one.
@@ -589,8 +601,7 @@ api.put('/admin/routes/:id', can('routes'), async (req, res) => {
     if (mine.has(id) && !kept.has(id)) await run('UPDATE stops SET name = ?, lat = ?, lng = ?, seq = ? WHERE id = ?', p.name, p.lat, p.lng, i + 1, id);
     else id = await insert('INSERT INTO stops (route_id,name,lat,lng,seq) VALUES (?,?,?,?,?)', req.params.id, p.name, p.lat, p.lng, i + 1);
     kept.add(id);
-    const via = p.via?.length ? JSON.stringify(p.via) : null;
-    await run('UPDATE stops SET via = ? WHERE id = ?', via, id);
+    await run('UPDATE stops SET via = ?, back = ? WHERE id = ?', asText(p.via), i < points.length - 1 ? asText(p.back) : null, id);
   }
   for (const id of mine) if (!kept.has(id)) await run('DELETE FROM stops WHERE id = ?', id);
   await run("UPDATE routes SET name = ?, color = ?, direction = 'incoming' WHERE id = ?", d.name, d.color, req.params.id);
@@ -619,7 +630,7 @@ api.post('/admin/routes', can('routes'), async (req, res) => {
       await run(`INSERT INTO stops (route_id,name,lat,lng,seq) VALUES ${points.map(() => '(?,?,?,?,?)').join(',')}`,
         ...points.flatMap((p, i) => [id, p.name, p.lat, p.lng, i + 1]));
       for (const [i, p] of points.entries()) {
-        if (p.via?.length) await run('UPDATE stops SET via = ? WHERE route_id = ? AND seq = ?', JSON.stringify(p.via), id, i + 1);
+        if (p.via?.length || p.back) await run('UPDATE stops SET via = ?, back = ? WHERE route_id = ? AND seq = ?', asText(p.via), asText(p.back), id, i + 1);
       }
     }
   } catch (e) {
@@ -722,7 +733,7 @@ api.patch('/admin/buses/:id', can('buses'), async (req, res) => {
 // ---------- admin: trips ----------
 const statusSchema = z.enum(['empty', 'seats', 'full', 'broken']).nullable();
 const directionSchema = z.enum(['incoming', 'outgoing']);
-const planPoint = routePoint.extend({ id: z.number().int().optional() });
+const planPoint = routePoint.extend({ id: z.number().int().optional(), own: z.boolean().optional() });
 
 // What a trip on this route would look like, optionally with changed stops, before it is created.
 api.post('/admin/plan', can('trips'), async (req, res) => {
@@ -819,6 +830,7 @@ api.post('/waiting', requireAuth(['rider']), (req, res) => {
     [bus] = buses; place = d.spot;
   }
   if (!bus) return res.status(404).json({ error: 'No trip comes there now', code: 'no_trip' });
+  if (riders.mine(id)?.state === 'onboard') { riders.missed(id, Date.now(), 'off'); tellSeats(req); } // nobody waits and rides at once
   setWaiting(id, { orgId, branchId: bus.branchId ?? null, tripId: bus.trip.id, stopId: d.stopId ?? null, lat: place.lat, lng: place.lng });
   return res.json({ ok: true, tripId: bus.trip.id });
 });
@@ -862,7 +874,7 @@ api.post('/here/board', requireAuth(['rider']), async (req, res) => {
 });
 api.delete('/here', requireAuth(['rider']), (req, res) => { riders.remove(req.user.id); res.json({ ok: true }); });
 api.post('/here/missed', requireAuth(['rider']), async (req, res) => {
-  const ok = riders.missed(req.user.id);
+  const ok = riders.missed(req.user.id, Date.now(), ['off', 'wrong'].includes(req.body?.why) ? req.body.why : null);
   await tellSeats(req);
   res.json({ ok, ...ridersFor(req.user) });
 });

@@ -34,7 +34,7 @@ export function LoadLine({ trip }) {
   );
 }
 
-const WORDS = { front: 'Front', count: (n) => `${n} seats`, seat: 'Seat', free: 'Free', reserved: 'Reserved', boarded: 'Boarded', out: 'Out of service', taken: 'Taken', nobody: 'Passenger' };
+const WORDS = { front: 'Front', count: (n) => `${n} seats`, seat: 'Seat', free: 'Free', reserved: 'Reserved', boarded: 'Boarded', out: 'Not in use', taken: 'Taken', nobody: 'Passenger' };
 /** The seats as they are in the vehicle. `can(seat)`: may it be pressed? `words`: in the language of who looks at it. */
 export function SeatPlan({ seats, chosen, onPick, can = () => true, legend = ['boarded', 'reserved', 'free', 'out'], words = WORDS }) {
   const backRow = seats.find((s) => s.seat.endsWith('E'))?.seat.slice(0, -1);
@@ -89,7 +89,7 @@ export function useSeats(tripId, rev, tell = (e) => e.message, send = (path, opt
 }
 
 /** For a rider: their seat on this trip, or a button to book one. Not asked again for every booking of others: `trip` already has the count. */
-export function MySeat({ trip, stops, stopId }) {
+export function MySeat({ trip, stops, stopId, aboard }) {
   const { map, error, load, setError } = useSeats(trip.seats?.booking ? trip.id : null, 0);
   const [open, setOpen] = useState(false);
   const [seat, setSeat] = useState(null);
@@ -98,6 +98,7 @@ export function MySeat({ trip, stops, stopId }) {
   const [giving, setGiving] = useState(false);
   if (!trip.seats?.booking || !map) return null;
   const mine = map.mine;
+  if (aboard && !mine) return null; // on the bus already: nothing to book
   const start = () => { setSeat(null); setStop(stops.some((s) => s.id === stopId) ? String(stopId) : ''); setError(''); setOpen(true); load(); };
   const act = async (options) => {
     setBusy(true);

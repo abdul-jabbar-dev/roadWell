@@ -12,7 +12,9 @@ function byStop(bookings, stops) {
 }
 
 // What the page shows until the server has answered. The answer is the whole map, so a guess that was wrong is corrected at once.
-const counted = (m, more) => { const x = { ...m, ...more }, n = (state) => x.seats.filter((s) => s.state === state).length, boarded = n('boarded'), reserved = n('reserved'); return { ...x, boarded, reserved, free: Math.max(0, m.offered - boarded - reserved - x.walkOn) }; };
+/** On board by their own phones, whom the driver has not counted: they take a seat too. */
+const byPhone = (m) => Math.max(0, (m.phones ?? 0) - m.walkOn - m.seats.filter((s) => s.state === 'boarded' && !s.booking?.name).length);
+const counted = (m, more) => { const x = { ...m, ...more }, n = (state) => x.seats.filter((s) => s.state === state).length, boarded = n('boarded'), reserved = n('reserved'); return { ...x, boarded, reserved, free: Math.max(0, m.offered - boarded - reserved - x.walkOn - byPhone(x)) }; };
 const seated = (seat, taken) => (m) => counted(m, { walkOn: taken && !m.free && m.walkOn ? m.walkOn - 1 : m.walkOn, seats: m.seats.map((s) => (s.seat !== seat ? s : taken ? { seat, state: 'boarded', booking: { id: null, seat, name: '', state: 'boarded' } } : { seat, state: 'free' })) });
 const marked = (b, state) => (m) => {
   if (state !== 'absent' && m.seats.some((s) => s.seat === b.seat && s.booking && s.booking.id !== b.id)) return m; // the seat has gone to somebody: the server finds another one
@@ -20,13 +22,13 @@ const marked = (b, state) => (m) => {
   return counted(m, { absent: state === 'absent' ? [...absent, now] : absent, seats: m.seats.map((s) => (s.seat !== b.seat ? s : state === 'absent' ? { seat: s.seat, state: 'free' } : { seat: s.seat, state, booking: now })) });
 };
 
-/** `waiting`: riders at each stop. `send`: for a driver without an account, see useSeats. */
-export default function DriverPassengers({ bus, stops, waiting, t, lang, onSpace, send }) {
+/** `ahead`: the stops still to come. `waiting`: riders at each stop. `send`: for a driver without an account, see useSeats. */
+export default function DriverPassengers({ bus, ahead = bus.etas ?? [], stops, waiting, t, lang, onSpace, send }) {
   const { trip } = bus;
   const { map, error, change } = useSeats(trip.seats ? trip.id : null, trip.rev, troubleOf, send);
   const [asked, setAsked] = useState(null); // the seat of a booking that was tapped
   const n = (x) => numberIn(lang, x);
-  const ahead = bus.etas ?? [], [next, ...later] = ahead;
+  const [next, ...later] = ahead;
   const total = ahead.reduce((sum, e) => sum + (waiting[e.stopId] ?? 0), 0);
 
   // A short buzz when someone new starts waiting further on.
@@ -59,7 +61,7 @@ export default function DriverPassengers({ bus, stops, waiting, t, lang, onSpace
       {map && <section className="dr-card">
         <div className="dr-count">
           <button className="dr-round" disabled={!map.walkOn && !nameless.length} aria-label={t.less} onClick={less}>−</button>
-          <div><span>{t.aboard}</span><strong>{n(map.boarded + map.walkOn)}</strong><span>{t.free} {n(map.free)}{map.walkOn > 0 && ` · ${t.standing} ${n(map.walkOn)}`}</span></div>
+          <div><span>{t.aboard}</span><strong>{n(map.boarded + map.walkOn)}</strong><span>{t.free} {n(map.free)}{map.walkOn > 0 && ` · ${t.standing} ${n(map.walkOn)}`}</span>{byPhone(map) > 0 && <span>{t.byPhone(n(byPhone(map)))}</span>}</div>
           <button className="dr-round" aria-label={t.more} onClick={more}>+</button>
         </div>
         {error && <p className="go-error" role="alert">{say(t, lang, error)}</p>}

@@ -2,10 +2,10 @@
 // Online that is one position at a time; after a time without internet it is the whole backlog, oldest first.
 import { all, run } from './db.js';
 import { haversine } from './geo.js';
-import { activeTrip, ingest, backfill, setPaused, setStatus, closeTrip, lastSeen, statusTime, tripOfDriver, validFix } from './tracking.js';
+import { activeTrip, ingest, backfill, setPaused, setStatus, skipStop, closeTrip, lastSeen, statusTime, tripOfDriver, validFix } from './tracking.js';
 
 export const MAX_ITEMS = 200;
-const EVENTS = new Set(['pause', 'status', 'end', 'net_lost', 'net_back', 'gps_lost', 'gps_back', 'restarted']);
+const EVENTS = new Set(['pause', 'status', 'skip', 'end', 'net_lost', 'net_back', 'gps_lost', 'gps_back', 'restarted']);
 const STATUSES = new Set(['empty', 'seats', 'full', 'broken']);
 const num = (x) => (Number.isFinite(x) ? x : null);
 
@@ -144,6 +144,7 @@ async function handle(driverId, items, sentAt) {
       if (later > 0) { view = ingest(x.busId, x, Math.max(x.at, lastSeen(x.busId))); show(x.busId, x.trip, driverId, x.ts); }
       else view = backfill(x.busId, x, x.at);
     } else if (x.k === 'pause') { if (on && later >= 0) view = await setPaused(x.busId, true, Math.max(x.at, lastSeen(x.busId))); } // not when it has driven on since
+    else if (x.k === 'skip') { if (on) view = skipStop(x.busId, Number(x.value)); }
     else if (x.k === 'end') { if (on) view = closeTrip(x.busId, 'driver', x.at); }
     else if (x.k === 'status') {
       const status = STATUSES.has(x.value) ? x.value : null;
@@ -153,7 +154,7 @@ async function handle(driverId, items, sentAt) {
     if (view) views.set(x.busId, view);
   }
   await insertNew('trip_events', ['org_id', 'trip_id', 'bus_id', 'driver_id', 'phone_ts', 'ts', 'type', 'value'],
-    fresh.filter((x) => x.k !== 'fix').map((x) => ({ ...base(x), org_id: x.orgId, driver_id: driverId, type: x.k, value: typeof x.value === 'string' ? x.value.slice(0, 20) : null })));
+    fresh.filter((x) => x.k !== 'fix').map((x) => ({ ...base(x), org_id: x.orgId, driver_id: driverId, type: x.k, value: x.value != null && ['string', 'number'].includes(typeof x.value) ? String(x.value).slice(0, 20) : null })));
 
   // Everything is saved: from here on these items are done.
   if (trips.size > 5000) trips.clear();

@@ -6,7 +6,7 @@ import { Btn, Card, Choice, Field, Foot, Head, Hint, Icon, Row, Rows, Sheet, T, 
 import { useColors } from '../common/look.js';
 import { api, logout } from '../common/api.js';
 import { troubleOf } from './words.js';
-import { callForHelp, end, sayReport, sayStatus, start, useDrive } from './drive.js';
+import { aheadOf, callForHelp, end, sayReport, sayStatus, skipStop, start, useDrive } from './drive.js';
 import { reloadMe, useGet, useLines, useLive, useSpots } from './live.js';
 import { usePull } from '../common/person.jsx';
 import { planReminders } from './alerts.js';
@@ -26,7 +26,8 @@ export default function Trip() {
 
   // The trip ended here counts, also while the server does not know it yet.
   const trip = mine?.trip && mine.trip.id !== d.ending ? mine.trip : null, line = trip ? lineOf(mine) : null, stops = line?.stops ?? NONE, type = trip?.type ?? 'passenger', going = !!trip && !mine.waiting;
-  const sharing = d.sharing, next = going || sharing ? mine?.etas?.[0] : null, last = going || sharing ? mine?.etas?.at(-1) : null;
+  const sharing = d.sharing, ahead = going || sharing ? aheadOf(trip?.id, mine?.etas, d.skipped) : NONE, [next] = ahead, last = ahead.at(-1);
+  const skip = trip && sharing && ahead.length > 1 ? <Skip key={next.stopId} stop={next} after={ahead[1]} onSkip={() => skipStop(trip.id, next.stopId)} /> : null;
   const parcels = useParcels(stops, trip?.id), toGive = parcels.left.length;
   const parts = [
     trip && ['passenger', 'mixed'].includes(type) && ['people', t.people, trip.seats?.aboard || 0],
@@ -55,6 +56,7 @@ export default function Trip() {
           {!sharing && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Icon name="clock-outline" c="muted" /><T size={18}>{t.startsAt} <T size={18} w={800}>{t.dayOf(trip.startAt)}, {t.at(trip.startAt)}</T></T></View>}
           {line?.note ? <View style={{ backgroundColor: c.note, borderWidth: 1, borderColor: c.noteLine, borderRadius: 10, padding: 10 }}><T>{line.note}</T></View> : null}
           {(last || (sharing && d.fix)) && <Figures fix={sharing ? d.fix : null} next={shown === 'people' ? null : next} last={last} arrival={trip.arrival} />}
+          {shown !== 'people' && skip}
         </Card>}
         <Trouble text={error} />
 
@@ -75,7 +77,7 @@ export default function Trip() {
         </>}
 
         {parts.length > 1 && <Choice options={parts.map(([k, label, count]) => [k, label, count ? t.n(count) : null])} value={shown} onChange={setTab} />}
-        {trip && shown === 'people' && <Riders key={trip.id} bus={mine} status={status} stops={stops} waiting={waiting} spots={spots} onSpace={(v) => sayStatus(trip.id, v)} />}
+        {trip && shown === 'people' && <Riders key={trip.id} bus={mine} ahead={ahead} skip={skip} status={status} stops={stops} waiting={waiting} spots={spots} onSpace={(v) => sayStatus(trip.id, v)} />}
         {shown === 'parcels' && <Parcels mine={parcels} stops={stops} next={next} />}
         {shown === 'costs' && <Costs trip={trip?.id ?? null} />}
         {trip && <Next after />}
@@ -105,6 +107,15 @@ function State({ d, expired, trip, me, online, linked, top }) {
       <View style={{ flex: 1 }}><T size={21} w={800} c={fg}>{state === 'sending' ? t.over : t[state]}</T>{more ? <T size={15} c={fg}>{more}</T> : null}</View>
     </View>
   );
+}
+
+/** For a stop where nobody gets on or off. Asked once more, because it cannot be taken back. */
+function Skip({ stop, after, onSkip }) {
+  const t = useWords(), [asking, setAsking] = useState(false);
+  return <>
+    <Btn small kind="plain" icon="debug-step-over" label={t.skip} onPress={() => setAsking(true)} />
+    {asking && <Sheet title={`${t.skipSure}: ${stop.name}`} lead={`${t.skipMore}: ${after.name}`} onClose={() => setAsking(false)} foot={<Foot label={t.skipYes} back={t.skipNo} onBack={() => setAsking(false)} onPress={() => { setAsking(false); onSkip(); }} />} />}
+  </>;
 }
 
 function Figures({ fix, next, last, arrival }) {

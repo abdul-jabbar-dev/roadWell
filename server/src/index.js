@@ -17,7 +17,7 @@ import { mediaApi, forgetLostFiles } from './media.js';
 import { expensesApi } from './expenses.js';
 import { profileApi } from './profile.js';
 import { branchApi } from './branches.js';
-import { transportApi, forgetOldProof } from './transport.js';
+import { transportApi, forgetOldProof, phoneSeats } from './transport.js';
 import { forgetOldPictures } from './goods.js';
 import { plannerApi, startPlanner } from './planner.js';
 import { pushApi } from './push.js';
@@ -33,7 +33,7 @@ import { keepLive, live, sync, MAX_ITEMS } from './sync.js';
 import { forgetActivity } from './activity.js';
 import { allOrgs } from './orgs.js';
 import { billingOf } from './billing.js';
-import { get } from './db.js';
+import { all, get, run } from './db.js';
 import { ingest, closeTrip, activeTrip, everyBus, busForDriver, busFor, validFix, reload, snapshot } from './tracking.js';
 import { ensureDebugDriver } from './debug-driver.js';
 
@@ -146,6 +146,17 @@ onWaiting((org, served) => {
   if (list.length) onRoad.add(org);
   for (const id of served) toUser(id, 'waited', true); // a bus has been there, the trip is over, or it is too long ago
 });
+// Who is on a bus is written down, one change after the other, and their phone hears of it when the driver said it.
+let writing = Promise.resolve();
+riders.onRide(({ userId, orgId, tripId, busId, since, state, gone }, told) => {
+  writing = writing.then(() => (gone ? run('DELETE FROM riding WHERE user_id = ?', userId)
+    : run('INSERT INTO riding (user_id,org_id,trip_id,bus_id,since,state) VALUES (?,?,?,?,?,?) ON CONFLICT (user_id) DO UPDATE SET org_id = excluded.org_id, trip_id = excluded.trip_id, bus_id = excluded.bus_id, since = excluded.since, state = excluded.state', userId, orgId, tripId, busId, since, state)))
+    .catch((e) => console.error('[riding]', e.message));
+  if (told) toUser(userId, 'ride', true);
+});
+const ridden = await all('SELECT r.*, u.name, u.member_id, u.priority, u.email, u.branch_id FROM riding r JOIN users u ON u.id = r.user_id');
+riders.bringBack(ridden);
+for (const id of new Set(ridden.map((r) => r.trip_id))) phoneSeats.recount(id).catch((e) => console.error('[seats]', e.message));
 riders.onRiders((org) => toOrg(org, 'riders', riders.summary(org)));
 // Requests of a customer whose time is over are refused at once; this closes the connections that are still open.
 setInterval(() => { for (const o of allOrgs()) if (billingOf(o).state === 'expired') dropOrg(o.id); }, 60_000).unref();

@@ -52,3 +52,29 @@ export function snapToPolyline(p, pts) {
   }
   return { ...best, cumulative };
 }
+
+const LOST_M = 60; // the line somewhere else is this much nearer: we had lost it
+const SAME_M = 20, BACK_M = 30; // two passes of the road this close to each other are the same place; a standing bus seems to roll back this far
+/**
+ * The same for something that drives along the line: `from` is where it was, in metres from the start, `reach` how far it can
+ * have come since. A road that passes a place twice, there and back or in a loop, is then taken in the order in which it is
+ * driven. Not on the road near there: the nearest place of the whole line, as above.
+ */
+export function snapNear(p, pts, from, reach, within) {
+  const whole = snapToPolyline(p, pts);
+  if (from == null) return whole;
+  const { cumulative } = whole, lows = [];
+  let before = Infinity, low = null; // the nearest place of each pass
+  for (let i = 0; i < pts.length - 1; i++) {
+    if (cumulative[i + 1] < from - reach || cumulative[i] > from + reach) continue;
+    const r = projectOnSegment(p, pts[i], pts[i + 1]);
+    if (r.dist < before) low = { index: i, t: r.t, dist: r.dist, alongMeters: cumulative[i] + (cumulative[i + 1] - cumulative[i]) * r.t };
+    else if (r.dist > before && low) { lows.push(low); low = null; }
+    before = r.dist;
+  }
+  if (low) lows.push(low);
+  const best = Math.min(...lows.map((x) => x.dist));
+  if (!(best <= within) || best > whole.dist + LOST_M) return whole;
+  const close = lows.filter((x) => x.dist <= best + SAME_M && x.dist <= within);
+  return { ...(close.find((x) => x.alongMeters >= from - BACK_M) ?? close.at(-1)), cumulative };
+}

@@ -1,3 +1,4 @@
+import { OffRoad, besideRoad } from './offRoad.jsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CircleMarker, Tooltip, Polyline, useMapEvents } from 'react-leaflet';
 import PlaceSearch from './PlaceSearch.jsx';
@@ -217,6 +218,7 @@ function NewTrip({ prefill, routes, buses, drivers, base, onNewRoute, onEdit, on
     return () => { stale = true; };
   }, [route?.id, f.direction, points, spots]); // eslint-disable-line
 
+  const beside = plan ? besideRoad(plan.stops, plan.path) : [];
   const times = plan ? timesOf(plan.stops, typed) : [];
   const late = times.findIndex((t, i) => i && t < times[i - 1]);
   const last = plan?.last;
@@ -249,7 +251,7 @@ function NewTrip({ prefill, routes, buses, drivers, base, onNewRoute, onEdit, on
       const { id, filled } = await api('/admin/trips', { method: 'POST', body: {
         type: f.type, ...(people && kind && f.seats !== '' && { seats: Number(f.seats) }),
         driver_id: Number(f.driver), route_id: free ? null : route.id, bus_id: Number(f.bus), direction: f.direction, audience: f.audience, note: plan.custom || free ? f.note : '',
-        stops: plan.stops.map(({ id, name, lat, lng, via }, i) => ({ id, name: free ? nameAt(i) : name, lat, lng, via, at: Math.round(fresh[i]) })),
+        stops: plan.stops.map(({ id, name, lat, lng, via, own }, i) => ({ id, name: free ? nameAt(i) : name, lat, lng, via, own, at: Math.round(fresh[i]) })),
       } });
       // The trip runs now. A parcel that could not go on it (somebody else took it) stays in the list, and we say so.
       const left = [], on = cargo && filled?.parcels ? (await api('/admin/parcels')).filter((p) => p.tripId === id).map((p) => p.id) : []; // some got on by themselves
@@ -309,6 +311,7 @@ function NewTrip({ prefill, routes, buses, drivers, base, onNewRoute, onEdit, on
                 <span>{free ? nameAt(i) || `Place ${i + 1}` : s.name}{s.id < 0 && !free && <em> new</em>}</span>
                 <input type="time" aria-label={`Time at ${free ? `place ${i + 1}` : s.name}`} value={toInput(times[i])} className={late === i ? 'wrong' : ''}
                   onChange={(e) => { const { [s.id]: _, ...rest } = typed; setTyped(e.target.value ? { ...rest, [s.id]: e.target.value } : rest); }} />
+                <OffRoad at={beside[i]} onMove={free && places[i] ? (to) => setPlaces(places.map((x, j) => (j === i ? { ...x, ...to } : x))) : null} />
               </li>
             ))}
           </ol>

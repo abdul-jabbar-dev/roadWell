@@ -2,10 +2,16 @@
 // and when the next bus is at each. Everything is worked out in this browser.
 import { locate, measure, stopsAt } from './line.js';
 
-const WALK_M_PER_MIN = 75;
-const DETOUR = 1.3; // streets are longer than a straight line
-const metres = (a, b) => 111_320 * Math.hypot(b.lat - a.lat, (b.lng - a.lng) * Math.cos((a.lat * Math.PI) / 180));
-export const walkMinutes = (m) => Math.max(0, Math.round((m * DETOUR) / WALK_M_PER_MIN));
+const WALK_M_PER_MIN = 75; // 4.5 km/h, straight there; the real way is asked for by the rider (Cross.jsx)
+export const metres = (a, b) => 111_320 * Math.hypot(b.lat - a.lat, (b.lng - a.lng) * Math.cos((a.lat * Math.PI) / 180));
+export const walkMinutes = (m) => Math.max(0, Math.round(m / WALK_M_PER_MIN));
+const WAY_MS = 10 * 60_000, WAY_OFF_M = 150;
+/** What is left of a real way { from, to, path, meters, seconds, at }, or null when it is old, for another place, or the rider went elsewhere. */
+export function wayLeft(way, me, to, now = Date.now()) {
+  if (!way || !me || !to || now - way.at > WAY_MS || metres(way.to, to) > 30) return null;
+  const cum = measure(way.path), on = locate(way.path, cum, [me.lat, me.lng]), part = on && 1 - on.at / (cum.at(-1) || 1);
+  return !on || on.off > WAY_OFF_M ? null : { minutes: Math.max(1, Math.round((way.seconds / 60) * part)), meters: Math.round(way.meters * part) };
+}
 
 /** Seconds until the bus passes `at` metres along the line, from its times at the stops ahead. Null once it has passed. */
 function etaAt(line, cum, stops, along, bus, at) {

@@ -1,7 +1,7 @@
 // The map of a rider: the roads, their stops, the vehicles, and the way to the stop. It exists only while somebody looks at it:
 // a map is the most expensive thing in the app, for the memory and for the battery.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, Pressable, View } from 'react-native';
 import { Camera, GeoJSONSource, Layer, Map as MapView, Marker } from '@maplibre/maplibre-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { darker, metres, pathOf } from '../common/line.js';
@@ -13,7 +13,9 @@ import { useLive, usual } from '../common/live.js';
 import { going, until } from './BusCard.jsx';
 import { find, standAt, useHere } from './here.js';
 import { chooseStop, goTo, nav, useLook } from './live.js';
-import { samePlace, tripTo, waitPoint } from './pick.js';
+import { real, straight, useCross } from './cross.js';
+import { usePref } from '../common/prefs.js';
+import { samePlace, tripTo, waitPoint, walkMinutes, WALKED_M, wayLeft } from './pick.js';
 import { useWaiting, wait } from './waiting.js';
 
 const TAP_PX = 30, MANY = 25, STOPS_ZOOM = 12.5;
@@ -33,7 +35,8 @@ function TheMap() {
   const strong = useMemo(() => all_(main.map((l) => [l, pathOf(l)]).filter(([, p]) => p.length > 1).map(([l, p]) => geo(p, { color: l.color ?? '#5666b0', edge: darker(l.color ?? '#5666b0') }))), [main]);
   const weak = useMemo(() => all_(others.map((l) => [l, pathOf(l)]).filter(([, p]) => p.length > 1).map(([l, p]) => geo(p, { color: l.color ?? '#5666b0' }))), [others]);
   const dots = useMemo(() => all_(others.flatMap((l) => l.stops).map((s) => ({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [s.lng, s.lat] } }))), [others]);
-  const walk = useMemo(() => line_(v.here && v.walkTo && !ride && metres(v.here, v.walkTo) < 3000 ? [[v.here.lat, v.here.lng], [v.walkTo.lat, v.walkTo.lng]] : null), [v.here, v.walkTo?.lat, v.walkTo?.lng, ride]); // eslint-disable-line
+  const afoot = !!v.here && !!v.walkTo && metres(v.here, v.walkTo) < WALKED_M, asked = useCross((s) => s.way), byReal = usePref('cross') === 'real', left = afoot && byReal ? wayLeft(asked, v.here, v.walkTo) : null, found = left ? asked : null;
+  const walk = useMemo(() => line_(!afoot ? null : found ? [...found.path, [v.walkTo.lat, v.walkTo.lng]] : byReal ? null : [[v.here.lat, v.here.lng], [v.walkTo.lat, v.walkTo.lng]]), [afoot, found, byReal, v.here, v.walkTo?.lat, v.walkTo?.lng]); // eslint-disable-line
 
   const spot = useWaiting((s) => s.spot), stopId = useWaiting((s) => s.stopId), waitsAt = spot ?? (stopId != null ? lines.flatMap((l) => l.stops).find((s) => s.id === stopId) : null);
   const inBox = (p) => !seen.box || (p.lng >= seen.box[0] && p.lng <= seen.box[2] && p.lat >= seen.box[1] && p.lat <= seen.box[3]);
@@ -84,7 +87,7 @@ function TheMap() {
         <GeoJSONSource id="dots" data={dots}><Layer id="dots-circle" type="circle" minzoom={STOPS_ZOOM} paint={{ 'circle-radius': 4, 'circle-color': c.dark ? '#262626' : '#ffffff', 'circle-stroke-width': 2, 'circle-stroke-color': c.dark ? '#8a8a8a' : '#6b6b6b' }} /></GeoJSONSource>
         <Line id="edge" data={strong} paint={{ 'line-color': c.dark ? '#00000080' : ['get', 'edge'], 'line-width': wide(9) }} />
         <Line id="strong" data={strong} paint={{ 'line-color': ['get', 'color'], 'line-width': wide(5.5) }} />
-        <Line id="walk" data={walk} paint={{ 'line-color': '#2f6fe0', 'line-width': 4, 'line-opacity': 0.8 }} />
+        <Line id="walk" data={walk} paint={{ 'line-color': '#2f6fe0', 'line-width': 4, 'line-opacity': 0.85, ...(found ? {} : { 'line-dasharray': [1.4, 1] }) }} />
         {stops.map((s) => (s === own || room.has(`p${s.id}`)) && (
           <Marker key={s.id} id={`stop-${s.id}`} lngLat={[s.lng, s.lat]} onPress={() => !picking && setTapped({ stop: s })}><View collapsable={false} accessibilityLabel={s.name} style={{ width: s === own ? 28 : 18, height: s === own ? 28 : 18, borderRadius: 14, borderWidth: s === own ? 3 : 4, borderColor: s === own ? '#1a1a1a' : darker(color), backgroundColor: s === own ? '#f5b31b' : '#fff', alignItems: 'center', justifyContent: 'center' }}>{s === own && <Icon name="human-greeting-variant" size={16} c="#1a1a1a" />}</View></Marker>
         ))}
@@ -92,6 +95,7 @@ function TheMap() {
           <Marker key={`${s.id}-${side}`} id={`name-${s.id}`} lngLat={[s.lng, s.lat]} anchor={side === 'below' ? 'top' : 'bottom'} offset={[0, side === 'below' ? 14 : -14]}><View collapsable={false} style={{ maxWidth: 180, borderRadius: 7, paddingHorizontal: 7, paddingVertical: 2, backgroundColor: s === own ? c.go : c.card }}><T size={12} w={600} c={s === own ? 'onGo' : 'text'} numberOfLines={1} maxFontSizeMultiplier={1}>{s.name}</T></View></Marker>
         ) : null; })}
         {v.here && <Marker id="me" lngLat={[v.here.lng, v.here.lat]}><View collapsable={false} style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: '#ffffff', alignItems: 'center', justifyContent: 'center', elevation: 3 }}><View style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: '#2f6fe0' }} /></View></Marker>}
+        {v.here && !waitsAt && !ride && <Marker id="me-name" lngLat={[v.here.lng, v.here.lat]} anchor="top" offset={[0, 14]}><View collapsable={false} style={{ borderRadius: 7, paddingHorizontal: 7, paddingVertical: 2, backgroundColor: '#2f6fe0' }}><T size={12} w={800} c="#fff" maxFontSizeMultiplier={1}>{t.you}</T></View></Marker>}
         {buses.map((b) => <Vehicle key={b.busId} id={`bus-${b.busId}`} lat={b.lat} lng={b.lng} heading={b.heading} bearing={seen.bearing} still={buses.length > MANY} faded={!usual(b)} color={v.lineOf(b)?.color ?? '#7a7f8f'} mine={tapped?.bus === b.busId} name={room.has(`b${b.busId}`) ? b.name : null} onPress={picking ? undefined : () => setTapped({ bus: b.busId })} />)}
         {tapped?.road && <Marker key={`tap${tapped.road.lat},${tapped.road.lng}`} id="road-spot" lngLat={[tapped.road.lng, tapped.road.lat]}><View collapsable={false} style={{ width: 24, height: 24, borderRadius: 12, borderWidth: 5, borderColor: c.go, backgroundColor: '#fff', elevation: 5 }} /></Marker>}
         {waitsAt && <WaitMark key={`mine${waitsAt.lat},${waitsAt.lng}`} own id="my-wait" lat={waitsAt.lat} lng={waitsAt.lng} text={t.you} label={t.waitOn} onPress={() => setTapped({ mine: true })} />}
@@ -101,13 +105,30 @@ function TheMap() {
       {(picking || !linked) && <View pointerEvents={picking ? 'auto' : 'none'} style={{ position: 'absolute', top: inset.top + 8, left: 12, right: 12, backgroundColor: picking ? c.go : c.card, borderRadius: 14, borderWidth: 1, borderColor: c.line, paddingLeft: 14, paddingVertical: 6, minHeight: 48, flexDirection: 'row', alignItems: 'center' }}>
         <T w={800} c={picking ? 'onGo' : 'text'} style={{ flex: 1 }}>{picking ? t.tapHere : t.noNet}</T>{picking && <Btn small kind="quiet" accessibilityLabel={t.close} icon="close" onPress={() => goTo('home', { picking: false })} />}
       </View>}
-      <View style={{ position: 'absolute', right: 12, bottom: tapped ? undefined : 16, top: tapped ? inset.top + 70 : undefined, gap: 10 }}>
+      {afoot && !picking && <Cross v={v} left={left} top={inset.top + 8 + (linked ? 0 : 56)} />}
+      <View style={{ position: 'absolute', right: 12, bottom: tapped ? undefined : 16, top: tapped ? inset.top + (afoot ? 150 : 70) : undefined, gap: 10 }}>
         {main.length > 0 && <Tool icon="map-marker-path" label={t.wholeRoute} onPress={whole} />}
         <Tool icon="crosshairs-gps" label={t.useHere} onPress={() => (v.here && !v.here.manual ? go(v.here.lat, v.here.lng) : find(true).then(() => { shownFor.current = null; }))} />
       </View>
       {here.state === 'finding' && !v.here && !picking && <View pointerEvents="none" style={{ position: 'absolute', bottom: 20, left: 16, backgroundColor: c.card, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8 }}><Hint>{t.finding}</Hint></View>}
       {tapped && !picking && <Tapped at={tapped} v={v} onClose={() => setTapped(null)} />}
     </>
+  );
+}
+/** The last bit on foot: straight across, or the real way. Straight is worked out here; the real way is asked for by a press only. */
+function Cross({ v, left, top }) {
+  const t = useWords(), c = useColors(), byReal = usePref('cross') === 'real', { busy, error } = useCross();
+  const go = () => real(v.here, v.walkTo), straightAway = Math.round(metres(v.here, v.walkTo)), atStop = v.stop && metres(v.stop, v.walkTo) < 80, bus = atStop ? v.bus?.eta?.seconds : v.chosen?.atRoad?.seconds;
+  const minutes = byReal ? left?.minutes : walkMinutes(straightAway), meters = byReal ? left?.meters : straightAway;
+  const half = (on, label, onPress) => <Pressable accessibilityRole="button" accessibilityState={{ selected: on }} onPress={onPress} android_ripple={{ color: c.ripple }} style={{ flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? c.brand : undefined, borderRadius: 11 }}><T w={on ? 800 : 600} c={on ? 'onBrand' : 'text'} numberOfLines={1} maxFontSizeMultiplier={1.2}>{label}</T></Pressable>;
+  return (
+    <View style={{ position: 'absolute', top, left: 12, right: 12, backgroundColor: c.card, borderRadius: 14, borderWidth: 1, borderColor: c.line, padding: 4, elevation: 4 }}>
+      <View style={{ flexDirection: 'row', gap: 4 }}>{half(!byReal, t.crossStraight, straight)}{half(byReal, t.crossReal, go)}</View>
+      <Pressable accessibilityRole={byReal && !left ? 'button' : undefined} disabled={!byReal || !!left || busy} onPress={go} style={{ paddingHorizontal: 10, paddingTop: 6, paddingBottom: 5 }}>
+        {minutes != null && <T w={800}>{minutes ? `${t.n(minutes)} ${t.minute} ${t.walkThere}` : t.atStop}{meters && minutes ? <T w={600} c="muted">, {t.far(meters)}</T> : null}{bus != null ? <T w={600}>  •  {t.tabHome}: {until(t, bus)}</T> : null}</T>}
+        {byReal ? (left || busy || error ? <Hint size={14}>{busy ? t.crossBusy : error ? t[error] ?? error : t.crossVia}</Hint> : <T w={600} c="accent" style={{ paddingVertical: 6 }}>{t.crossAsk}</T>) : <Hint size={13}>{t.crossNote}{t.stopMark} {t.crossSafe}</Hint>}
+      </Pressable>
+    </View>
   );
 }
 /** What was pressed, in one card at the bottom. */

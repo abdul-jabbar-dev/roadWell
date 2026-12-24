@@ -10,7 +10,7 @@ import { declutter, nameWidth } from '../common/declutter.js';
 import { DARK, LIGHT, Line, line_, PullZone, Tool, useAwakeScreen, Vehicle, WaitMark, wide } from '../common/mapbits.jsx';
 import { Icon, T, useWords } from '../common/ui.jsx';
 import { useColors } from '../common/look.js';
-import { useDrive } from './drive.js';
+import { aheadOf, useDrive } from './drive.js';
 import { useLines, useLive, useSpots, usual } from './live.js';
 import Waiters from './Waiters.jsx';
 import { tester, useTester } from './tester.js';
@@ -26,7 +26,7 @@ export default function MapPage() {
 function TheMap() {
   const t = useWords(), c = useColors(), inset = useSafeAreaInsets(), camera = useRef(null);
   const base = useLive((s) => s.me?.org?.base), buses = useLive((s) => s.buses), mine = useLive((s) => s.mine), linked = useLive((s) => s.linked);
-  const sharing = useDrive((s) => s.sharing), fix = useDrive((s) => s.fix), trail = useDrive((s) => s.trail), { lineOf } = useLines();
+  const sharing = useDrive((s) => s.sharing), fix = useDrive((s) => s.fix), skipped = useDrive((s) => s.skipped), trail = useDrive((s) => s.trail), { lineOf } = useLines();
   const [follow, setFollow] = useState(sharing), [seen, setSeen] = useState({ zoom: 12, bearing: 0, pitch: 0 }), [state, setState] = useState('loading'); // loading, ready, failed
   const pen = useTester((s) => s.drawing && s.on), points = useTester((s) => s.drawn.points);
 
@@ -59,7 +59,7 @@ function TheMap() {
   const done = useMemo(() => line_(here && sharing && !off ? piece(line, cum, 0, here.at) : null), [line, cum, here, sharing, off]);
   const back = useMemo(() => line_(off ? [[lat, lng], here.point] : null), [off, lat, lng, here]);
 
-  const stops = route?.stops ?? [], next = mine?.waiting ? null : mine?.etas?.[0], passed = new Set(mine?.passed ?? []);
+  const stops = route?.stops ?? [], next = mine?.waiting ? null : aheadOf(mine?.trip?.id, mine?.etas, skipped)[0], passed = new Set(mine?.passed ?? []);
   const others = [...buses.values()].filter((b) => b.busId !== mine?.busId && b.lat != null && usual(b) && !b.waiting), first = [next && stops.find((s) => s.id === next.stopId), stops[0], stops.at(-1)].filter(Boolean);
   const ordered = [...new Set([...first, ...stops])];
   const room = declutter([

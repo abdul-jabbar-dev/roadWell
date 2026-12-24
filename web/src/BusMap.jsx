@@ -253,7 +253,7 @@ function BusCard({ bus, route, me, following, onFollow, onClose }) {
  * lines / lineOf: from useLiveBuses. onlyRoute: hide the other routes. mainRoute: emphasise one.
  * preview: a trip being planned. children: an editor that takes the map over (no second map is made).
  */
-export default function BusMap({ lines, lineOf, buses: allBuses, focus, onlyRoute, mainRoute, preview, myStop, onPickStop, myBusId, autoFollow, labels, here, walkTo, onHere, wait, draw, asleep, children }) {
+export default function BusMap({ lines, lineOf, buses: allBuses, focus, onlyRoute, mainRoute, preview, myStop, onPickStop, myBusId, autoFollow, labels, here, walkTo, foot, top, onHere, wait, draw, asleep, children }) {
   const { base } = useOrg();
   const { waiting, spots, board, places } = useLiveBuses();
   // A trip the admin made is "running" for the server at once, but until its driver sends a first position it is only planned.
@@ -356,8 +356,8 @@ export default function BusMap({ lines, lineOf, buses: allBuses, focus, onlyRout
         <PanTo point={panTo} zoom={zoom} />
         {onHere && <Tap onTap={onHere} />}
         {here && <ShowMe here={here} to={walkTo} />}
-        {here && walkTo && <Polyline positions={[[here.lat, here.lng], [walkTo.lat, walkTo.lng]]} interactive={false} pathOptions={{ color: '#2563eb', weight: 3, dashArray: '2 8', lineCap: 'round' }} />}
-        {here && <Marker position={[here.lat, here.lng]} zIndexOffset={1500} bubblingMouseEvents icon={cached('<div class="here-pin"></div>', 18)}><Tooltip>You are here</Tooltip></Marker>}
+        {here && foot && <Polyline positions={foot} interactive={false} pathOptions={{ color: '#2563eb', weight: 4, dashArray: foot.length > 2 ? null : '2 8', lineCap: 'round' }} />}
+        {here && <Marker position={[here.lat, here.lng]} zIndexOffset={1500} bubblingMouseEvents icon={cached('<div class="here-pin"></div>', 18)}><Tooltip permanent direction="bottom" offset={[0, 10]} className="here-name">You</Tooltip></Marker>}
 
         {shown.map((l) => {
           const progress = progressOf(l);
@@ -433,6 +433,7 @@ export default function BusMap({ lines, lineOf, buses: allBuses, focus, onlyRout
         </>}
       </MapView>
 
+      {!editing && top}
       {!editing && (
       <div className="map-tools">
         <button onClick={() => { setFollowId(null); setFitRequest((n) => n + 1); }} title="Show the whole route">⤢<span> Whole route</span></button>

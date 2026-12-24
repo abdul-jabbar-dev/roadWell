@@ -1,7 +1,7 @@
 // The rider's side: what is near, which bus, and when to go. All without a phone.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { advice, around, besideBus, look, plannedAt, remindAt, samePlace, stopsLeft, tripTo, waitPoint, walkMinutes } from '../src/rider/pick.js';
+import { advice, around, besideBus, look, plannedAt, remindAt, samePlace, stopsLeft, tripTo, waitPoint, walkMinutes, wayLeft } from '../src/rider/pick.js';
 import { linesOf } from '../src/common/line.js';
 import { allWords, LANGS } from '../src/rider/words.js';
 
@@ -81,4 +81,15 @@ test('the trip that comes to my stop first; none after the bus has been there', 
   assert.deepEqual(tripTo(new Set([2]), lines, [bus()]), { tripId: 50, stopId: 2, seconds: 600 });
   assert.equal(tripTo(new Set([2]), lines, [bus({ passed: [1, 2] })]), null); assert.equal(tripTo(new Set([11]), lines, [bus()]), null);
   assert.equal(stopsLeft(line, bus({ waiting: true, passed: [1] })).length, 3);
+});
+test('on a bus nothing is near any more: no stop is guessed, only one that was chosen counts', () => {
+  const v = seen({ here: at(23.852), riding: true }); assert.deepEqual([v.near.length, v.stop, v.walkTo, v.bus], [0, null, null, null]);
+  const own = seen({ here: at(23.852), riding: true, stopId: 3 }); assert.equal(own.stop.name, 'Base'); assert.equal(own.walkTo, null); assert.equal(own.list[0].eta.seconds, 1200);
+});
+test('straight across: 4.5 km an hour, as the crow flies', () => { assert.equal(walkMinutes(75), 1); assert.equal(walkMinutes(450), 6); assert.equal(walkMinutes(20), 0); });
+test('the real way counts while the rider walks along it, and only for that place', () => {
+  const to = stops[1], way = { from: at(23.846), to, path: [[23.846, 90.4], [23.85, 90.4]], meters: 900, seconds: 720, at: 0 };
+  assert.deepEqual(wayLeft(way, at(23.846), to, 1000), { minutes: 12, meters: 900 }); assert.equal(wayLeft(way, at(23.848), to, 1000).minutes, 6);
+  assert.equal(wayLeft(way, at(23.846, 90.403), to, 1000), null, 'gone another way'); assert.equal(wayLeft(way, at(23.846), stops[0], 1000), null); assert.equal(wayLeft(way, at(23.846), to, 700_000), null, 'old'); assert.equal(wayLeft(null, at(23.846), to), null);
+  assert.equal(seen({ here: at(23.846), stopId: 2, way }, 1000).known, 12); assert.equal(seen({ here: at(23.846), stopId: 2 }, 1000).known, walkMinutes(445.3));
 });
