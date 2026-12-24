@@ -25,16 +25,13 @@ function beep() {
   tone.stop(audio.currentTime + 0.35);
 }
 
-/** The rider's own stop: the next bus, when to set off, an alert, and "I am waiting". */
-export default function SmartStop({ stop, buses, trips, waiting, walkMin, onUnset }) {
+/** The rider's own stop: the next bus, when to set off, an alert, and "I am waiting". `trip`: a running one that comes here. `beside`: the point of the road where the rider stands. */
+export default function SmartStop({ stop, buses, trips, waiting, wait, trip, beside, walkMin, onUnset }) {
   const [chosenWalk, setWalk] = useState(() => saved('routewell.walk', 5));
   const walk = walkMin ?? chosenWalk; // from where the rider is, when that is known
   const [alerts, setAlerts] = useState(() => { const a = localStorage.getItem(ALERT) ?? '0'; return a === 'push' && pushState() !== 'on' ? '0' : a; });
   const [way, setWay] = useState(() => localStorage.getItem('routewell.alertWay') || null); // to the base or from it, as it was when the alert was switched on
-  const [mine, setMine] = useState(null); // the stop I said I am waiting at
   const [error, setError] = useState('');
-
-  useEffect(() => { api('/waiting').then((w) => setMine(w.stopId)).catch(() => {}); }, [waiting]);
 
   // Full or broken buses still come first in the list, but the advice is for one that can take you.
   const coming = buses.filter((b) => b.eta?.seconds != null);
@@ -85,15 +82,6 @@ export default function SmartStop({ stop, buses, trips, waiting, walkMin, onUnse
   }
   const chooseWalk = (e) => { setWalk(Number(e.target.value)); localStorage.setItem('routewell.walk', e.target.value); };
 
-  async function toggleWaiting() {
-    setError('');
-    try {
-      const stopId = mine === stop.id ? null : stop.id;
-      await api('/waiting', { method: 'POST', body: { stopId } });
-      setMine(stopId);
-    } catch (e) { setError(e.message); }
-  }
-
   // For somebody at home or at the other end: when the bus gets there, by the phone's own ways of sharing.
   function share() {
     const text = `${bus.name} reaches ${stop.name} at about ${fmtTime(Date.now() + bus.eta.seconds * 1000)}.`;
@@ -128,7 +116,13 @@ export default function SmartStop({ stop, buses, trips, waiting, walkMin, onUnse
         )}
         <button className={alerts !== '0' ? '' : 'ghost'} aria-pressed={alerts !== '0'} disabled={busy} onClick={toggleAlerts}>{alerts !== '0' ? '🔔 Alert on' : '🔕 Alert me'}</button>
       </div>
-      <button className={`big ${mine === stop.id ? 'ghost' : ''}`} onClick={toggleWaiting}>{mine === stop.id ? '✓ Counted as waiting · tap to cancel' : '🙋 I am waiting here'}</button>
+      {wait.waits ? <button className="big ghost" disabled={wait.busy} onClick={() => wait.go(null)}>✓ You are waiting{wait.mine.spot ? ' on the road' : ''} · tap to cancel</button> : <>
+        {beside && <button className="big" disabled={wait.busy} onClick={() => wait.go(beside)}>🙋 I am waiting {beside.name ? `at ${beside.name}` : 'here, on the road'}</button>}
+        {trip ? <button className={`big ${beside ? 'ghost' : ''}`} disabled={wait.busy} onClick={() => wait.go(trip)}>🙋 I am waiting at {stop.name}</button>
+          : !beside && <p className="muted small">You can say that you are waiting when a trip comes to this stop.</p>}
+        {(trip || beside) && <div className="muted small">Or tap the road on the map, between two stops.</div>}
+      </>}
+      {wait.error && <div className="error">{wait.error}</div>}
       {count > 0 && <div className="muted small">{count} waiting at this stop</div>}
       {alerts === 'push' && <div className="muted small">One notification when it is time to leave for a bus {way === 'outgoing' ? 'from the base' : way ? 'to the base' : 'to your stop'}. You can close this page.</div>}
       {alerts === '1' && <div className="muted small">The alert works while this page is open.{pushState() === 'install' && ' For more, press Share and “Add to Home Screen”, and open the app from there.'}{pushState() === 'denied' && ' For more, allow notifications in the settings of your phone.'}</div>}

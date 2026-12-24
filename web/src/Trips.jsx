@@ -4,7 +4,7 @@ import PlaceSearch from './PlaceSearch.jsx';
 import { TRIP_TYPE, CATEGORY, capacityOf, suits, kilo, taka } from './load.jsx';
 import { api, fmtTime, fmtEta } from './api.js';
 import BusMap from './BusMap.jsx';
-import WaitingList from './WaitingList.jsx';
+import { WaitingAt } from './Waiting.jsx';
 import RouteBuilder from './RouteBuilder.jsx';
 import Table from './Table.jsx';
 import ConfirmModal from './ConfirmModal.jsx';
@@ -102,14 +102,13 @@ export default function Trips({ types, onSeats, onNewRoute, focus, form, prefill
         <section className="under">
           {(error || started?.error) && <div className="error" role="alert">{error || started.error}</div>}
           {started?.note && <div className="summary" role="status">{started.note}</div>}
-          <WaitingList />
           <Table rows={active} rowKey={(b) => b.trip.id} search="Search bus, route or driver" empty="No active trips. Create one with “New trip”." sort={{ key: 'start', down: false }}
             onRow={(b) => setLook({ busId: b.busId, routeId: b.routeId })} rowLabel="Show on map"
             phone={{ title: 'route', end: 'status', line: ['start', 'bus', 'driver'] }}
             tools={<><button onClick={() => onForm(true)}>+ New trip</button><button className="ghost" onClick={() => setDialog({ kind: 'instant' })}>⚡ Instant trip</button><span className={`pill ${connected ? 'ok hint' : 'bad'}`}>{connected ? 'Live' : 'Reconnecting…'}</span></>}
             columns={[
               { key: 'start', label: 'Start', value: (b) => b.trip.startAt, short: (b) => fmtTime(b.trip.startAt), cell: (b) => <><strong>{fmtTime(b.trip.startAt)}</strong><To kind="trip" id={b.trip.id} className="block small">Trip {b.trip.id}</To></> },
-              { key: 'route', label: 'Route', value: (b) => lineOf(b)?.name ?? b.trip.title, wide: true, short: (b) => <>{lineOf(b)?.name ?? b.trip.title}{lineOf(b)?.custom && <span className="late"> ⚠ {lineOf(b).note || 'Changed for this trip'}</span>}</>, cell: (b) => <><i className="dot" style={{ background: lineOf(b)?.color }} /> {lineOf(b)?.name ?? b.trip.title}{lineOf(b)?.custom && <span className="block small changed">⚠ {lineOf(b).note || 'Changed for this trip'}</span>}</> },
+              { key: 'route', label: 'Route', value: (b) => lineOf(b)?.name ?? b.trip.title, wide: true, short: (b) => <>{lineOf(b)?.name ?? b.trip.title}{lineOf(b)?.custom && <span className="late"> ⚠ {lineOf(b).note || 'Changed for this trip'}</span>} <WaitingAt tripId={b.trip.id} line={lineOf(b)} /></>, cell: (b) => <><i className="dot" style={{ background: lineOf(b)?.color }} /> {lineOf(b)?.name ?? b.trip.title}{lineOf(b)?.custom && <span className="block small changed">⚠ {lineOf(b).note || 'Changed for this trip'}</span>}<WaitingAt tripId={b.trip.id} line={lineOf(b)} /></> },
               { key: 'way', label: 'Direction', value: (b) => (b.trip.instant ? 'Driver’s own way' : b.trip.title ? 'No fixed route' : b.trip.direction === 'outgoing' ? 'From base' : 'To base') },
               { key: 'kind', label: 'Kind', value: (b) => (b.trip.instant ? 'Instant trip' : TRIP_TYPE[b.trip.type][0]), cell: (b) => <>{b.trip.instant ? '⚡ Instant trip' : TRIP_TYPE[b.trip.type][0]}{b.trip.seats && <button className="link block small" onClick={() => onSeats(b.trip.id)}>{b.trip.seats.free} of {b.trip.seats.offered} seats free</button>}{b.trip.load && <span className="block muted small">{b.trip.load.parcels} {b.trip.load.parcels === 1 ? 'parcel' : 'parcels'}, {kilo(b.trip.load.kg)} of {kilo(b.trip.load.limit)}</span>}</> },
               { key: 'bus', label: 'Bus', value: (b) => `${b.name} ${b.plate}`, short: (b) => b.name, cell: (b) => <>{isPriority(b) && <span className="pill fc">★</span>} {iconOf(b).emoji} {b.name} <span className="muted small">{b.plate}</span></> },

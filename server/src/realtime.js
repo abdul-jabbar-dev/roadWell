@@ -3,7 +3,7 @@
 import { deflateRawSync } from 'node:zlib';
 import { orgOfBus } from './tracking.js';
 import { forgetAnswers } from './answers.js';
-import { may, isScoped, canSee, busesFor, waitingFor, ridersFor, isRider, forRiders } from './scope.js';
+import { may, isScoped, canSee, busesFor, waitingFor, spotsFor, ridersFor, isRider, forRiders } from './scope.js';
 
 let io = null;
 export const attach = (server) => { io = server; };
@@ -18,6 +18,7 @@ function forBranches(user, event, data) {
   if (event === 'buses:snapshot') return [data.filter((b) => canSee(user, b.branchId))];
   if (event === 'bus:update') return canSee(user, data.branchId) ? [data] : null;
   if (event === 'waiting') return [waitingFor(user)];
+  if (event === 'spots') return isRider(user) ? null : [spotsFor(user)];
   if (event === 'riders') return [ridersFor(user)];
   return null;
 }
@@ -26,7 +27,7 @@ function forBranches(user, event, data) {
 function forRider(event, data) {
   if (event === 'buses:snapshot') return [data.filter((b) => forRiders(b.trip?.type))];
   if (event === 'bus:update') return forRiders(data.trip?.type) ? [data] : null;
-  return ['config:changed', 'waiting', 'riders'].includes(event) ? [data] : null;
+  return ['config:changed', 'waiting'].includes(event) ? [data] : null;
 }
 
 // Every movement of every vehicle as its own message is vehicles x viewers messages: 300 vehicles and 100 viewers are
@@ -94,7 +95,7 @@ export function welcome(socket) {
   socket.join([zips ? asBytes(room) : batch ? together(room) : room, `user:${user.id}`]);
   // With how long ago that was: a page that began loading after it has nothing to load again.
   socket.emit('config:now', versionOf(user.orgId), Date.now() - (changedAt.get(user.orgId) ?? BOOT));
-  const first = () => [['buses:snapshot', busesFor(user)], ['waiting', waitingFor(user)], ['riders', ridersFor(user)]];
+  const first = () => [['buses:snapshot', busesFor(user)], ['waiting', waitingFor(user)], ...(isRider(user) ? [] : [['spots', spotsFor(user)], ['riders', ridersFor(user)]])];
   if (!zips) return first().forEach((news) => socket.emit(...news));
   if (isScoped(user)) return socket.emit('zip', zip(...first()));
   // After a restart hundreds come in a moment. Everybody in this room sees the same, so it is made once for those of the same 50 ms.
@@ -174,6 +175,8 @@ export function toOffice(orgId, event, list) {
 export const busUpdate = (view) => { if (view) toOrg(orgOfBus(view.busId), 'bus:update', view); };
 /** The open connections of one person. */
 export const socketsOf = (userId) => [...(io?.sockets.adapter.rooms.get(`user:${userId}`) ?? [])].map((id) => io.sockets.sockets.get(id)).filter(Boolean);
+/** To every open page of one person. */
+export const toUser = (userId, event, data) => { for (const s of socketsOf(userId)) toPage(s, event, data); };
 /** Rights changed: close these connections. The app connects again and gets the new rights. */
 export const dropUser = (userId) => io?.in(`user:${userId}`).disconnectSockets(true);
 export const dropOrg = (orgId) => io?.in([roomOf(orgId), driversRoom(orgId), scopedRoom(orgId), ridersRoom(orgId)].flatMap(each)).disconnectSockets(true);

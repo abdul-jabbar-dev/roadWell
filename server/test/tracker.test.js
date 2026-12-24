@@ -328,7 +328,7 @@ test('a trip can have its own stops and times; the board shows them to everyone'
 
   for (const lat of [23.87788, 23.885, 23.92]) { await call('POST', '/driver/location', dt, { lat, lng: 90.31235 }); await new Promise((r) => setTimeout(r, 600)); }
   const bus = (await call('GET', '/buses', st)).data.find((x) => x.busId === 1);
-  assert.deepEqual(bus.passed, [stops[0].id, stops[1].id]);
+  assert.deepEqual(bus.passed, b.stops.slice(0, 2).map((s) => s.id));
   assert.equal(bus.etas.at(-1).name, 'Chandra');
   await call('POST', `/admin/trips/${trip.id}/end`, at);
   assert.equal((await onBoard()).active, false);
@@ -503,6 +503,8 @@ test('a rider says they are waiting: everyone sees the number, not the name, unt
   const next = () => new Promise((resolve) => screen.once('waiting', resolve));
   await next();
   let told = next();
+  assert.equal((await call('POST', '/waiting', st, { stopId: stop.id })).status, 404, 'no trip comes there');
+  const route = (await call('GET', '/routes', at)).data.find((r) => r.name === 'North'), trip = (await call('POST', '/admin/trips', at, { route_id: route.id, bus_id: 1, driver_id: 2 })).data;
   assert.equal((await call('POST', '/waiting', st, { stopId: stop.id })).status, 200);
   assert.deepEqual(await told, { [stop.id]: 1 });
   assert.equal((await call('GET', '/waiting', st)).data.stopId, stop.id);
@@ -511,6 +513,7 @@ test('a rider says they are waiting: everyone sees the number, not the name, unt
   told = next();
   await call('POST', '/waiting', st, { stopId: null });
   assert.deepEqual(await told, {});
+  await call('POST', `/admin/trips/${trip.id}/end`, at);
   screen.close();
 });
 

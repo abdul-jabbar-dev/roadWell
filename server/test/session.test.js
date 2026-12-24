@@ -99,7 +99,7 @@ test('a page that unzips by itself hears the same as the others, in bytes that a
   await wait(300);
   const seen = (p) => p.of('buses:snapshot')[0].map((b) => [b.busId, b.lat, b.trip?.id]);
   assert.deepEqual(seen(pages.bytes), seen(pages.text));
-  assert.deepEqual(pages.bytes.heard.map(([e]) => e), ['buses:snapshot', 'waiting', 'riders']);
+  assert.deepEqual(pages.bytes.heard.map(([e]) => e), ['buses:snapshot', 'waiting'], 'names of others are not for riders');
   const s = await open(driver), me = await call('/me', driver);
   await call('/driver/trips', driver, 'POST', { route_id: me.bus.route_id, bus_id: bus, direction: 'incoming' });
   await ask(s, 'driver:location', { lat: 23.84123456789, lng: 90.4, speed: 5.123456, accuracy: 5, ts: Date.now() });

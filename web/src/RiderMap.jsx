@@ -7,7 +7,8 @@ import { MySeat } from './load.jsx';
 import SmartStop from './SmartStop.jsx';
 import NearMe from './NearMe.jsx';
 import { useHere } from './useHere.js';
-import { around, walkMinutes } from './near.js';
+import { around, tripTo, waitPoint, walkMinutes } from './near.js';
+import { useMyWaiting } from './Waiting.jsx';
 import { useLiveBuses } from './useLiveBuses.jsx';
 import { useMyRoute } from './myRoute.js';
 
@@ -17,7 +18,7 @@ export default function RiderMap({ focus, onSchedule, covered }) {
   const [myRoute, setMyRoute] = useMyRoute();
   const [myStop, setMyStop] = useState(() => Number(localStorage.getItem('routewell.myStop')) || null);
 
-  const where = useHere();
+  const where = useHere(), wait = useMyWaiting();
   const [picked, setPicked] = useState(null); // the route tapped in the list
 
   const pickStop = (id) => {
@@ -48,6 +49,9 @@ export default function RiderMap({ focus, onSchedule, covered }) {
   const idle = list.filter((b) => !b.trip && b.online);
   const notice = board?.notices.find((n) => !n.route_id || !myRoute || n.route_id === myRoute);
 
+  // Waiting is for a trip that runs. On its road but not at the stop: that point can be told too.
+  const atStop = stop && tripTo(new Set([stop.id]), lines, buses), beside = where.here && !(toStop <= 100) ? waitPoint(where.here, lines, buses, 80) : null;
+
   return (
     <div className="split">
       <aside className="panel">
@@ -55,7 +59,7 @@ export default function RiderMap({ focus, onSchedule, covered }) {
           <div className={`pill ${connected ? 'ok' : 'bad'}`}>{connected ? 'Live' : 'Reconnecting…'}</div>
           <button className="ghost small" onClick={onSchedule}>📅 Today’s schedule</button>
         </div>
-        {stop && <SmartStop stop={stop} buses={all.filter((b) => !myRoute || !own || b.routeId === myRoute)} trips={board?.trips ?? []} waiting={waiting}
+        {stop && <SmartStop stop={stop} buses={all.filter((b) => !myRoute || !own || b.routeId === myRoute)} trips={board?.trips ?? []} waiting={waiting} wait={wait} trip={atStop} beside={beside}
           walkMin={toStop != null && toStop <= 3000 ? walkMinutes(toStop) : null} onUnset={own ? () => pickStop(null) : null} />}
         <NearMe where={where} routes={nearby} chosen={chosen?.key} onChoose={(r) => { setPicked(r.key); if (myRoute) setMyRoute(r.routeId); if (myStop) pickStop(r.stop.id); }} />
         {notice && <button className="notice-line" onClick={onSchedule}>📢 <span>{notice.text}</span></button>}
@@ -95,7 +99,7 @@ export default function RiderMap({ focus, onSchedule, covered }) {
       </aside>
 
       <BusMap asleep={covered} lines={lines} lineOf={lineOf} buses={all} focus={focus} onlyRoute={myRoute} mainRoute={chosen?.routeId} myStop={myStop} onPickStop={pickStop}
-        here={where.here} walkTo={walkTo} onHere={where.picking ? where.pick : undefined} />
+        here={where.here} walkTo={walkTo} onHere={where.picking ? where.pick : undefined} wait={wait} />
     </div>
   );
 }

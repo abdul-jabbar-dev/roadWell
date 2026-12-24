@@ -14,7 +14,7 @@ import { roadPath, roadSoon, waypoints } from './roads.js';
 import { parse, no, answer, idOf, inTurn, driverSeats, driverParcels, orderField, addParcel, putOn } from './transport.js';
 import { goodsOf } from './goods.js';
 import { driverCosts } from './expenses.js';
-import { reload, snapshot, everyBus, activeTrip, closeTrip, makePlan, parsePlan, reopen, resetBus, setReport, setLink, hear, lastSeen } from './tracking.js';
+import { reload, snapshot, everyBus, activeTrip, closeTrip, makePlan, ownNumbers, parsePlan, reopen, resetBus, setReport, setLink, hear, lastSeen } from './tracking.js';
 import { exchange, raiseSos } from './contact.js';
 import { sync, MAX_ITEMS } from './sync.js';
 import { toOrg, busUpdate } from './realtime.js';
@@ -207,7 +207,7 @@ guestApi.post('/start', link, perLink(60_000, 10), async (req, res) => {
     const way = to && makePlan(null, 'incoming', null, [from, to]), end = way ? now + Math.max(60, way.seconds) * 1000 : now + LONGEST;
     const seats = i.category === 'parcel' ? null : i.seats ?? null, load = i.category === 'passenger' ? null : i.type_load ?? null;
     const type = i.riders ? (load == null ? 'passenger' : 'mixed') : i.category === 'parcel' ? 'parcel' : 'charter'; // riders are never shown a parcel trip or a hired vehicle
-    const stops = way ? way.stops.map(({ offset, ...s }, n) => ({ ...s, at: n ? end : now })) : [];
+    const own = ownNumbers(), stops = way ? way.stops.map(({ offset, ...s }, n) => ({ ...s, id: -(own + n), at: n ? end : now })) : [];
     const where = i.to_name || d.to_name;
     const plan = { title: where ? `Instant trip to ${where}` : 'Instant trip', instant: true, open: !to, note: i.note, audience: 'all', from: d.position, stops, needs: load != null && JSON.parse(i.needs ?? '[]').includes('cod') ? ['cod'] : [], ...(seats && { capacity: seats }) }; // seats are counted, and nobody books one
     const taken = no(409, 'A trip with this number plate is running already');

@@ -5,6 +5,7 @@ import { TRIP_TYPE, DRIVER_TYPE, taka, kilo } from './load.jsx';
 import { To } from './links.jsx';
 import { csv, download } from './csv.js';
 import { usePlace } from './place.jsx';
+import TripPath from './TripPath.jsx';
 import DayPicker, { dayOf, dayTitle } from './DayPicker.jsx';
 
 const unique = (list) => [...new Set(list.filter(Boolean))].sort();
@@ -48,6 +49,13 @@ const Carried = ({ trip: { riders: r, parcels: p, spent: s, trip_id: id, went_on
     {isAdmin && id && <p><To kind="trip" id={id}>{s ? 'Open the trip and its bill' : 'Open the trip: who and what was on it'}</To></p>}
   </>
 );
+
+/** The map is made only when somebody asks for it. */
+function Way({ trip, own }) {
+  const [open, setOpen] = useState(false);
+  if (!trip.trip_id || (own && trip.went_on)) return null;
+  return open ? <TripPath id={trip.trip_id} live={!trip.ended} own={own} /> : <p><button className="ghost" onClick={() => setOpen(true)}>🗺️ Where it was and when</button></p>;
+}
 
 export default function History({ isAdmin }) {
   const [date, setDate] = useState(() => dayOf(Date.now()));
@@ -118,7 +126,7 @@ export default function History({ isAdmin }) {
             line: ['bus', isAdmin && 'driver_name', (t) => t.no_gps && <span className="low">No GPS</span>, (t) => t.spent && `${taka(t.spent.total)} paid`, (t) => t.parcels?.differ > 0 && <span className="low">Count differs</span>, (t) => delayOf(t) > 120 && <span className="late">{fmtDelay(delayOf(t))}</span>],
           }}
           columns={stop ? [{ key: 'at', label: `Time at ${stop}`, cell: (t) => <strong>{fmtTime(t.at)}</strong> }, { key: 'route_name', label: 'Route' }, bus, { key: 'driver_name', label: 'Driver' }, { key: 'delay', label: 'Timetable', cell: (t) => (t.delay == null ? '—' : <Delay sec={t.delay} />) }] : columns}
-          detail={stop ? undefined : (t) => <><Carried trip={t} isAdmin={isAdmin} /><StopTable stops={t.stops} /><Activity trip={t} /></>}
+          detail={stop ? undefined : (t) => <><Way trip={t} own={!isAdmin} /><Carried trip={t} isAdmin={isAdmin} /><StopTable stops={t.stops} /><Activity trip={t} /></>}
           filtered={!!(stop || kind)} filters={(<>
             <select value={stop} onChange={(e) => setStop(e.target.value)} aria-label="Stop">
               <option value="">All stops</option>

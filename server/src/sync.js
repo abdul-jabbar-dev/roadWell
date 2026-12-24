@@ -12,6 +12,7 @@ const num = (x) => (Number.isFinite(x) ? x : null);
 // Every position is used (stops, arrival, live map) but few are stored: enough to draw where the bus went.
 const EVERY_M = 150;           // one point per this much road
 const PARKED_MS = 5 * 60_000;  // and one now and then while standing
+const STANDS = 1, STOOD_M = 30; // m/s, m: where it comes to a stop, so that the time it stood is told at the right spot
 const FASTER = 1;              // m/s: a new top speed is always kept
 const KEEP_DAYS = 30;
 const trips = new Map();       // trip id -> { driver, seen: newest time of this driver's phone that was handled, kept: last stored point, top }
@@ -45,8 +46,10 @@ const memoryOf = (trip) => trips.get(trip) ?? { seen: 0, kept: null, top: 0 };
 /** Choose the positions worth a database row. Changes `memory`, a copy that counts only after everything is saved. */
 function worthKeeping(x, memory) {
   const t = memory.get(x.trip), speed = num(x.speed) ?? 0;
-  if (t.kept && x.at - t.kept.at < PARKED_MS && haversine(t.kept, x) < EVERY_M && speed < t.top + FASTER) return false;
+  const far = t.kept ? haversine(t.kept, x) : 0, stops = x.speed != null && speed < STANDS && !t.stands && far > STOOD_M;
+  if (t.kept && x.at - t.kept.at < PARKED_MS && far < EVERY_M && speed < t.top + FASTER && !stops) return false;
   t.kept = x;
+  t.stands = x.speed != null && speed < STANDS;
   t.top = Math.max(t.top, speed);
   return true;
 }

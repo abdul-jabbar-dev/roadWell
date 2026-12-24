@@ -339,6 +339,11 @@ CREATE TABLE IF NOT EXISTS trip_path (
 );
 CREATE INDEX IF NOT EXISTS idx_path_bus ON trip_path(bus_id, ts);
 CREATE INDEX IF NOT EXISTS idx_path_ts ON trip_path(ts);
+-- The same way in one short text, two days after the trip and for good: see track.js.
+CREATE TABLE IF NOT EXISTS trip_track (
+  trip_id INTEGER PRIMARY KEY REFERENCES dispatches(id) ON DELETE CASCADE,
+  points TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS trip_events (
   org_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
   trip_id INTEGER NOT NULL, bus_id INTEGER NOT NULL, driver_id INTEGER NOT NULL,

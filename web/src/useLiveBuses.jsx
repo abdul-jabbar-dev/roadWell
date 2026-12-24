@@ -58,6 +58,7 @@ export function LiveProvider({ children, rests, driver }) {
   const read = useRef(new Set()); // ids of those that are confirmed, in case the server has not heard it
   const [sos, setSos] = useState([]); // drivers who call for help, for the office
   const [waiting, setWaiting] = useState({}); // stop id -> how many riders are waiting there
+  const [spots, setSpots] = useState([]); // where they stand: for the office and drivers
   const [allPlaces, setPlaces] = useState([]); // saved places, for the office only
   const socket = useRef(null);
   const [version, setVersion] = useState(0); // bumps when an admin changes something
@@ -98,6 +99,7 @@ export function LiveProvider({ children, rests, driver }) {
     let fresh = [], drawing;
     s.on('buses:snapshot', (list) => { fresh = []; setBuses((prev) => Object.fromEntries(list.map((b) => [b.busId, merge(prev[b.busId], b)]))); });
     s.on('waiting', setWaiting);
+    s.on('spots', setSpots);
     s.on('sos', setSos);
     s.on('parcels', ({ trips }) => setCargo((c) => ({ ...c, ...Object.fromEntries(trips.map((id) => [id, (c[id] ?? 0) + 1])) })));
     s.on('messages', ({ trip }) => setTalk((c) => ({ ...c, [trip]: (c[trip] ?? 0) + 1 })));
@@ -161,5 +163,5 @@ export function LiveProvider({ children, rests, driver }) {
     };
   }, [routes, board]);
 
-  return <Live.Provider value={{ routes, board, lines, lineOf, list, fleet, everyone, places, connected, socket, version, cargo, waiting, talk, sos, activity, messages, confirm }}>{children}</Live.Provider>;
+  return <Live.Provider value={{ routes, board, lines, lineOf, list, fleet, everyone, places, connected, socket, version, cargo, waiting, spots, talk, sos, activity, messages, confirm }}>{children}</Live.Provider>;
 }

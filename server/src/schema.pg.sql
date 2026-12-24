@@ -317,6 +317,11 @@ CREATE TABLE IF NOT EXISTS trip_path (
 );
 CREATE INDEX IF NOT EXISTS idx_path_bus ON trip_path(bus_id, ts);
 CREATE INDEX IF NOT EXISTS idx_path_ts ON trip_path(ts);
+-- The same way in one short text, two days after the trip and for good: see track.js.
+CREATE TABLE IF NOT EXISTS trip_track (
+  trip_id BIGINT PRIMARY KEY REFERENCES dispatches(id) ON DELETE CASCADE,
+  points TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS trip_events (
   org_id BIGINT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
   trip_id BIGINT NOT NULL, bus_id BIGINT NOT NULL, driver_id BIGINT NOT NULL,
@@ -630,6 +635,7 @@ ALTER TABLE parcel_items ENABLE ROW LEVEL SECURITY;
 ALTER TABLE push_subs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE push_keys ENABLE ROW LEVEL SECURITY;
 ALTER TABLE reminders_sent ENABLE ROW LEVEL SECURITY;
+ALTER TABLE trip_track ENABLE ROW LEVEL SECURITY;
 
 -- Nothing of ours is asked through Supabase's own API, so its public roles need no rights at all: a second lock behind row level security.
 DO $$ BEGIN

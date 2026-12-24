@@ -2,7 +2,7 @@ import { all, get, run } from './db.js';
 import { computeEtas, ownWay, planRoute } from './eta.js';
 import { newTrip, advanceTrip, timetable, typicalTimes, STOP_RADIUS_M, ARRIVE_M } from './trip.js';
 import { haversine, snapToPolyline, pointsOf } from './geo.js';
-import { served } from './waiting.js';
+import { served, passed, tripOver } from './waiting.js';
 import { offeredSeats, freeSeats } from './seats.js';
 import { roadPath, cachedRoad, withVia, waypoints } from './roads.js';
 import { forgetAnswers } from './answers.js';
@@ -165,10 +165,14 @@ export function makePlan(routeId, direction, base, points) {
   return { stops: stops.map((s) => ({ ...s, offset: Math.round(offsets.get(s.id)) })), meters, seconds, custom: routeId != null && isCustom(routeId, direction, stops) };
 }
 
-export function numberStops(routeId, stops) {
+/** A stop that is on no route gets a number below zero. `after`: of a trip that starts, `ownNumbers()`, so that no two trips share one: people wait at a stop by its number. */
+export function numberStops(routeId, stops, after = 1) {
   const free = new Set((stopsByRoute.get(routeId) || []).map((s) => s.id));
-  return stops.map(({ id, name, lat, lng, via, at }, i) => ({ id: free.delete(id) ? id : -(i + 1), name, lat, lng, via: via ?? [], at, seq: i + 1 }));
+  return stops.map(({ id, name, lat, lng, via, at }, i) => ({ id: free.delete(id) ? id : -(after + i), name, lat, lng, via: via ?? [], at, seq: i + 1 }));
 }
+
+let lastNumber = 0;
+export const ownNumbers = () => (lastNumber = Math.max(lastNumber + 1000, Date.now() * 1000));
 
 const look = (stops) => JSON.stringify(stops.map((s) => [s.id, s.name, s.lat, s.lng, s.via]));
 /** Does this trip differ from its normal route? */
@@ -177,6 +181,15 @@ export const isCustom = (routeId, direction, stops) => look(stops) !== look(stop
 export const activeTrip = (busId) => active.get(busId);
 export const activeById = (tripId) => [...active.values()].find((d) => d.id === tripId);
 export const hasStop = (id, orgId) => [...stopsByRoute].some(([routeId, list]) => orgOfRoute.get(routeId) === orgId && list.some((s) => s.id === id));
+const stopsOfTrip = (d) => d.plan?.stops ?? stopsFor(d.route_id, d.direction);
+/** The stops that a running trip still comes to; all of them before it has left. */
+export function stopsAhead(tripId) {
+  const d = activeById(tripId);
+  if (!d) return [];
+  const gone = trips.get(d.bus_id)?.passed;
+  return (lastFix.get(d.bus_id)?.ts ?? 0) < d.created_at ? stopsOfTrip(d) : stopsOfTrip(d).filter((s) => !gone?.has(s.id));
+}
+export const roadOfTrip = (tripId) => { const d = activeById(tripId); return d ? stopsOfTrip(d) : []; };
 export const branchOfStop = (id) => { for (const [routeId, list] of stopsByRoute) if (list.some((s) => s.id === id)) return branchOfRoute.get(routeId) ?? null; return null; };
 export const orgOfBus = (busId) => buses.find((b) => b.id === busId)?.org_id ?? null;
 
@@ -325,6 +338,7 @@ export function closeTrip(busId, by = 'admin', at = Date.now()) {
     reports.delete(busId);
     links.delete(busId);
     forgetAnswers();
+    tripOver(d.id, (stopId, orgId) => [...active.values()].find((x) => x.org_id === orgId && stopsAhead(x.id).some((s) => s.id === stopId))?.id ?? null);
     background(run('UPDATE dispatches SET ended_at = ?, end_reason = ? WHERE id = ?', at, reason, d.id).then(forgetAnswers));
     whenClosed();
   }
@@ -387,9 +401,11 @@ function track(bus, fix, previousTs) {
     trip = startTrip(bus, fix.ts);
   } else if (fix.ts - trip.savedAt > 30_000) touchTrip(bus.id, trip, fix.ts);
   progress(trip, stops, fix);
+  const mine = active.get(bus.id);
+  if (mine && Date.now() - fix.ts < 120_000) passed(mine.id, fix);
 
   for (const { stop, ts } of advanceTrip(trip, stops, fix)) {
-    if (stop.id > 0 && Date.now() - ts < 120_000) served(stop.id); // not for one that only arrives now from an offline phone
+    if (Date.now() - ts < 120_000) served(stop.id, mine?.id); // not for one that only arrives now from an offline phone
     if (stop.id > 0) passes.push({ bus_id: bus.id, route_id: bus.route_id, stop_id: stop.id, trip: trip.start, ts });
     if (stop.id > 0) background(run('INSERT INTO stop_passes (bus_id, route_id, stop_id, trip, ts) VALUES (?, ?, ?, ?, ?)', bus.id, bus.route_id, stop.id, trip.start, ts));
     // The first stop is departure itself; for others we need to know how long the stretch usually takes.

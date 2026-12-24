@@ -11,7 +11,7 @@ import { api } from './api.js';
 import { pack, deliver } from './answers.js';
 import { requireAuth, authenticate, noEntry } from './auth.js';
 import { superApi } from './super.js';
-import { attach, toOrg, busUpdate, welcome, dropOrg } from './realtime.js';
+import { attach, toOrg, toUser, busUpdate, welcome, dropOrg } from './realtime.js';
 import { filesIn } from './files.js';
 import { mediaApi, forgetLostFiles } from './media.js';
 import { expensesApi } from './expenses.js';
@@ -35,7 +35,7 @@ import { get } from './db.js';
 import { ingest, closeTrip, activeTrip, everyBus, busForDriver, busFor, validFix, reload, snapshot } from './tracking.js';
 import { ensureDebugDriver } from './debug-driver.js';
 
-import { onWaiting, counts } from './waiting.js';
+import { onWaiting, counts, spots } from './waiting.js';
 import * as riders from './riders.js';
 import { addLog, installConsoleCapture } from './logs.js';
 
@@ -134,7 +134,14 @@ io.use(async (socket, next) => {
   }
 });
 
-onWaiting((org) => toOrg(org, 'waiting', counts(org)));
+const onRoad = new Set(); // organizations with somebody waiting
+onWaiting((org, served) => {
+  toOrg(org, 'waiting', counts(org));
+  const list = spots(org);
+  if (list.length || onRoad.delete(org)) toOrg(org, 'spots', list);
+  if (list.length) onRoad.add(org);
+  for (const id of served) toUser(id, 'waited', true); // a bus has been there, the trip is over, or it is too long ago
+});
 riders.onRiders((org) => toOrg(org, 'riders', riders.summary(org)));
 // Requests of a customer whose time is over are refused at once; this closes the connections that are still open.
 setInterval(() => { for (const o of allOrgs()) if (billingOf(o).state === 'expired') dropOrg(o.id); }, 60_000).unref();
@@ -145,7 +152,9 @@ startPlanner();
 startReminders();
 endForgotten();
 setInterval(endForgotten, 600_000).unref();
-setInterval(() => fillKm().catch((e) => console.error('[fleet]', e.message)), 3_600_000).unref();
+const kms = () => fillKm().catch((e) => console.error('[fleet]', e.message));
+setTimeout(kms, 60_000).unref(); // a free server sleeps often: it may never be awake for an hour
+setInterval(kms, 3_600_000).unref();
 setInterval(lookForSilence, SWEEP_MS).unref();
 setInterval(() => riders.prune(everyBus()), 10_000).unref();
 // While a new version starts, the one before it goes on for about a minute: it still starts and ends trips, and only writes

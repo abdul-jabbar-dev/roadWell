@@ -1,7 +1,7 @@
 // What a person inside an organization may do, and in which branches.
 // A company admin works everywhere. A branch admin and a dispatcher work only in the branches they were given.
-import { snapshot, branchOfStop } from './tracking.js';
-import { counts } from './waiting.js';
+import { snapshot } from './tracking.js';
+import { counts, spots } from './waiting.js';
 import * as riders from './riders.js';
 
 export const LEVELS = ['company', 'branch', 'dispatcher', 'vendor'];
@@ -33,9 +33,12 @@ export const audienceOf = (u) => (isScoped(u) ? `${u.level}:${u.trackAll ? 'all'
 export const forRiders = (tripType) => tripType !== 'parcel' && tripType !== 'charter';
 export const isRider = (u) => u.role === 'rider' && !u.developer;
 export const busesFor = (u) => snapshot(u.orgId).filter((b) => canSee(u, b.branchId) && (!isRider(u) || forRiders(b.trip?.type)));
-export const waitingFor = (u) => Object.fromEntries(Object.entries(counts(u.orgId)).filter(([stop]) => inScope(u, branchOfStop(Number(stop)))));
-/** Riders carry names, so following all buses is not enough to see them. */
+export const waitingFor = (u) => counts(u.orgId, (branch) => inScope(u, branch));
+/** Where on the road somebody waits: not for riders. */
+export const spotsFor = (u) => (isRider(u) ? [] : spots(u.orgId, (branch) => inScope(u, branch)));
+/** Riders carry names, so following all buses is not enough to see them. A rider sees only themselves. */
 const seesRider = (u) => {
+  if (isRider(u)) return (r) => r.id === u.id;
   if (!isScoped(u)) return () => true;
   const own = new Set(snapshot(u.orgId).filter((b) => inScope(u, b.branchId)).map((b) => b.busId));
   return (r) => (r.busId != null ? own.has(r.busId) : inScope(u, r.branchId));

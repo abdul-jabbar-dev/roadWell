@@ -133,7 +133,7 @@ test('live positions, waiting riders and riders are heard only inside the organi
   await call('POST', '/waiting', T.riderA, { stopId: A.stop });
   await call('POST', '/here', T.riderA, { lat: 23.9, lng: 90.31, profile: { name: 'Hidden Rider' } });
   await wait(300);
-  assert.deepEqual(a.heard.map(([e]) => e).sort(), ['riders', 'waiting']);
+  assert.deepEqual(a.heard.map(([e]) => e), ['waiting']);
   assert.deepEqual(b.heard, [], 'B hears nothing of it');
   assert.equal(JSON.stringify((await call('GET', '/riders', T.driverB)).data).includes('Hidden'), false);
   assert.equal((await call('POST', '/waiting', T.riderA, { stopId: B.stop })).status, 404);

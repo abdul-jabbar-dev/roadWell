@@ -7,13 +7,13 @@ import { billingOf, paymentView, GRACE_DAYS, trialEnd, TRIAL_DAYS, PRICE_PER_BUS
 import { all, get, run, bool, isDuplicate, isPg } from './db.js';
 import { facesOf } from './media.js';
 import { signToken, requireAuth, noEntry, forgetSessions, createAccount, useSupabase, SUPABASE_URL, SUPABASE_KEY } from './auth.js';
-import { snapshot, busForDriver, busFor, reload, estimate, activeTrip, resetBus, closeTrip, makePlan, numberStops, isCustom, parsePlan, setStatus, setPaused, reopen, stopsFor, hasStop, setReport } from './tracking.js';
-import { setWaiting, waitingAt } from './waiting.js';
+import { snapshot, busForDriver, busFor, reload, estimate, activeTrip, resetBus, closeTrip, makePlan, numberStops, ownNumbers, isCustom, parsePlan, setStatus, setPaused, reopen, stopsFor, stopsAhead, roadOfTrip, setReport } from './tracking.js';
+import { setWaiting, waitingOf, peopleAt } from './waiting.js';
 import * as riders from './riders.js';
 import { sync, live, MAX_ITEMS } from './sync.js';
 import { exchange } from './contact.js';
 import { roadPath, roadSoon, isCurrent, withVia, waypoints, cachedRoad } from './roads.js';
-import { haversine } from './geo.js';
+import { haversine, pointsOf, snapToPolyline } from './geo.js';
 import { addLog } from './logs.js';
 import { baseOf, orgOf, orgByCode, loadOrgs, newJoinCode } from './orgs.js';
 import { toOrg, busUpdate, dropUser } from './realtime.js';
@@ -795,13 +795,39 @@ api.post('/driver/pause', requireAuth(['driver']), async (req, res) => {
 });
 
 // ---------- "I am waiting here" ----------
-api.get('/waiting', requireAuth(['rider']), (req, res) => res.json({ stopId: waitingAt(req.user.id) }));
+api.get('/waiting', requireAuth(['rider']), (req, res) => res.json(waitingOf(req.user.id)));
+const BESIDE_M = 300; // a point further from the road than this is not beside it, also where the road is only a straight line
+const waitSchema = z.object({
+  stopId: z.number().int().nullish(), // null without `spot`: not waiting any more
+  spot: z.object(coordinates).optional(), // a point of the road of this trip:
+  tripId: z.number().int().positive().optional(),
+}).refine((d) => d.stopId !== undefined || d.spot);
+// Only for a trip that runs and still comes there: where no bus comes, nobody can be picked up.
 api.post('/waiting', requireAuth(['rider']), (req, res) => {
-  const d = parse(z.object({ stopId: z.number().int().positive().nullable() }), req.body, res);
+  const d = parse(waitSchema, req.body, res), { id, orgId } = req.user;
   if (!d) return;
-  if (d.stopId != null && !hasStop(d.stopId, req.user.orgId)) return res.status(404).json({ error: 'That stop no longer exists' });
-  setWaiting(req.user.id, d.stopId, req.user.orgId);
-  res.json({ ok: true });
+  if (d.stopId == null && !d.spot) { setWaiting(id, null); return res.json({ ok: true }); }
+  const buses = busesFor(req.user).filter((b) => b.trip && forRiders(b.trip.type) && (d.stopId != null || b.trip.id === d.tripId));
+  let bus, place;
+  if (d.stopId != null) {
+    const soon = (b) => (b.trip.id === d.tripId ? -1 : b.etas?.find((e) => e.stopId === d.stopId)?.seconds ?? Infinity);
+    for (const b of buses.toSorted((x, y) => soon(x) - soon(y))) { place = stopsAhead(b.trip.id).find((s) => s.id === d.stopId); if (place) { bus = b; break; } }
+  } else if (buses.length) {
+    const stops = roadOfTrip(d.tripId);
+    if (stops.length < 2 || snapToPolyline(d.spot, pointsOf(cachedRoad(waypoints(stops)) ?? stops.map((s) => [s.lat, s.lng]))).dist > BESIDE_M) return res.status(409).json({ error: 'This bus does not drive there', code: 'off_road' });
+    [bus] = buses; place = d.spot;
+  }
+  if (!bus) return res.status(404).json({ error: 'No trip comes there now', code: 'no_trip' });
+  setWaiting(id, { orgId, branchId: bus.branchId ?? null, tripId: bus.trip.id, stopId: d.stopId ?? null, lat: place.lat, lng: place.lng });
+  return res.json({ ok: true, tripId: bus.trip.id });
+});
+// Who stands there: only for those who pick them up.
+api.get('/waiting/people', requireAuth(['driver', 'admin']), async (req, res) => {
+  const d = parse(z.object({ spot: z.coerce.number().int().positive() }), req.query, res);
+  if (!d) return;
+  const list = peopleAt(req.user.orgId, d.spot, (branch) => inScope(req.user, branch));
+  const users = list.length ? await all(`SELECT id, name, member_id, phone, priority FROM users WHERE org_id = ? AND id IN (${list.map(() => '?').join(',')})`, req.user.orgId, ...list.map((p) => p.userId)) : [];
+  res.json(list.flatMap((p) => { const u = users.find((x) => x.id === p.userId); return u ? [{ name: u.name, memberId: u.member_id ?? null, phone: u.phone ?? null, priority: !!u.priority, since: p.since }] : []; }));
 });
 
 // ---------- "I am waiting here" with automatic boarding (see riders.js) ----------
@@ -822,7 +848,7 @@ api.post('/here', requireAuth(['rider']), async (req, res) => {
   if (!d) return;
   const out = riders.update(await riderOf(req, d.profile, d.waiting), d, busesFor(req.user));
   await tellSeats(req);
-  res.json({ ...out, stopId: waitingAt(req.user.id), ...riders.summary(req.user.orgId) });
+  res.json({ ...out, ...waitingOf(req.user.id), ...ridersFor(req.user) });
 });
 // "I am on this bus", by hand
 api.post('/here/board', requireAuth(['rider']), async (req, res) => {
@@ -837,11 +863,11 @@ api.delete('/here', requireAuth(['rider']), (req, res) => { riders.remove(req.us
 api.post('/here/missed', requireAuth(['rider']), async (req, res) => {
   const ok = riders.missed(req.user.id);
   await tellSeats(req);
-  res.json({ ok, ...riders.summary(req.user.orgId) });
+  res.json({ ok, ...ridersFor(req.user) });
 });
 api.get('/here', requireAuth(['rider']), (req, res) => {
   const r = riders.mine(req.user.id);
-  res.json({ active: !!r, wants: !!r?.wants, state: r?.state ?? null, busId: r?.busId ?? null, tripId: r?.tripId ?? null, busName: r?.busId != null ? busesFor(req.user).find((b) => b.busId === r.busId)?.name ?? null : null, sure: !!r?.sure, ...riders.summary(req.user.orgId) });
+  res.json({ active: !!r, wants: !!r?.wants, state: r?.state ?? null, busId: r?.busId ?? null, tripId: r?.tripId ?? null, busName: r?.busId != null ? busesFor(req.user).find((b) => b.busId === r.busId)?.name ?? null : null, sure: !!r?.sure, ...ridersFor(req.user) });
 });
 // Names and IDs are public; e-mail and positions only for the driver and the admin.
 api.get('/riders', anyUser, (req, res) => {
@@ -900,7 +926,7 @@ export async function startTrip(req, d) {
   const { route, bus, driver, kind, branch } = x;
   let stops, startAt, end;
   if (d.stops) {
-    stops = numberStops(d.route_id, d.stops);
+    stops = numberStops(d.route_id, d.stops, ownNumbers());
     if (stops.some((s, i) => i && s.at < stops[i - 1].at)) return { status: 400, error: 'Each stop must be later than the one before it' };
     startAt = stops[0].at;
     end = stops.at(-1).at;

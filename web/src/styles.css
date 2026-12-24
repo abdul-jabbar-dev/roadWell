@@ -242,8 +242,6 @@ button.sort { background: none; color: var(--text); width: 100%; text-align: lef
 .mapwrap.crowded .car.live::before { animation: none; }
 .leaflet-zoom-anim .car.live::before, .leaflet-zoom-anim .flow, .leaflet-zoom-anim .pin.next::before { animation-play-state: paused; }
 .smart-row label { display: grid; gap: 2px; font-size: 12px; color: var(--muted); flex: 1; min-width: 0; }
-.waiting-list { display: grid; gap: 4px; background: var(--note-bg); border: 1px solid var(--note-line); border-radius: 12px; padding: 10px 12px; }
-.waiting-list div { display: flex; justify-content: space-between; gap: 8px; } .waiting-list em { color: var(--muted); font-style: normal; font-size: 12px; }
 
 /* What a driver reported */
 .report-note { background: var(--bad-bg); color: var(--bad-fg); border-radius: 8px; padding: 6px 10px; font-weight: 600; font-size: 13px; }
@@ -374,7 +372,7 @@ textarea { background: var(--card); color: var(--text); }
 button.crumb:hover { background: var(--soft); } .crumb.place select { border: 0; background: transparent; font-weight: 700; padding: 6px 4px; max-width: 220px; text-overflow: ellipsis; } .crumb.place option { background: var(--card); color: var(--text); } .slash { color: var(--line); font-size: 20px; font-style: normal; }
 .topbar .avatar { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--done-bg); font-size: 13px; font-weight: 700; }
 .find { display: flex; align-items: center; gap: 8px; color: var(--muted); font-weight: 400; } .find kbd { font: inherit; font-size: 11px; border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; }
-.live-map { position: relative; height: 100%; } .live-map > .waiting-list { position: absolute; z-index: 1000; left: 60px; top: 10px; max-width: 260px; max-height: 40%; overflow: auto; }
+.live-map { position: relative; height: 100%; }
 .head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding-bottom: 6px; } .head p { margin: 6px 0 0; color: var(--muted); }
 .admin-app .page { padding: 28px 34px; } .admin-app .wide-page { gap: 18px; } .narrow { max-width: 820px; } .admin > .page { overflow: visible; }
 .tag { display: inline-block; margin-left: 10px; border: 1px solid; border-radius: 99px; padding: 1px 9px; font-size: 11px; font-weight: 700; } .tag.on { color: var(--ok-dot); border-color: #2e6e52; } .tag.off { color: var(--go); border-color: currentColor; }
@@ -793,3 +791,8 @@ fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; } legend {
 /* Thin marks have no words in them, so in the dark they take the lighter tone. */
 :root[data-theme=app] :is(.dot-tone, .lane i).ok { background: var(--ok-dot); } :root[data-theme=app] :is(.dot-tone, .lane i).wait { background: var(--warn-dot); } :root[data-theme=app] :is(.dot-tone, .lane i).bad { background: var(--bad-dot); }
 :root[data-theme=app] :is(.times .wrong, .figures .alarm, .fc-select) { border-color: var(--bad-dot); } :root[data-theme=app] .lost > div:not(.sos-call) { border-left-color: var(--bad-dot); } :root[data-theme=app] .pill.fc { background: var(--bad); color: var(--on-bad); }
+/* Riders who wait: beside their stop or on their point of the road, and beside the route in the list of trips. */
+.wait-mark { position: absolute; left: 0; bottom: 12px; transform: translateX(-50%); display: grid; justify-items: center; white-space: nowrap; cursor: pointer; } .wait-mark b { padding: 2px 9px; border-radius: 99px; background: #1a1a1a; color: #fff; border: 2px solid #f5b31b; font-size: 13px; line-height: 1.4; box-shadow: 0 2px 6px #0005; } .wait-mark i { width: 2px; height: 8px; background: #1a1a1a; } .wait-mark.own b { background: #f5b31b; color: #1a1a1a; border-color: #1a1a1a; }
+.wait-chip { white-space: nowrap; display: inline-flex; align-items: center; margin-top: 4px; padding: 3px 10px; min-height: 28px; border-radius: 99px; border: 1px solid var(--note-line); background: var(--note-bg); color: var(--text); font-size: 12px; font-weight: 600; }
+.wait-people { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 8px; min-width: 190px; } .wait-people li { display: flex; justify-content: space-between; align-items: center; gap: 12px; } .wait-people small { display: block; color: var(--muted); } .wait-people a { white-space: nowrap; } .wait-place + .wait-place { margin-top: 14px; } .wait-place h4 { margin: 0; }
+.time-mark { position: absolute; transform: translate(-50%, 9px); white-space: nowrap; padding: 1px 7px; border-radius: 99px; background: #1a1a1a; color: #fff; font-size: 12px; font-weight: 600; line-height: 1.5; box-shadow: 0 1px 4px #0005; } .time-mark.stay { background: #f5dfae; color: #3a2a00; transform: translate(-50%, -34px); cursor: pointer; }

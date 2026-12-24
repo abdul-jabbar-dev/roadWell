@@ -15,6 +15,7 @@ import { toOrg } from './realtime.js';
 import { addAccount, EMAIL_TAKEN } from './api.js';
 import { orgOf } from './orgs.js';
 import { dateOf } from './schedule.js';
+import { keepTrack } from './track.js';
 
 export const fleetApi = express.Router();
 const login = requireAuth(['admin']);
@@ -36,12 +37,16 @@ const changed = async (orgId) => { await reload(); toOrg(orgId, 'config:changed'
 /**
  * Kilometres of trips that are over: from the phone's own track, else the length of the way when the bus arrived.
  * Stored, because a track is deleted after 30 days. 0: not known. A phone that was offline gets an hour to send the rest.
+ * The way itself is kept for good two days later: by then the slowest phone has sent everything.
  */
 export async function fillKm(orgId = null) {
   const now = Date.now();
-  const rows = await all(`SELECT id, plan, end_reason FROM dispatches WHERE km IS NULL AND ended_at > ? AND ended_at < ?${orgId ? ' AND org_id = ?' : ''} ORDER BY id LIMIT 500`, now - 29 * DAY, now - 3_600_000, ...(orgId ? [orgId] : []));
+  const rows = await all(`SELECT d.id, d.plan, d.end_reason, d.km, d.ended_at, k.trip_id AS kept FROM dispatches d LEFT JOIN trip_track k ON k.trip_id = d.id
+    WHERE d.ended_at > ? AND ((d.km IS NULL AND d.ended_at < ?) OR (k.trip_id IS NULL AND d.ended_at < ?))${orgId ? ' AND d.org_id = ?' : ''} ORDER BY d.id LIMIT 500`, now - 29 * DAY, now - 3_600_000, now - 2 * DAY, ...(orgId ? [orgId] : []));
   for (const d of rows) {
-    const points = await all('SELECT lat, lng FROM trip_path WHERE trip_id = ? ORDER BY ts', d.id);
+    const points = await all('SELECT lat, lng, ts FROM trip_path WHERE trip_id = ? ORDER BY ts', d.id);
+    if (d.kept == null && d.ended_at < now - 2 * DAY) await keepTrack(d.id, points);
+    if (d.km != null) continue;
     let meters = 0;
     for (let i = 1; i < points.length; i++) meters += haversine(points[i - 1], points[i]);
     if (points.length < 2 && d.end_reason === 'arrived') {

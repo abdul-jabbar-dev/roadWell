@@ -16,7 +16,7 @@ import { goodsIn, UNITS } from './goods.js';
 import { TRIP_TYPES, parse, no, answer, idOf, inTurn, runs, layout, taken, ownParcel, putOn, whyNot } from './transport.js';
 import { seatLabels, seatsOut } from './seats.js';
 import { toOrg, busUpdate } from './realtime.js';
-import { haversine } from './geo.js';
+import { trackOf } from './track.js';
 
 export const relationsApi = express.Router();
 const login = requireAuth(['admin']);
@@ -152,13 +152,11 @@ relationsApi.patch('/admin/trips/:id', need('trips'), async (req, res) => {
   }));
 });
 
-/** Where a trip really drove, from the phone's own record. Kept for 30 days, see sync.js. */
-relationsApi.get('/admin/trips/:id/path', need('view'), async (req, res) => {
-  const d = await own('dispatches', req.params.id, req.user);
-  if (!d) return answer(res, missing);
-  const points = await all('SELECT lat, lng, ts, speed FROM trip_path WHERE trip_id = ? ORDER BY ts', d.id);
-  const meters = points.reduce((n, p, i) => (i ? n + haversine(points[i - 1], p) : 0), 0);
-  answer(res, { data: { points: points.map((p) => [p.lat, p.lng, p.ts]), km: Math.round(meters / 100) / 10, topSpeed: points.reduce((n, p) => Math.max(n, p.speed ?? 0), 0) || null, stops: (parsePlan(d.plan)?.stops ?? []).map((s) => ({ name: s.name, lat: s.lat, lng: s.lng })) } });
+const showPath = async (res, d) => answer(res, d ? { data: { ...(await trackOf(d.id)), stops: (parsePlan(d.plan)?.stops ?? []).map((s) => ({ name: s.name, lat: s.lat, lng: s.lng })) } } : missing);
+/** Where a trip really drove and when, from the phone's own record: for the office, and for its driver. */
+relationsApi.get('/admin/trips/:id/path', need('view'), async (req, res) => showPath(res, await own('dispatches', req.params.id, req.user)));
+relationsApi.get('/driver/trips/:id/path', requireAuth(['driver']), async (req, res) => {
+  await showPath(res, await get('SELECT id, plan FROM dispatches WHERE id = ? AND org_id = ? AND driver_id = ?', idOf(req.params.id), req.user.orgId, req.user.id));
 });
 
 const MOVE_WITHIN = 2 * 86_400_000;

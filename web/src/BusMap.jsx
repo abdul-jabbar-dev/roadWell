@@ -12,6 +12,7 @@ import TripCard, { StatusPill, LINK } from './TripCard.jsx';
 import { waypoints } from './EditablePath.jsx';
 import { darker, summary } from './line.js';
 import { useOrg } from './brand.js';
+import { MyWaiting, WaitMarks } from './Waiting.jsx';
 import { PLACE_KIND, placeIcon } from './placeKinds.js';
 
 // Top-down vehicle, nose pointing north. AnimatedMarker turns the <svg> to the direction of travel.
@@ -252,9 +253,9 @@ function BusCard({ bus, route, me, following, onFollow, onClose }) {
  * lines / lineOf: from useLiveBuses. onlyRoute: hide the other routes. mainRoute: emphasise one.
  * preview: a trip being planned. children: an editor that takes the map over (no second map is made).
  */
-export default function BusMap({ lines, lineOf, buses: allBuses, focus, onlyRoute, mainRoute, preview, myStop, onPickStop, myBusId, autoFollow, labels, here, walkTo, onHere, draw, asleep, children }) {
+export default function BusMap({ lines, lineOf, buses: allBuses, focus, onlyRoute, mainRoute, preview, myStop, onPickStop, myBusId, autoFollow, labels, here, walkTo, onHere, wait, draw, asleep, children }) {
   const { base } = useOrg();
-  const { waiting, board, places } = useLiveBuses();
+  const { waiting, spots, board, places } = useLiveBuses();
   // A trip the admin made is "running" for the server at once, but until its driver sends a first position it is only planned.
   const notYet = allBuses.filter((b) => b.waiting && b.trip).map((b) => b.trip.id).join();
   const soon = useMemo(() => new Set((board?.trips ?? []).filter((t) => !t.active && !t.endedAt).map((t) => t.routeId)), [board]); // routes with a trip that is made but not running
@@ -356,7 +357,7 @@ export default function BusMap({ lines, lineOf, buses: allBuses, focus, onlyRout
         {onHere && <Tap onTap={onHere} />}
         {here && <ShowMe here={here} to={walkTo} />}
         {here && walkTo && <Polyline positions={[[here.lat, here.lng], [walkTo.lat, walkTo.lng]]} interactive={false} pathOptions={{ color: '#2563eb', weight: 3, dashArray: '2 8', lineCap: 'round' }} />}
-        {here && <Marker position={[here.lat, here.lng]} zIndexOffset={1500} icon={cached('<div class="here-pin"></div>', 18)}><Tooltip>You are here</Tooltip></Marker>}
+        {here && <Marker position={[here.lat, here.lng]} zIndexOffset={1500} bubblingMouseEvents icon={cached('<div class="here-pin"></div>', 18)}><Tooltip>You are here</Tooltip></Marker>}
 
         {shown.map((l) => {
           const progress = progressOf(l);
@@ -378,7 +379,7 @@ export default function BusMap({ lines, lineOf, buses: allBuses, focus, onlyRout
                 <Marker key={`${s.id}-${named}`} position={[s.lat, s.lng]} zIndexOffset={l.faded ? 0 : 500}
                   icon={l.faded || overview ? dotIcon(l.color, mine) : pinIcon(passed ? '✓' : start || end ? '' : i + 1, `${start ? 'start' : end ? 'end' : 'stop'}${mine}${passed ? ' passed' : ''}${progress?.etas?.[0]?.stopId === s.id ? ' next' : ''}`, l.color)}>
                   <Tooltip permanent={named} direction={i % 2 ? 'left' : 'right'} offset={[i % 2 ? -14 : 14, 0]} className={`stop-label${passed ? ' passed' : ''}`}>
-                    <strong>{s.name}</strong>{when && <span> {when}</span>}{waiting[s.id] && <em> 🙋{waiting[s.id]}</em>}
+                    <strong>{s.name}</strong>{when && <span> {when}</span>}{waiting[s.id] && !spots.length && <em> 🙋{waiting[s.id]}</em>}
                   </Tooltip>
                   <Popup>
                     <strong>{s.name}</strong><br />{l.name} · {start ? 'Start' : end ? 'End' : `Stop ${i + 1}`}
@@ -387,6 +388,7 @@ export default function BusMap({ lines, lineOf, buses: allBuses, focus, onlyRout
                     {coming.map(({ b, eta }) => <div key={b.busId}>🚌 {b.name}: {fmtEta(eta.seconds)}</div>)}
                     {!coming.length && <div>No bus on the way</div>}
                     {onPickStop && s.id > 0 && <button className="small" onClick={() => onPickStop(s.id)}>Set as my stop</button>}
+                    {wait && l.tripId && !passed && <button className="small" disabled={wait.busy} onClick={() => wait.go({ stopId: s.id, tripId: l.tripId })}>🙋 I am waiting here</button>}
                   </Popup>
                 </Marker>
               );
@@ -411,6 +413,8 @@ export default function BusMap({ lines, lineOf, buses: allBuses, focus, onlyRout
           </>
         )}
 
+        <WaitMarks lines={shown} trip={myBusId ? buses.find((b) => b.busId === myBusId)?.trip?.id ?? 0 : null} />
+        {wait && !onHere && <MyWaiting lines={lines} buses={allBuses} wait={wait} />}
         {onScreen.map((b) => {
           const color = b.online || b.waiting ? lineOf(b)?.color || '#2563eb' : '#94a3b8';
           const mine = b.busId === myBusId;

@@ -8,7 +8,7 @@
 // One bad reading changes nothing, and a rough one does not count. "I am on this bus" by hand is always possible.
 // A phone may send its place WITHOUT saying "I am waiting" (`wants: false`): nobody sees that person until they are on a bus.
 import { haversine } from './geo.js';
-import { setWaiting, waitingAt } from './waiting.js';
+import { setWaiting, placeOf } from './waiting.js';
 
 const RANGE_M = 30, KEEP_M = 15;       // as far as a bus is long, and both places are a little wrong; who is in range may be a bit further
 const ROUGH_M = 60;                    // a place that is worse than this says nothing about one bus
@@ -70,8 +70,8 @@ function boarding(r, fix, buses, now) {
 }
 /** `sure`: it is certain, so there is nothing to take back. `had`: what they were doing before. */
 function board(r, bus, sure, now, fix) {
-  const stopId = waitingAt(r.id);
-  Object.assign(r, { state: 'onboard', busId: bus.busId, tripId: bus.trip.id, sure, had: { wants: r.wants, stopId }, from: place(bus), me: fix && place(fix), proven: !!fix && isBeside(fix, bus, now), beside: null, far: null, since: now, wants: false });
+  const place_ = placeOf(r.id);
+  Object.assign(r, { state: 'onboard', busId: bus.busId, tripId: bus.trip.id, sure, had: { wants: r.wants, place: place_ }, from: place(bus), me: fix && place(fix), proven: !!fix && isBeside(fix, bus, now), beside: null, far: null, since: now, wants: false });
   setWaiting(r.id, null); // served: not waiting at any stop any more
 }
 /** Off the bus so soon after the tick: the seat list has to be told. */
@@ -95,9 +95,9 @@ function riding(r, fix, buses, now) {
   r.far ??= { since: now, n: 0 };
   r.far.n++;
   if (!r.sure && drove && r.far.n > 1) { // it left without them: as if nothing had been said
-    const { wants, stopId } = r.had;
+    const { wants, place: before } = r.had;
     off(r, now, wants);
-    if (stopId != null) setWaiting(r.id, stopId, r.orgId);
+    if (before) setWaiting(r.id, before);
     return r;
   }
   if (now - r.far.since < LEAVE_MS) return r;

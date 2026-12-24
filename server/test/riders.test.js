@@ -1,7 +1,7 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import * as riders from '../src/riders.js';
-import { setWaiting, waitingAt } from '../src/waiting.js';
+import { setWaiting, waitingOf } from '../src/waiting.js';
 
 // 0.0001 degree of latitude is about 11 m.
 const at = (metres) => ({ lat: 23.9 + metres / 111_320, lng: 90.3 });
@@ -28,12 +28,12 @@ test('driving together counts as on the bus after 30 seconds, and it is sure', (
   const s = riders.summary(); assert.equal(s.waiting.count, 0); assert.equal(s.onboard[1].count, 1);
 });
 test('standing beside a bus that stands counts after a minute; when it leaves without them it is taken back and they wait again', () => {
-  setWaiting(7, 42, 1);
+  setWaiting(7, { orgId: 1, stopId: 42 });
   assert.equal(go(0, 55, still(12)).state, 'waiting', 'not yet a minute');
-  const r = go(60, 60, still(12)); assert.deepEqual([r.state, r.sure], ['onboard', false]); assert.equal(waitingAt(7), null);
+  const r = go(60, 60, still(12)); assert.deepEqual([r.state, r.sure], ['onboard', false]); assert.equal(waitingOf(7).stopId, null);
   assert.equal(go(65, 75, still(12), (s) => (s - 60) * 8).state, 'onboard', 'one reading away is not enough');
   assert.equal(go(80, 85, still(12), (s) => (s - 60) * 8).state, 'waiting');
-  assert.equal(riders.summary().waiting.count, 1); assert.equal(waitingAt(7), 42); setWaiting(7, null);
+  assert.equal(riders.summary().waiting.count, 1); assert.equal(waitingOf(7).stopId, 42); setWaiting(7, null);
 });
 test('standing beside it first and then driving along makes it sure', () => {
   go(0, 60, still(12)); assert.equal(go(65, 90, (s) => 12 + (s - 60) * 8, (s) => (s - 60) * 8).sure, true);
