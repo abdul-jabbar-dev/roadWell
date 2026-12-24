@@ -6,10 +6,10 @@ import * as Network from 'expo-network';
 import { io } from 'socket.io-client';
 import { fresh, kept, onRefused, onSession, SERVER, signedIn, token } from './api.js';
 import { createStore, isAwake } from './store.js';
-import { RIDER } from './which.js';
+import { ADMIN, RIDER } from './which.js';
 
 const REST_MS = 8000;    // a look at the camera or a call is no reason to begin again
-const DRAW_MS = RIDER ? 1000 : 400; // many vehicles, drawn together
+const DRAW_MS = RIDER || ADMIN ? 1000 : 400; // many vehicles, drawn together
 const SHOWN_MS = 60_000; // a position older than this is no "now"
 const ASK_MS = 15_000;   // somebody who waits to be let in
 // After a restart of the server a thousand riders must not come back in the same second.

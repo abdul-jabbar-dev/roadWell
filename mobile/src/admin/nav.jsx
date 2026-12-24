@@ -1,0 +1,24 @@
+// Pages inside a tab: one opens over the other, Back closes the top one. No library: a list of screens.
+// A screen under the top one stays as it was (its scroll, its form), only hidden.
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { View } from 'react-native';
+import { onBackFirst, useShown } from '../common/Shell.jsx';
+
+const Nav = createContext({ push() {}, back() {}, reset() {}, depth: 0 });
+/** `push(Screen, props)`: opens a page; it gets `props`. `back()`: closes the top one. `reset()`: back to the first page. */
+export const useNav = () => useContext(Nav);
+
+export function Stack({ root: Root, rootProps }) {
+  const [list, setList] = useState([]), shown = useShown(), next = useRef(1);
+  const push = useCallback((Screen, props = {}) => setList((l) => [...l, { key: next.current++, Screen, props }]), []);
+  const back = useCallback(() => setList((l) => l.slice(0, -1)), []);
+  const reset = useCallback(() => setList([]), []);
+  const value = useMemo(() => ({ push, back, reset, depth: list.length }), [push, back, reset, list.length]);
+  useEffect(() => (shown && list.length ? onBackFirst(() => { back(); return true; }) : undefined), [shown, list.length, back]);
+  return (
+    <Nav.Provider value={value}>
+      <View style={{ flex: 1, display: list.length ? 'none' : 'flex' }}><Root {...rootProps} /></View>
+      {list.map(({ key, Screen, props }, i) => <View key={key} style={{ flex: 1, display: i === list.length - 1 ? 'flex' : 'none' }}><Screen {...props} /></View>)}
+    </Nav.Provider>
+  );
+}

@@ -28,11 +28,14 @@ export function Frame({ login, Inside }) {
 const Shown = createContext(true);
 /** Is this page the one that is looked at? */
 export const useShown = () => useContext(Shown);
+/** What Back does first, before it leads to the first page: a page opened inside a page closes (admin/nav.jsx). Newest first. */
+const firstBacks = [];
+export function onBackFirst(fn) { firstBacks.push(fn); return () => { const i = firstBacks.indexOf(fn); if (i >= 0) firstBacks.splice(i, 1); }; }
 /** `busy`: not the moment to put a new version on the phone. `tabs`: [key, icon, icon when it is open, word, page]. The first one is where Back leads to. */
 export function Tabs({ tabs, tab, onTab, busy, children }) {
   const t = useWords(), c = useColors(), inset = useSafeAreaInsets(), [seen, setSeen] = useState({}), home = tabs[0][0];
   if (!seen[tab]) setSeen({ ...seen, [tab]: true });
-  useEffect(() => { const s = BackHandler.addEventListener('hardwareBackPress', () => { if (tab === home) return false; onTab(home); return true; }); return () => s.remove(); }, [tab, home, onTab]);
+  useEffect(() => { const s = BackHandler.addEventListener('hardwareBackPress', () => { for (const b of [...firstBacks].reverse()) if (b()) return true; if (tab === home) return false; onTab(home); return true; }); return () => s.remove(); }, [tab, home, onTab]);
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       {/* A page stays as it was left, except the map: only while it is looked at. */}

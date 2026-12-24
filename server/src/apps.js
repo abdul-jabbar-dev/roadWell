@@ -1,4 +1,4 @@
-// The newest version of the two phone apps. We release one by making a release on GitHub with the file in it, for example
+// The newest version of the three phone apps. We release one by making a release on GitHub with the file in it, for example
 // Routewell-Rider-1.0.3.apk: the name says which app and which version. Some phones give a file another name (rider.bin):
 // then the version is the one in the tag of the release. The app asks here and loads the file by itself.
 // A pre-release is a development release: only the apps for testing (Routewell-Rider-Dev-1.0.4.apk) get it.
@@ -7,11 +7,11 @@ import express from 'express';
 
 const REPO = process.env.APP_REPO || 'abdul-jabbar-dev/roadWell';
 const FROM = process.env.APP_RELEASES_URL ?? `https://api.github.com/repos/${REPO}/releases?per_page=20`; // '' switches it off
-const FRESH_MS = 10 * 60_000, NAME = /(rider|driver).*\.(apk|bin)$/i, VERSION = /\d+\.\d+\.\d+/;
+const FRESH_MS = 10 * 60_000, NAME = /(rider|driver|admin).*\.(apk|bin)$/i, VERSION = /\d+\.\d+\.\d+/;
 
 const parts = (v) => v.split('.').map(Number);
 const newer = (a, b) => { const x = parts(a), y = parts(b), i = x.findIndex((n, k) => n !== y[k]); return i >= 0 && x[i] > y[i]; };
-/** { rider, driver, 'rider-dev', 'driver-dev' }: each { version, size, url } of the highest version in these releases, or missing. */
+/** { rider, driver, admin, 'rider-dev', 'driver-dev', 'admin-dev' }: each { version, size, url } of the highest version in these releases, or missing. */
 export function newestOf(releases) {
   const out = {};
   for (const r of releases) {

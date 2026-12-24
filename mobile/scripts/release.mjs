@@ -1,4 +1,4 @@
-// Both apps, in two steps. After each one: commit and push, the rest goes by itself.
+// All three apps, in two steps. After each one: commit and push, the rest goes by itself.
 //   node scripts/release.mjs development   to the apps for testing ("Routewell Dev")
 //   node scripts/release.mjs production    what is in the apps for testing now, to everybody
 // It finds out by itself what is needed. Only JavaScript, words or design changed: a small update, that comes without installing.
@@ -43,7 +43,7 @@ function makeUpdate(version, last) {
 }
 
 if (step === 'development') run(process.execPath, '--test');
-for (const app of ['rider', 'driver']) {
+for (const app of ['rider', 'driver', 'admin']) {
   process.env.EXPO_PUBLIC_APP = app;
   const versions = read(VERSIONS), { version, code } = versions[app], place = (v) => path.join(out, `${app}-${v}.json`), was = read(place(version));
   if (step === 'production') {

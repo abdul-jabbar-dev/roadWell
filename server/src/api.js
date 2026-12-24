@@ -388,7 +388,7 @@ api.get('/history', requireAuth(['admin', 'driver']), async (req, res) => {
 
 // ---------- error reports from the apps (read by the superadmin, see super.js) ----------
 const logSchema = z.object({
-  source: z.enum(['web', 'driver-app', 'rider-app', 'api', 'server']).default('web'),
+  source: z.enum(['web', 'driver-app', 'rider-app', 'admin-app', 'api', 'server']).default('web'),
   level: z.enum(['error', 'warn']).default('error'),
   message: z.string().trim().min(1).max(500),
   detail: z.string().max(2000).optional(),
