@@ -13,6 +13,7 @@ road-cache.json*
 *.keystore
 *.jks
 *.apk
+!/apk/Routewell-*.apk
 *.aab
 .expo/
 .gradle/
