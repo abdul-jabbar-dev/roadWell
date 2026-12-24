@@ -25,9 +25,9 @@ export default function Places() {
       <section className="under">
         {error && <div className="error" role="alert">{error}</div>}
         <Table rows={places} rowKey={(p) => p.id} search="Search a place" empty="No saved places yet. Add the branches, depots and factories that you use often."
-          onRow={(p) => map?.setView([p.lat, p.lng], 16)} tools={<button onClick={() => setForm({})}>+ Add a place</button>}
+          onRow={(p) => map?.setView([p.lat, p.lng], 16)} rowLabel="Show on map" phone={{ title: 'name', end: 'kind', line: [(p) => p.note, 'branch'] }} tools={<button onClick={() => setForm({})}>+ Add a place</button>}
           columns={[
-            { key: 'name', label: 'Name', cell: (p) => <><strong>{p.name}</strong>{p.note && <span className="block muted small">{p.note}</span>}</> },
+            { key: 'name', label: 'Name', wide: true, short: (p) => p.name, cell: (p) => <><strong>{p.name}</strong>{p.note && <span className="block muted small">{p.note}</span>}</> },
             { key: 'kind', label: 'Kind', value: (p) => PLACE_KIND[p.kind] },
             ...(place.branches.length ? [{ key: 'branch', label: 'Branch', value: (p) => branchName(p.branchId) }] : []),
             { key: 'x', label: '', cell: (p) => p.mine && <span className="row"><button className="ghost small" onClick={() => setForm(p)}>Edit</button><button className="ghost small" aria-label={`Delete ${p.name}`} onClick={() => setDel(p)}>✕</button></span> },

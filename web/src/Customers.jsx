@@ -47,20 +47,20 @@ export default function Customers({ user, onLogout }) {
             {made && <div className="summary"><span>✓ {made.name} is ready. Its admin logs in with <strong>{made.email}</strong>.</span><span>Code for its riders: <strong className="code">{made.joinCode}</strong></span></div>}
             {!adding && orgs.length > 0 && (
               <div className="figures">
-                <div><span>Paying customers</span><strong>{paying.length}</strong><small>{count('trial')} on trial</small></div>
+                <div><span>Paying customers</span><strong>{paying.length}</strong><small className="keep">{count('trial')} on trial</small></div>
                 <div><span>Income per month</span><strong>{taka(sum(paying))}</strong><small>from customers who have paid</small></div>
-                <div><span>Payment due</span><strong>{count('grace')}</strong><small>{count('expired')} stopped</small></div>
+                <div><span>Payment due</span><strong>{count('grace')}</strong><small className="keep">{count('expired')} stopped</small></div>
                 <div><span>Ending in 7 days</span><strong>{orgs.filter((o) => ['trial', 'paid'].includes(o.billing.state) && o.billing.daysLeft <= 7).length}</strong><small>trial or paid</small></div>
               </div>
             )}
             {adding ? <NewCustomer onCancel={() => setAdding(false)} onDone={(m) => { setMade(m); setAdding(false); load(); }} /> : (
-              <Table rows={orgs} rowKey={(o) => o.id} search="Search a customer or code" empty="No customers yet." detail={(o) => <Account key={o.billing.pricePerBus} o={o} change={change} reload={load} confirm={confirm} />}
+              <Table rows={orgs} rowKey={(o) => o.id} search="Search a customer or code" empty="No customers yet." phone={{ title: 'name', end: 'plan', line: ['buses', 'monthly', (o) => o.status !== 'active' && <span className="low">Paused</span>] }} detail={(o) => <Account key={o.billing.pricePerBus} o={o} change={change} reload={load} confirm={confirm} />}
                 tools={<button onClick={() => { setMade(null); setAdding(true); }}>+ New customer</button>}
                 columns={[
                   { key: 'name', label: 'Customer', cell: (o) => <strong>{o.name}</strong> },
                   { key: 'joinCode', label: 'Code', cell: (o) => <span className="code">{o.joinCode}</span> },
                   { key: 'trialPhone', label: 'Phone', cell: (o) => o.trialPhone ? <a href={`tel:${o.trialPhone}`}>{o.trialPhone}</a> : '—' },
-                  { key: 'buses', label: 'Buses', cell: (o) => <Limit key={o.maxBuses} o={o} save={(max_buses) => change(o, { max_buses })} /> },
+                  { key: 'buses', label: 'Buses', short: (o) => `${o.buses ?? 0} of ${o.maxBuses} buses`, cell: (o) => <Limit key={o.maxBuses} o={o} save={(max_buses) => change(o, { max_buses })} /> },
                   { key: 'plan', label: 'Plan', value: (o) => STATE[o.billing.state][1], cell: (o) => <span className={`pill ${STATE[o.billing.state][0]}`}>{STATE[o.billing.state][1]}</span> },
                   { key: 'until', label: 'Until', value: (o) => o.billing.until, cell: (o) => lastDay(o.billing.until) },
                   { key: 'monthly', label: 'Per month', value: (o) => o.billing.monthly, cell: (o) => taka(o.billing.monthly) },

@@ -121,12 +121,12 @@ export function InstantList({ rows, reload, onError }) {
   return (
     <>
       <h3 className="table-title">Instant trips, last 7 days</h3>
-      <Table rows={rows} rowKey={(r) => r.id} columns={[
+      <Table rows={rows} rowKey={(r) => r.id} phone={{ title: 'vehicle', end: 'state', line: ['driver', 'to'] }} columns={[
         { key: 'createdAt', label: 'Made', cell: (r) => <>{when(r.createdAt)}{r.tripId && <To kind="trip" id={r.tripId} className="block small">Trip {r.tripId}</To>}</> },
-        { key: 'vehicle', label: 'Vehicle', value: (r) => [r.vehicle || r.type, r.plate].filter(Boolean).join(' '), cell: (r) => <><strong>{r.vehicle || r.type || 'Vehicle'}</strong><span className="block muted small">{r.plate || 'Plate not known yet'}</span></> },
-        { key: 'driver', label: 'Driver', value: (r) => `${r.driverName} ${r.driverPhone}`, cell: (r) => <>{r.driverName || <span className="muted">Not known yet</span>}{r.driverPhone && <a className="block small" href={`tel:${digits(r.driverPhone)}`}>📞 {r.driverPhone}</a>}</> },
-        { key: 'to', label: 'Where to', cell: (r) => <>{r.to ?? <span className="muted">The driver knows</span>}{r.carries.map((p) => <To key={p.id} kind="parcel" id={p.id} className="block small">#{p.id} {p.item}</To>)}</> },
-        { key: 'state', label: 'Status', value: (r) => STATE[r.state][1], cell: (r) => <><span className={`pill ${STATE[r.state][0]}`}>{STATE[r.state][1]}</span>{r.state === 'waiting' && <span className="block muted small">Link until {when(r.expiresAt)}</span>}</> },
+        { key: 'vehicle', label: 'Vehicle', short: (r) => r.vehicle || r.type || 'Vehicle', value: (r) => [r.vehicle || r.type, r.plate].filter(Boolean).join(' '), cell: (r) => <><strong>{r.vehicle || r.type || 'Vehicle'}</strong><span className="block muted small">{r.plate || 'Plate not known yet'}</span></> },
+        { key: 'driver', label: 'Driver', short: (r) => r.driverName, value: (r) => `${r.driverName} ${r.driverPhone}`, cell: (r) => <>{r.driverName || <span className="muted">Not known yet</span>}{r.driverPhone && <a className="block small" href={`tel:${digits(r.driverPhone)}`}>📞 {r.driverPhone}</a>}</> },
+        { key: 'to', label: 'Where to', short: (r) => r.to, cell: (r) => <>{r.to ?? <span className="muted">The driver knows</span>}{r.carries.map((p) => <To key={p.id} kind="parcel" id={p.id} className="block small">#{p.id} {p.item}</To>)}</> },
+        { key: 'state', label: 'Status', short: (r) => <span className={`pill ${STATE[r.state][0]}`}>{STATE[r.state][1]}</span>, value: (r) => STATE[r.state][1], cell: (r) => <><span className={`pill ${STATE[r.state][0]}`}>{STATE[r.state][1]}</span>{r.state === 'waiting' && <span className="block muted small">Link until {when(r.expiresAt)}</span>}</> },
         { key: 'x', label: '', cell: (r) => <span className="row">{['waiting', 'running', 'expired'].includes(r.state) && <button className="ghost small" onClick={() => (r.state === 'expired' ? again(r) : setAsk({ kind: 'link', row: r }))}>New link</button>}{['waiting', 'running'].includes(r.state) && <button className="ghost small" onClick={() => setAsk({ kind: 'cancel', row: r })}>Cancel</button>}</span> },
       ]} />
       {made && <Modal title="The new link" onClose={() => setMade(null)}><Link made={made} org={org} onClose={() => setMade(null)} /></Modal>}

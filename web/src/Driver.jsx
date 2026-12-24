@@ -14,7 +14,7 @@ import { useLang, numberIn, distanceIn, clockIn } from './guestWords.js';
 import { DRIVER_WORDS, troubleOf, say } from './driverWords.js';
 import OfficeMessage from './OfficeMessage.jsx';
 import Sos from './Sos.jsx';
-import { usePhone } from './usePhone.js';
+import { useNarrow } from './usePhone.js';
 import StayAwake from './StayAwake.jsx';
 import { askNotice } from './rideNotice.js';
 import Tester from './Tester.jsx';
@@ -41,7 +41,7 @@ export default function Driver({ focus, covered }) {
   const [tab, setTab] = useState(null); // people or parcels; until one is chosen, the first that the trip has
   const [onMap, setOnMap] = useState(false); // on a phone the map is a tab of its own
   const [dark, setDark] = useState(false); // the black screen is over everything
-  const phone = usePhone();
+  const phone = useNarrow();
   const [asking, setAsking] = useState(false); // "End the trip?" is on the screen
   const { lines, lineOf, list, connected, socket, version, messages, confirm, waiting } = useLiveBuses();
   const tt = useTester(), { costs } = useOrg();

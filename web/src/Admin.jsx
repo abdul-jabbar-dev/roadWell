@@ -6,7 +6,7 @@ import RouteBuilder from './RouteBuilder.jsx';
 import { waypoints } from './EditablePath.jsx';
 import MapView, { Reach } from './OneMap.jsx';
 import Table, { Cell } from './Table.jsx';
-import { routeColumns } from './Timetable.jsx';
+import { routeColumns, routePhone } from './Timetable.jsx';
 import { BUS_ICONS, BUS_TYPES, iconOf } from './busIcons.js';
 import ConfirmModal from './ConfirmModal.jsx';
 import { useOrg } from './brand.js';
@@ -97,7 +97,7 @@ function Routes({ d, run, building, setBuilding }) {
       {!open && (
         <section className="under">
           <Table rows={d.routes} rowKey={(r) => r.id} search="Search a route or stop" empty="No routes yet."
-            columns={[...routeColumns, ...(place.id === 'all' && place.branches.length ? [{ key: 'branch', label: 'Branch', value: (r) => branchName(place, r.branch_id) }] : []), { key: 'edit', label: '', cell: (r) => <span className="row"><To kind="route" id={r.id} className="button-link">Connections</To><button className="ghost small" onClick={() => setEditing(r)}>✎ Edit</button></span> }]}
+            phone={routePhone} columns={[...routeColumns, ...(place.id === 'all' && place.branches.length ? [{ key: 'branch', label: 'Branch', value: (r) => branchName(place, r.branch_id) }] : []), { key: 'edit', label: '', cell: (r) => <span className="row"><To kind="route" id={r.id} className="button-link">Connections</To><button className="ghost small" onClick={() => setEditing(r)}>✎ Edit</button></span> }]}
             onRow={setEditing} onHover={(r) => setHover(r?.id ?? null)}
             tools={<button onClick={() => setBuilding(true)}>+ New route</button>} />
         </section>
@@ -149,21 +149,22 @@ function Buses({ d, run, go }) {
 
   return (
     <div className="page wide-page">
-      <header className="head"><div><h1>Transport</h1><p><button className="link" onClick={() => go('transport/types')}>Transport types</button> · The usual route and driver are filled in for a new trip.</p></div><button onClick={() => { setError(''); setOpen(true); }}>Add a bus</button></header>
+      <header className="head"><div><h1>Transport</h1><p><button className="link" onClick={() => go('transport/types')}>Transport types</button><span className="hint"> · The usual route and driver are filled in for a new trip.</span></p></div><button onClick={() => { setError(''); setOpen(true); }}>Add a bus</button></header>
       {soon.length > 0 && <p className="note">Service due: {soon.map((b) => `${b.name}, ${day(facts(b).serviceDue - 1)}`).join('; ')}</p>}
       <Table rows={d.buses} rowKey={(b) => b.busId} detail={(b) => <BusFacts bus={b} f={facts(b)} vendors={d.vendors} save={(body) => patch(b.busId, body)} />} search="Search bus, plate, route or driver" empty="No buses yet. Add the first one."
+        phone={{ title: 'name', end: 'now', line: ['plate', 'driver', (b) => b.status && <span className="low">{BUS_STATUS[b.status]?.[1] ?? b.status}</span>, (b) => facts(b).blocked && <span className="low">Trips blocked</span>], pic: (b) => iconOf(b).emoji }}
         columns={[
           { key: 'icon', label: 'Icon', value: (b) => iconOf(b).label, cell: (b) => <span className="icon-pick" title={iconOf(b).label}>{iconOf(b).emoji}<select aria-label={`Icon of ${b.name}`} value={b.icon ?? 'bus'} onChange={(e) => patch(b.busId, { icon: e.target.value })}>{iconOptions}</select></span> },
           { key: 'photo', label: 'Photo and papers', cell: (b) => <button type="button" className="thumb" aria-label={`Photo and papers of ${b.name}`} onClick={() => setMedia(b)}><Pic id={photos.of(b.busId)} alt="">📷</Pic></button> },
-          { key: 'name', label: 'Name', cell: (b) => <Cell key={b.name} value={b.name} label={`Name of ${b.name}`} save={(name) => name && patch(b.busId, { name })} /> },
+          { key: 'name', label: 'Name', short: (b) => b.name, cell: (b) => <Cell key={b.name} value={b.name} label={`Name of ${b.name}`} save={(name) => name && patch(b.busId, { name })} /> },
           ...(d.vendors.length ? [{ key: 'vendor', label: 'Owner', value: (b) => facts(b).vendor ?? 'Own bus' }] : []),
           { key: 'links', label: '', cell: (b) => <To kind="bus" id={b.busId} className="button-link">Connections</To> },
-          { key: 'plate', label: 'Plate', cell: (b) => <Cell key={b.plate} value={b.plate} label={`Plate of ${b.name}`} save={(plate) => plate && patch(b.busId, { plate })} /> },
+          { key: 'plate', label: 'Plate', short: (b) => b.plate, cell: (b) => <Cell key={b.plate} value={b.plate} label={`Plate of ${b.name}`} save={(plate) => plate && patch(b.busId, { plate })} /> },
           { key: 'type', label: 'Type', value: (b) => nameOf(d.types ?? [], b.typeId), cell: (b) => <select aria-label={`Transport type of ${b.name}`} value={b.typeId ?? ''} onChange={(e) => patch(b.busId, { type_id: num(e.target.value) })}>{kindOptions(b.typeId)}</select> },
           { key: 'audience', label: 'For', value: (b) => BUS_TYPES[b.audience === 'priority' ? 'priority' : 'all'], cell: (b) => <select aria-label={`Who ${b.name} is for`} className={b.audience === 'priority' ? 'fc-select' : ''} value={b.audience === 'priority' ? 'priority' : 'all'} onChange={(e) => patch(b.busId, { audience: e.target.value })}>{typeOptions}</select> },
           { key: 'route', label: 'Usual route', value: (b) => nameOf(d.routes, b.defaultRouteId), cell: (b) => <select aria-label={`Default route of ${b.name}`} value={b.defaultRouteId ?? ''} onChange={(e) => patch(b.busId, { default_route_id: num(e.target.value) })}>{routeOptions}</select> },
-          { key: 'driver', label: 'Usual driver', value: (b) => nameOf(drivers, b.defaultDriverId), cell: (b) => <select aria-label={`Default driver of ${b.name}`} value={b.defaultDriverId ?? ''} onChange={(e) => patch(b.busId, { default_driver_id: num(e.target.value) })}>{driverOptions}</select> },
-          { key: 'now', label: 'Now', value: (b) => (b.trip ? `On a trip ${b.trip.driverName}` : 'Free'), cell: (b) => (b.trip ? <><span className={`pill ${b.online ? 'ok' : 'wait'}`}>{b.paused ? 'Paused' : 'On a trip'}</span> <span className="muted small">{nameOf(d.routes, b.routeId)} · {b.trip.driverName}</span></> : <span className="pill done">Free</span>) },
+          { key: 'driver', label: 'Usual driver', value: (b) => nameOf(drivers, b.defaultDriverId), short: (b) => nameOf(drivers, b.defaultDriverId), cell: (b) => <select aria-label={`Default driver of ${b.name}`} value={b.defaultDriverId ?? ''} onChange={(e) => patch(b.busId, { default_driver_id: num(e.target.value) })}>{driverOptions}</select> },
+          { key: 'now', label: 'Now', value: (b) => (b.trip ? `On a trip ${b.trip.driverName}` : 'Free'), short: (b) => (b.trip ? <span className={`pill ${b.online ? 'ok' : 'wait'}`}>{b.paused ? 'Paused' : 'On a trip'}</span> : 'Free'), cell: (b) => (b.trip ? <><span className={`pill ${b.online ? 'ok' : 'wait'}`}>{b.paused ? 'Paused' : 'On a trip'}</span> <span className="muted small">{nameOf(d.routes, b.routeId)} · {b.trip.driverName}</span></> : <span className="pill done">Free</span>) },
           { key: 'service', label: 'Next service', value: (b) => facts(b).serviceDue, cell: (b) => { const u = facts(b).serviceDue; return <span className="pills">{u == null ? <span className="muted">Not set</span> : endState(u)[0] === 'ok' ? day(u - 1) : <span className={`pill ${endState(u)[0]}`}>{day(u - 1)}</span>}{facts(b).blocked && <span className="pill bad">Trips blocked</span>}</span>; } },
           { key: 'status', label: 'Condition', value: (b) => b.status ?? '', cell: (b) => (
             <select aria-label={`Condition of ${b.name}`} value={b.status ?? ''} onChange={(e) => patch(b.busId, { status: e.target.value || null })}>
@@ -236,12 +237,14 @@ function People({ d, run }) {
       )}
       {media && <MediaModal title={media.name} kind="avatar" paper={media.role === 'driver' ? 'person_paper' : null} owner={media.id} id={faces.of(media.id)} onChange={faces.reload} onClose={() => setMedia(null)} />}
       <Table rows={role ? members.filter((u) => u.role === role) : members} rowKey={(u) => u.id} search="Search name, ID, email or phone" empty="Nobody yet."
+        phone={{ title: 'name', end: 'role', line: [(u) => u.email], pic: (u) => <Face name={u.name} id={faces.of(u.id)} />,
+          acts: (u) => <><To kind="person" id={u.id} className="button-link">Connections</To><button type="button" className="ghost small" onClick={() => setMedia(u)}>{u.role === 'driver' ? 'Picture and papers' : 'Picture'}</button></> }}
         tools={<div className="seg" role="group" aria-label="Role">{[['', 'All'], ['rider', 'Riders'], ['driver', 'Drivers']].map(([k, t]) => <button key={k} className={role === k ? 'on' : ''} aria-pressed={role === k} onClick={() => setRole(k)}>{t}</button>)}</div>}
         columns={[
-          { key: 'name', label: 'Name', value: (u) => `${u.name} ${u.email}`, cell: (u) => <span className="person"><button type="button" className="face-button" aria-label={u.role === 'driver' ? `Picture and papers of ${u.name}` : `Picture of ${u.name}`} onClick={() => setMedia(u)}><Face name={u.name} id={faces.of(u.id)} /></button><span><To kind="person" id={u.id}><strong>{u.name}</strong></To><small className="block muted">{u.email}</small>{u.role === 'driver' && <button type="button" className="link small" onClick={() => setMedia(u)}>Papers</button>}</span></span> },
+          { key: 'name', label: 'Name', wide: true, short: (u) => u.name, value: (u) => `${u.name} ${u.email}`, cell: (u) => <span className="person"><button type="button" className="face-button" aria-label={u.role === 'driver' ? `Picture and papers of ${u.name}` : `Picture of ${u.name}`} onClick={() => setMedia(u)}><Face name={u.name} id={faces.of(u.id)} /></button><span><To kind="person" id={u.id}><strong>{u.name}</strong></To><small className="block muted">{u.email}</small>{u.role === 'driver' && <button type="button" className="link small" onClick={() => setMedia(u)}>Papers</button>}</span></span> },
           { key: 'memberId', label: 'ID' },
           { key: 'phone', label: 'Phone', cell: (u) => <Cell key={u.phone} type="tel" placeholder="Add number" value={u.phone} label={`Phone of ${u.name}`} save={(phone) => patch(u, { phone })} /> },
-          { key: 'role', label: 'Role', cell: (u) => (
+          { key: 'role', label: 'Role', short: (u) => (u.role === 'driver' ? 'Driver' : u.priority ? 'Priority rider' : 'Rider'), cell: (u) => (
             <select aria-label={`Role of ${u.name}`} value={u.role} onChange={(e) => { const next = e.target.value; if (next === 'admin') setPromote(u); else patch(u, { role: next }, `Make ${u.email} a ${next}?`); /* the list shows the old role again before the answer */ }}>
               <option value="rider">Rider</option><option value="driver">Driver</option>{place.company && <option value="admin">Take into the team…</option>}
             </select>) },

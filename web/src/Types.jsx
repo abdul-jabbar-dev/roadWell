@@ -25,7 +25,7 @@ export default function Types({ types, buses, reload, go }) {
   const act = async (fn) => { setBusy(true); setError(''); try { await fn(); await reload(); } catch (e) { setError(e.message); } setBusy(false); };
   return (
     <div className="page wide-page">
-      <header className="head"><div><h1>Transport types</h1><p><button className="link" onClick={() => go('transport')}>Vehicles</button> · The type decides what a trip asks for.</p></div>{company && <button onClick={() => setEdit({})}>Add type</button>}</header>
+      <header className="head"><div><h1>Transport types</h1><p><button className="link" onClick={() => go('transport')}>Vehicles</button><span className="hint"> · The type decides what a trip asks for.</span></p></div>{company && <button onClick={() => setEdit({})}>Add type</button>}</header>
       {error && <div className="error" role="alert">{error}</div>}
       <div className="kinds">
         {ABOUT.map(([k, icon, text, list]) => <section className="box" key={k}><h2><i className={`kind ${k}`}><Icon name={icon} /></i> {k === 'parcel' ? 'Parcel or cargo' : CATEGORY[k][1]}</h2><p className="muted">{text}</p><ul>{list.filter((l) => costs || l !== 'Cash on delivery').map((l) => <li key={l}>{l}</li>)}</ul></section>)}
@@ -33,11 +33,11 @@ export default function Types({ types, buses, reload, go }) {
       <p className="muted small">All types have live location, routes, history and a driver.</p>
       {types && !types.length && company && <div className="empty"><strong>No types yet</strong><p className="muted">Start with the usual ones: bus, minibus, microbus, pickup, covered van and a bus with parcels. You can change them.</p><button disabled={busy} onClick={() => act(() => api('/admin/types/usual', { method: 'POST' }))}>Add the usual types</button></div>}
       {types?.length > 0 && (
-        <Table rows={types} rowKey={(t) => t.id} columns={[
-          { key: 'name', label: 'Type', cell: (t) => <To kind="type" id={t.id}><strong>{t.name}</strong></To> },
+        <Table rows={types} rowKey={(t) => t.id} phone={{ title: 'name', end: 'category', line: ['capacity', 'vehicles', (t) => t.status !== 'active' && 'Draft'], acts: (t) => <To kind="type" id={t.id} className="button-link">Connections</To> }} columns={[
+          { key: 'name', label: 'Type', wide: true, short: (t) => t.name, cell: (t) => <To kind="type" id={t.id}><strong>{t.name}</strong></To> },
           { key: 'category', label: 'Category', cell: (t) => <span className={`pill ${CATEGORY[t.category][0]}`}>{CATEGORY[t.category][1]}</span> },
           { key: 'capacity', label: 'Capacity', value: capacityOf },
-          { key: 'vehicles', label: 'Vehicles', value: (t) => buses.filter((b) => b.typeId === t.id).length },
+          { key: 'vehicles', label: 'Vehicles', wide: true, short: (t) => { const n = buses.filter((b) => b.typeId === t.id).length; return `${n} ${n === 1 ? 'vehicle' : 'vehicles'}`; }, value: (t) => buses.filter((b) => b.typeId === t.id).length },
           { key: 'needs', label: 'Uses', value: (t) => t.needs.filter((n) => costs || n !== 'cod').map((n) => NEEDS[n][0]).join(', ') || 'Counting only' },
           { key: 'status', label: 'Status', cell: (t) => <span className={`pill ${t.status === 'active' ? 'ok' : 'done'}`}>{t.status === 'active' ? 'Active' : 'Draft'}</span> },
           ...(company ? [{ key: 'x', label: '', cell: (t) => <span className="row"><button className="ghost small" onClick={() => setEdit(t)}>Edit</button><button className="ghost small" aria-label={`Delete ${t.name}`} onClick={() => setDel(t)}>✕</button></span> }] : []),

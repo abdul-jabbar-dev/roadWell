@@ -34,8 +34,9 @@ function Receipt({ id, title }) {
 export const Delay = ({ sec }) => (sec == null ? <span className="muted">Not known</span> : <span className={`pill ${sec > 120 ? 'wait' : 'ok'}`}>{fmtDelay(sec)}</span>);
 export const vendorTrips = [
   { key: 'at', label: 'Date', value: (t) => t.startAt, cell: (t) => <strong>{day(t.startAt)}</strong> }, { key: 'route', label: 'Route' }, { key: 'bus', label: 'Bus' }, { key: 'driver', label: 'Driver' },
-  { key: 'km', label: 'Distance', value: (t) => t.km || null, cell: (t) => (t.km ? `${t.km} km` : '—') }, { key: 'delay', label: 'Timetable', cell: (t) => <Delay sec={t.delay} /> },
+  { key: 'km', label: 'Distance', value: (t) => t.km || null, cell: (t) => (t.km ? `${t.km} km` : '—') }, { key: 'delay', label: 'Timetable', cell: (t) => (t.delay == null ? '—' : <Delay sec={t.delay} />) },
 ];
+export const vendorTripsPhone = { title: 'route', end: 'at', line: ['bus', 'driver'] };
 /** What one vendor did in a month. The same card is on the vendor's own page. */
 export function Scorecard({ v }) {
   const { costs } = useOrg(), over = v.percent != null && v.percent >= v.target;
@@ -44,7 +45,7 @@ export function Scorecard({ v }) {
       <div className="figures">
         <div><span>On time</span><strong>{v.percent == null ? '—' : `${v.percent}%`}</strong><small className={v.percent == null ? '' : over ? 'good' : 'low'}>{v.percent == null ? 'No trip measured' : over ? 'Reaches the target' : `Below the target of ${v.target}%`}</small></div>
         <div><span>Breakdowns</span><strong>{v.broken}</strong><small>this month</small></div>
-        <div><span>Missed trips</span><strong>{v.missed}</strong><small>of {v.trips + v.missed}</small></div>
+        <div><span>Missed trips</span><strong>{v.missed}</strong><small className="keep">of {v.trips + v.missed}</small></div>
         <div><span>Average delay</span><strong>{v.delaySec == null ? '—' : `${Math.round(v.delaySec / 60)} min`}</strong><small>per trip</small></div>
       </div>
       {v.percent != null && <div className="meter"><div><span>On time against the target ({v.target}%)</span><b>{v.percent}%</b></div><div className="track" role="img" aria-label={`${v.percent}% on time, target ${v.target}%`}><i style={{ width: `${v.percent}%` }} /><u style={{ left: `${v.target}%` }} /></div></div>}
@@ -67,7 +68,7 @@ export function Vendors({ go }) {
   ]));
   return (
     <div className="page wide-page">
-      <header className="head"><div><h1>Vendors</h1><p>Buses that you hire, and how well they run.</p></div><div className="row tools"><MonthSelect value={month} onChange={setMonth} />{vendors.length > 0 && <button className="ghost" onClick={save}>{costs ? 'Export for billing' : 'Export CSV'}</button>}{place.company && <button onClick={() => setForm({})}>Add a vendor</button>}</div></header>
+      <header className="head"><div><h1>Vendors</h1><p className="hint">Buses that you hire, and how well they run.</p></div><div className="row tools"><MonthSelect value={month} onChange={setMonth} />{vendors.length > 0 && <button className="ghost" onClick={save}>{costs ? 'Export for billing' : 'Export CSV'}</button>}{place.company && <button onClick={() => setForm({})}>Add a vendor</button>}</div></header>
       {error && <div className="error" role="alert">{error}</div>}
       {data && !v && <div className="empty"><strong>No vendor yet</strong><p className="muted">{place.company ? 'Add the companies that you hire buses from. Then choose the vendor of each bus under Transport.' : 'A company admin adds the companies that buses are hired from.'}</p></div>}
       {v && <>
@@ -79,7 +80,7 @@ export function Vendors({ go }) {
             {!v.buses && <p className="muted">No bus belongs to this vendor{place.branch ? ' in this branch' : ''}. <button className="link" onClick={() => go('transport')}>Choose it under Transport</button></p>}
           </section>
         </div>
-        <Table key={v.id} rows={v.list} rowKey={(t) => t.id} columns={vendorTrips} search="Search route, bus or driver" empty={`No finished trip in ${monthName(month)}.`} />
+        <Table key={v.id} rows={v.list} rowKey={(t) => t.id} columns={vendorTrips} phone={vendorTripsPhone} search="Search route, bus or driver" empty={`No finished trip in ${monthName(month)}.`} />
       </>}
       {place.company && v && <p className="muted small">A vendor can have its own login, which shows only its own buses, drivers and trips. <button className="link" onClick={() => go('team')}>Make it under Team</button></p>}
       {form && <VendorForm vendor={form.id ? form : null} onClose={() => setForm(null)} onDone={async (id) => { setForm(null); if (id) setChosen(id); await reload(); }} />}
@@ -128,7 +129,7 @@ export function Fuel() {
   const percent = (b) => `${b.over > 0 ? '+' : ''}${Math.round(b.over * 100)}%`;
   return (
     <div className="page wide-page">
-      <header className="head"><div><h1>Fuel check</h1><p>Fuel that was filled, against the distance that the phones measured.</p></div><div className="row tools"><select aria-label="Period" value={days} onChange={(e) => setDays(Number(e.target.value))}>{[7, 30, 90].map((n) => <option key={n} value={n}>Last {n} days</option>)}</select><button disabled={!list.length} onClick={() => setAdding(true)}>Write down fuel</button></div></header>
+      <header className="head"><div><h1>Fuel check</h1><p className="hint">Fuel that was filled, against the distance that the phones measured.</p></div><div className="row tools"><select aria-label="Period" value={days} onChange={(e) => setDays(Number(e.target.value))}>{[7, 30, 90].map((n) => <option key={n} value={n}>Last {n} days</option>)}</select><button disabled={!list.length} onClick={() => setAdding(true)}>Write down fuel</button></div></header>
       {error && <div className="error" role="alert">{error}</div>}
       <div className="sides even">
         <section className="box">
@@ -149,12 +150,12 @@ export function Fuel() {
           <p className="muted small">A tank that was filled just now looks like too much, above all over a few days. Look at 30 days before you ask the driver.</p>
         </section>
       </div>
-      <Table rows={buses} rowKey={(b) => b.id} columns={[
+      <Table rows={buses} rowKey={(b) => b.id} phone={{ title: 'name', end: 'check', line: ['km', 'litres'] }} columns={[
         { key: 'name', label: 'Bus', cell: (b) => <strong>{b.name}</strong> }, { key: 'km', label: 'Distance', cell: (b) => `${Math.round(b.km)} km` }, { key: 'litres', label: 'Filled', cell: (b) => litres(b.litres) }, { key: 'expected', label: 'Expected', cell: (b) => (b.expected == null ? '—' : litres(b.expected)) },
         { key: 'cost', label: 'Paid', cell: (b) => taka(b.cost) }, { key: 'check', label: 'Check', value: (b) => CHECK[b.check][1], cell: (b) => <span className={`pill ${CHECK[b.check][0]}`}>{CHECK[b.check][1]}</span> },
       ]} />
       <h2 className="gap">Entries</h2>
-      <Table rows={data?.logs ?? []} rowKey={(l) => l.id} search="Search a bus or person" empty="No fuel written down. Drivers can do it on their own screen." columns={[
+      <Table rows={data?.logs ?? []} rowKey={(l) => l.id} search="Search a bus or person" empty="No fuel written down. Drivers can do it on their own screen." phone={{ title: 'bus', end: 'cost', line: ['at', 'litres'] }} columns={[
         { key: 'at', label: 'Date', cell: (l) => <strong>{day(l.at)}</strong> }, { key: 'bus', label: 'Bus' }, { key: 'litres', label: 'Fuel', cell: (l) => litres(l.litres) }, { key: 'cost', label: 'Paid', cell: (l) => taka(l.cost) }, { key: 'odometer', label: 'Odometer', cell: (l) => (l.odometer == null ? '—' : `${l.odometer} km`) }, { key: 'by', label: 'Written by' }, { key: 'file', label: 'Picture', value: (l) => (l.file ? 1 : 0), cell: (l) => <Receipt id={l.file} title={`${litres(l.litres)}, ${taka(l.cost)}, ${l.bus}`} /> },
         { key: 'x', label: '', cell: (l) => <button className="ghost small" aria-label={`Delete the fuel of ${l.bus}, ${day(l.at)}`} onClick={() => setAsk(l)}>✕</button> },
       ]} />
@@ -204,7 +205,7 @@ export function Cost() {
   const save = () => download(`trip-cost-${month}.csv`, csv([['Route', 'Trips', 'Cost per trip (BDT)', 'Billed per trip (BDT)', 'Margin %'], ...data.routes.map((r) => [name(r), r.trips, perTrip(r), r.bill ?? '', margin(r) == null ? '' : Math.round(margin(r) * 100)]), [], ['Cost', 'BDT'], ...kinds.map((k) => [KIND[k], Math.round(data.kinds[k])])]));
   return (
     <div className="page wide-page">
-      <header className="head"><div><h1>Trip cost</h1><p>What the trips of a month cost, and what is left of the price.</p></div><div className="row tools"><MonthSelect value={month} onChange={setMonth} />{data?.trips > 0 && <button className="ghost" onClick={save}>Export CSV</button>}<button disabled={!list.length} onClick={() => setAdding(true)}>Write down a cost</button></div></header>
+      <header className="head"><div><h1>Trip cost</h1><p className="hint">What the trips of a month cost, and what is left of the price.</p></div><div className="row tools"><MonthSelect value={month} onChange={setMonth} />{data?.trips > 0 && <button className="ghost" onClick={save}>Export CSV</button>}<button disabled={!list.length} onClick={() => setAdding(true)}>Write down a cost</button></div></header>
       {error && <div className="error" role="alert">{error}</div>}
       <div className="figures">
         <div><span>Total cost</span><strong>{data ? taka(data.total) : '—'}</strong><small>{data && many(data.trips, 'trip')}</small></div>
@@ -219,13 +220,13 @@ export function Cost() {
           {data.loose > 0 && <p className="muted small">{taka(data.loose)} is for buses that made no trip this month. It is in the total, but in no route.</p>}
         </section>
       )}
-      <Table rows={data?.routes ?? []} rowKey={(r) => r.id ?? 0} empty={data ? `No finished trip in ${monthName(month)}.` : 'Loading…'} columns={[
-        { key: 'name', label: 'Route', value: name, cell: (r) => <strong>{name(r)}</strong> }, { key: 'trips', label: 'Trips' }, { key: 'per', label: 'Cost per trip', value: perTrip, cell: (r) => taka(perTrip(r)) },
+      <Table rows={data?.routes ?? []} rowKey={(r) => r.id ?? 0} empty={data ? `No finished trip in ${monthName(month)}.` : 'Loading…'} phone={{ title: 'name', end: 'margin', line: ['trips', 'per'] }} columns={[
+        { key: 'name', label: 'Route', value: name, cell: (r) => <strong>{name(r)}</strong> }, { key: 'trips', label: 'Trips', wide: true, short: (r) => many(r.trips, 'trip') }, { key: 'per', label: 'Cost per trip', wide: true, short: (r) => `${taka(perTrip(r))} each`, value: perTrip, cell: (r) => taka(perTrip(r)) },
         { key: 'bill', label: 'Billed per trip (৳)', cell: (r) => (r.id ? <Cell key={r.bill} type="number" min="0" placeholder="Not set" value={r.bill == null ? '' : String(r.bill)} label={`Billed per trip on ${name(r)}`} save={async (v) => { try { await api(`/admin/routes/${r.id}/bill`, { method: 'PUT', body: { bill: v === '' ? null : Number(v) } }); await reload(); } catch (e) { setError(e.message); } }} /> : '—') },
         { key: 'margin', label: 'Margin', value: margin, cell: (r) => { const m = margin(r); return m == null ? '—' : <span className={`pill ${m < 0 ? 'bad' : m < 0.05 ? 'wait' : 'ok'}`}>{m > 0 && '+'}{Math.round(m * 100)}%</span>; } },
       ]} />
       <p className="muted small">The costs of a bus are divided over its trips by distance. Fuel comes from the fuel check, vendor rent from the price per trip.</p>
-      {data?.costs.length > 0 && <Table rows={data.costs} rowKey={(c) => c.id} columns={[
+      {data?.costs.length > 0 && <Table rows={data.costs} rowKey={(c) => c.id} phone={{ title: 'kind', end: 'amount', line: ['at', 'bus'] }} columns={[
         { key: 'at', label: 'Date', cell: (c) => <strong>{day(c.at)}</strong> }, { key: 'bus', label: 'Bus' }, { key: 'kind', label: 'What for', value: (c) => KIND[c.kind] }, { key: 'amount', label: 'Amount', cell: (c) => taka(c.amount) }, { key: 'note', label: 'Note', value: (c) => c.note || null }, { key: 'by', label: 'Written by' }, { key: 'file', label: 'Picture', value: (c) => (c.file ? 1 : 0), cell: (c) => <Receipt id={c.file} title={`${KIND[c.kind]}, ${taka(c.amount)}, ${c.bus}`} /> },
         { key: 'x', label: '', cell: (c) => <button className="ghost small" aria-label={`Delete ${KIND[c.kind]} of ${c.bus}`} onClick={() => setAsk(c)}>✕</button> },
       ]} />}
@@ -247,18 +248,18 @@ export function Compliance({ go }) {
   const act = async (path, body) => { setError(''); try { await api(path, { method: 'PATCH', body }); await reload(); } catch (e) { setError(e.message); } };
   return (
     <div className="page wide-page">
-      <header className="head"><div><h1>Compliance</h1><p>Papers of buses and drivers, services, and driver access that ends.</p></div></header>
+      <header className="head"><div><h1>Compliance</h1><p className="hint">Papers of buses and drivers, services, and driver access that ends.</p></div></header>
       {error && <div className="error" role="alert">{error}</div>}
       <div className="figures">
         <div className={count(0, now) ? 'alarm' : ''}><span>Ended</span><strong>{data ? count(0, now) : '—'}</strong></div>
         <div className={count(now, now + 7 * DAY) ? 'warn' : ''}><span>Ends within 7 days</span><strong>{data ? count(now, now + 7 * DAY) : '—'}</strong></div>
         <div><span>Good for longer</span><strong>{data ? count(now + 7 * DAY, Infinity) : '—'}</strong></div>
       </div>
-      <Table rows={all ? items : soon} rowKey={(x) => x.key} search="Search a paper, bus or person" empty={data ? 'Nothing ends within 30 days.' : 'Loading…'}
+      <Table rows={all ? items : soon} rowKey={(x) => x.key} search="Search a paper, bus or person" phone={{ title: 'title', end: (x) => { const [tone, text] = endState(x.until); return <span className={`pill ${tone}`}>{text}</span>; }, line: ['name', 'until', (x) => x.blocked && 'Trips blocked'] }} empty={data ? 'Nothing ends within 30 days.' : 'Loading…'}
         tools={<div className="seg" role="group" aria-label="Which">{[[false, 'Within 30 days'], [true, 'All']].map(([k, t]) => <button key={t} className={all === k ? 'on' : ''} aria-pressed={all === k} onClick={() => setAll(k)}>{t}</button>)}</div>}
         columns={[
           { key: 'title', label: 'What', cell: (x) => <strong>{x.title}</strong> }, { key: 'name', label: 'Of' }, { key: 'until', label: 'Last day', cell: (x) => day(x.until - 1) },
-          { key: 'state', label: 'Status', value: (x) => x.until, cell: (x) => { const [tone, text] = endState(x.until); return <span className="pills"><span className={`pill ${tone}`}>{text}</span>{x.blocked && <span className="pill done">Trips blocked</span>}</span>; } },
+          { key: 'state', label: 'Status', wide: true, value: (x) => x.until, cell: (x) => { const [tone, text] = endState(x.until); return <span className="pills"><span className={`pill ${tone}`}>{text}</span>{x.blocked && <span className="pill done">Trips blocked</span>}</span>; } },
           { key: 'x', label: '', cell: (x) => (
             <span className="pills">
               {'blocked' in x && (x.blocked || x.until <= now + 7 * DAY) && <button className="ghost small" onClick={() => act(`/admin/buses/${x.id}`, { blocked: !x.blocked })}>{x.blocked ? 'Allow trips' : 'Block trips'}</button>}

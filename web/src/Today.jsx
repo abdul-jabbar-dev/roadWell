@@ -146,7 +146,7 @@ export default function Today({ go, onTrip, onMap, onTell }) {
             return (
               <button className="live-row" key={b.busId} onClick={() => onMap(b)}>
                 <span><strong>{lineOf(b)?.name ?? b.trip.title ?? 'Trip'}</strong><small><Presence bus={b} /> · {b.name}{b.waiting ? '' : stop ? ` · next ${stop.name}` : ''}{b.trip.seats ? ` · ${b.trip.seats.free} seats free` : ''}{b.trip.load ? ` · ${b.trip.load.parcels - b.trip.load.delivered} to deliver` : ''}</small></span>
-                <b>{stop ? fmtEta(stop.seconds) : '—'}</b>
+                <b className={stop ? undefined : 'none'}>{stop ? fmtEta(stop.seconds) : '—'}</b>
                 {isBroken(b) ? <StatusPill bus={b} /> : <span className={`pill ${tripTone(b)}`}>{tripStatus(b)}</span>}
               </button>
             );

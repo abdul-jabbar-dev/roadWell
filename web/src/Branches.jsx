@@ -4,6 +4,7 @@ import { api } from './api.js';
 import { usePlace } from './place.jsx';
 import { useLiveBuses } from './useLiveBuses.jsx';
 import { useGet } from './useGet.js';
+import { useOpenInSight } from './Tabs.jsx';
 import Calendar from './Calendar.jsx';
 import Modal from './Modal.jsx';
 import ConfirmModal from './ConfirmModal.jsx';
@@ -18,7 +19,7 @@ export default function Branches({ open, reload }) {
   const [adding, setAdding] = useState(false);
   return (
     <div className="page wide-page">
-      <header className="head"><div><h1>Branches</h1><p>Each branch has its own routes, buses, drivers and riders. Open one to work in it.</p></div><button onClick={() => setAdding(true)}>New branch</button></header>
+      <header className="head"><div><h1>Branches</h1><p className="hint">Each branch has its own routes, buses, drivers and riders. Open one to work in it.</p></div><button onClick={() => setAdding(true)}>New branch</button></header>
       {!branches.length && <div className="empty"><strong>You have no branches</strong><p className="muted">You need none for one location. Make them when each depot, campus or factory has its own buses and its own manager.</p></div>}
       {branches.length > 0 && (
         <div className="rows">
@@ -88,7 +89,7 @@ const SECTIONS = [['Configuration', [['general', 'General'], ['holidays', 'Holid
 export function BranchSettings({ sub, go, reload, leave }) {
   const { branch, company } = usePlace();
   const { list } = useLiveBuses();
-  const at = SECTIONS.some(([, items]) => items.some(([id]) => id === sub)) ? sub : 'general';
+  const at = SECTIONS.some(([, items]) => items.some(([id]) => id === sub)) ? sub : 'general', nav = useOpenInSight(at);
   const [f, setF] = useState({ name: branch.name, code: branch.code, address: branch.address });
   const team = useGet(company && at === 'members' ? '/admin/team' : null).data, fleet = useGet(at === 'vendors' ? '/admin/fleet' : null).data;
   const [err, setErr] = useState('');
@@ -105,7 +106,7 @@ export function BranchSettings({ sub, go, reload, leave }) {
     <div className="page wide-page">
       <header className="head"><div><h1>Branch settings</h1><p>{branch.name}</p></div></header>
       <div className="settings">
-        <nav aria-label="Settings">{SECTIONS.map(([title, items]) => <div key={title}><h3>{title}</h3>{items.map(([id, text]) => <button key={id} className={at === id ? 'on' : ''} aria-current={at === id ? 'page' : undefined} onClick={() => go(`settings/${id}`)}>{text}</button>)}</div>)}</nav>
+        <nav ref={nav} aria-label="Settings">{SECTIONS.map(([title, items]) => <div key={title}><h3>{title}</h3>{items.map(([id, text]) => <button key={id} className={at === id ? 'on' : ''} aria-current={at === id ? 'page' : undefined} onClick={() => go(`settings/${id}`)}>{text}</button>)}</div>)}</nav>
         <div className="settings-body">
           {err && <div className="error" role="alert">{err}</div>}
           {at === 'general' && <form className="box builder" onSubmit={async (e) => { e.preventDefault(); setSaved(await patch(f)); }}>

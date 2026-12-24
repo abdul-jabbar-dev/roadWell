@@ -19,7 +19,7 @@ export default function OrgSettings({ user, refresh }) {
   const patch = async (body) => { setErr(''); setSaved(false); try { await api('/admin/org', { method: 'PATCH', body }); await Promise.all([load(), refresh()]); return true; } catch (e) { setErr(e.message); return false; } };
   return (
     <div className="page wide-page narrow">
-      <header className="head"><div><h1>Settings</h1><p>For the whole organization</p></div></header>
+      <header className="head"><div><h1>Settings</h1><p className="hint">For the whole organization</p></div></header>
       {err && <div className="error" role="alert">{err}</div>}
       <form className="box builder" onSubmit={async (e) => { e.preventDefault(); setSaved(await patch({ name })); }}>
         <h2>General</h2>

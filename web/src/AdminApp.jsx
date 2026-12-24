@@ -11,6 +11,7 @@ import { PlaceContext, makePlace, usePlace } from './place.jsx';
 import { MyFace, Pic } from './media.jsx';
 import { ChangePassword } from './Password.jsx';
 import Icon, { Mark } from './icons.jsx';
+import { isPhone, usePhone } from './usePhone.js';
 import Admin from './Admin.jsx';
 import Today from './Today.jsx';
 import LiveMap from './LiveMap.jsx';
@@ -35,7 +36,6 @@ const PLACE = [
 ];
 const PAGES = [...PLACE.filter(Boolean), { id: 'item', need: 'view' }]; // the page of one thing is reached by links only
 const COMPANY_PAGES = new Set(['branches', 'team', 'permissions', 'billing', 'org']);
-const PHONE = 760;
 
 // The address keeps the place and the page, so reload and the back button work: #/branches, #/all/trips, #/3/today
 const readHash = () => {
@@ -89,14 +89,14 @@ function Shell({ user, at, reload, refresh, onLogout }) {
   const [focus, setFocus] = useState(null); // trip to show on the map
   const [prefill, setPrefill] = useState(null); // what a new trip starts with
   const [formKey, setFormKey] = useState(0);
-  const [open, setOpen] = useState(() => window.innerWidth > PHONE);
-  const [searching, setSearching] = useState(false);
+  const [open, setOpen] = useState(() => !isPhone());
+  const [searching, setSearching] = useState(false), phone = usePhone();
   const [tell, setTell] = useState(null); // trip whose driver gets a message
   useEffect(() => { if (version) { reload(); refresh().catch(() => {}); } }, [version, reload, refresh]);
 
   const inCompany = at.place === null;
   const { branches, company, can, id } = place;
-  const to = (hash) => { window.location.hash = hash; if (window.innerWidth <= PHONE) setOpen(false); };
+  const to = (hash) => { window.location.hash = hash; if (isPhone()) setOpen(false); };
   const go = (page) => to(COMPANY_PAGES.has(page) ? `/${page}` : `/${id}/${page}`);
   const enter = (branch) => to(`/${branch}/${inCompany || at.page === 'settings' ? 'today' : at.page}`);
   const newTrip = (start = null) => { setPrefill(start); setFormKey((n) => n + 1); to(`/${id}/trips/new`); };
@@ -133,7 +133,7 @@ function Shell({ user, at, reload, refresh, onLogout }) {
               </select>
             </label>
           ) : <button className="crumb place" onClick={() => go('today')}><Icon name="place" /><strong>{placeName}</strong></button>}
-        {can('trips') && !inCompany && <button className="outline start" onClick={() => newTrip()}>Start a trip</button>}
+        {can('trips') && !inCompany && <button className="outline start" onClick={() => newTrip()} aria-label="Start a trip">{phone ? '+ Trip' : 'Start a trip'}</button>}
         <span className="grow" />
         {!inCompany && <OnlineCount onClick={() => go('map')} />}
         <button className="ghost find" onClick={() => setSearching(true)} aria-label="Search"><Icon name="search" size={16} /><span>Search</span><kbd>Ctrl K</kbd></button>

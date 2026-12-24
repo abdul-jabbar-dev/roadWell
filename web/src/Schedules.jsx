@@ -75,7 +75,7 @@ function Plans({ go }) {
 
   return (
     <div className="page wide-page">
-      <header className="head"><div><h1>Schedules</h1><p>Trips that repeat. They start by themselves half an hour before they leave.</p></div>{edit && <button disabled={!routes.length} onClick={() => setForm({})}>New schedule</button>}</header>
+      <header className="head"><div><h1>Schedules</h1><p className="hint">Trips that repeat. They start by themselves half an hour before they leave.</p></div>{edit && <button disabled={!routes.length} onClick={() => setForm({})}>New schedule</button>}</header>
       {error && <div className="error" role="alert">{error}</div>}
       <div className="figures">
         <div><span>Active schedules</span><strong>{data ? plans.filter((p) => p.status === 'active').length : '—'}</strong></div>
@@ -99,16 +99,17 @@ function Plans({ go }) {
         </section>
       )}
       {missed.length > 0 && <div className="error">Missed today: {missed.map((r) => `${r.name}, ${fmtTime(r.startAt)}${r.note ? ` (${r.note})` : ''}`).join('; ')}</div>}
-      <Table rows={plans} rowKey={(p) => p.id} search="Search a schedule, route or bus" empty={data ? 'No schedule yet. Make one for every trip that repeats.' : 'Loading…'} onRow={edit ? setForm : undefined}
+      <Table rows={plans} rowKey={(p) => p.id} search="Search a schedule, route or bus" empty={data ? 'No schedule yet. Make one for every trip that repeats.' : 'Loading…'} onRow={edit ? setForm : undefined} rowLabel="Change"
+        phone={{ title: 'name', end: (p) => { const [tone, text] = ready(p); return <span className={`pill ${tone}`}>{text}</span>; }, line: ['departure', 'days', 'route'] }}
         columns={[
           { key: 'name', label: 'Schedule', cell: (p) => <strong>{p.name}</strong> },
-          { key: 'route', label: 'Route', value: (p) => route(p.routeId)?.name, cell: (p) => <span>{route(p.routeId)?.name ?? '—'}<small className="block muted">{p.direction === 'outgoing' ? 'From base' : 'To base'}</small></span> },
+          { key: 'route', label: 'Route', short: (p) => route(p.routeId)?.name, value: (p) => route(p.routeId)?.name, cell: (p) => <span>{route(p.routeId)?.name ?? '—'}<small className="block muted">{p.direction === 'outgoing' ? 'From base' : 'To base'}</small></span> },
           { key: 'bus', label: 'Transport and driver', value: (p) => `${bus(p.busId)?.name ?? 'Pick per trip'} ${driverOf(p)?.name ?? ''} ${facts(p.busId)?.vendor ?? ''}`, cell: (p) => {
             const d = driverOf(p), vendor = facts(p.busId)?.vendor;
             return <span>{bus(p.busId)?.name ?? 'Pick per trip'} · {d?.name ?? (vendor ? 'Vendor chooses' : 'Pick per trip')} <span className="tag plain">{vendor ?? (d ? (d.driverType === 'permanent' ? 'Own driver' : DRIVER_TYPE[d.driverType]) : 'Open')}</span></span>;
           } },
           { key: 'days', label: 'Repeat', value: (p) => daysText(p.days) },
-          { key: 'departure', label: 'Time', cell: (p) => <strong>{clock(p.departure)}</strong> },
+          { key: 'departure', label: 'Time', wide: true, short: (p) => clock(p.departure), cell: (p) => <strong>{clock(p.departure)}</strong> },
           { key: 'next', label: 'Next run', value: (p) => p.next ?? Infinity, cell: (p) => { const [tone, text] = ready(p); return <span className="pills">{p.next && <span className="muted">{when(p.next)}</span>}<span className={`pill ${tone}`}>{text}</span></span>; } },
         ]} />
       <p className="muted small">Twelve hours before it leaves, each run appears above, so there is time to find a driver. Nothing drives on a holiday.{place.can('branch') && place.branch && <> <button className="link" onClick={() => go('settings/holidays')}>Holidays</button></>}</p>

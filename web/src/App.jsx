@@ -8,6 +8,7 @@ import Dashboard from './Dashboard.jsx';
 import Gate from './Gate.jsx';
 import { FromEmail, ChangePassword } from './Password.jsx';
 import Icon, { Mark } from './icons.jsx';
+import { isPhone } from './usePhone.js';
 import { MyFace, Pic } from './media.jsx';
 import { LiveProvider } from './useLiveBuses.jsx';
 import { useLang } from './guestWords.js';
@@ -33,7 +34,7 @@ export default function App() {
   const [door, setDoor] = useState(isApp ? 'login' : null); // the installed app has no use for the public page
   const [link, setLink] = useState(!!auth.link); // opened from an email
   const [trial, setTrial] = useState(false); // came to start an organization, not to join one
-  const [open, setOpen] = useState(() => window.innerWidth > 760);
+  const [open, setOpen] = useState(() => !isPhone());
   const [lang, otherLang] = useLang(), words = user?.role === 'driver' ? DRIVER_WORDS[lang] : null; // only drivers read Bangla here
 
   // What was saved at login can be old: the role, the organization and whether it is paid are asked again.
@@ -72,7 +73,7 @@ export default function App() {
   const current = page ?? menu[0]?.[0];
   const go = (p) => {
     setPage(p);
-    if (window.innerWidth <= 760) setOpen(false);
+    if (isPhone()) setOpen(false);
   };
 
   const showOnMap = (trip) => { setFocus({ busId: trip.active ? trip.busId : null, routeId: trip.routeId }); go('map'); };

@@ -12,6 +12,7 @@ export const paymentColumns = [
   { key: 'from', label: 'For', cell: (p) => `${day(p.from)} – ${lastDay(p.until)}` },
   { key: 'buses', label: 'Buses' },
 ];
+export const paymentPhone = { title: 'amount', end: 'at', line: ['method', 'from'] };
 
 /** What a customer's admin sees: the plan, what to pay, and what was paid. Also shown when the service has stopped. */
 export default function Billing() {
@@ -37,7 +38,7 @@ export default function Billing() {
         {receipts.error && <div className="error" role="alert">{receipts.error}</div>}
         <FileList files={receipts.list} />
       </section>
-      <Table rows={b.payments} rowKey={(p) => p.id} empty="No payments yet." columns={paymentColumns} />
+      <Table rows={b.payments} rowKey={(p) => p.id} empty="No payments yet." columns={paymentColumns} phone={paymentPhone} />
     </>
   );
 }

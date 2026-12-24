@@ -57,7 +57,7 @@ export default function ShiftEta({ go }) {
             <u style={{ left: x(start) }} />
           </div>
         </section>
-        <Table rows={rows} rowKey={(r) => r.trip.id} columns={[
+        <Table rows={rows} rowKey={(r) => r.trip.id} phone={{ title: 'bus', end: 'state', line: ['eta', 'route'] }} columns={[
           { key: 'bus', label: 'Bus', value: (r) => r.trip.busName, cell: (r) => <strong>{r.trip.busName}</strong> },
           { key: 'route', label: 'Route', value: (r) => r.trip.routeName }, { key: 'driver', label: 'Driver', value: (r) => r.trip.driverName },
           { key: 'aboard', label: 'On board', value: (r) => aboard(r.bus) },

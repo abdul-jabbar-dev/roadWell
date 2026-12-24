@@ -8,6 +8,7 @@ import Table from './Table.jsx';
 import { Face, useFiles } from './media.jsx';
 import Modal from './Modal.jsx';
 import ConfirmModal from './ConfirmModal.jsx';
+import { usePhone } from './usePhone.js';
 import { LEVEL, ABOUT, MATRIX, COLUMNS } from './roles.js';
 
 export default function Team({ go }) {
@@ -29,13 +30,13 @@ export default function Team({ go }) {
 
   return (
     <div className="page wide-page">
-      <header className="head"><div><h1>Team and roles</h1><p>{team ? `${team.length} ${team.length === 1 ? 'person' : 'people'}. ` : ''}A company admin works in every branch, the others only in theirs, a vendor only sees its own buses. <button className="link" onClick={() => go('permissions')}>See permissions</button></p></div><button onClick={() => { setDone(''); setForm({}); }}>Add person</button></header>
+      <header className="head"><div><h1>Team and roles</h1><p>{team ? `${team.length} ${team.length === 1 ? 'person' : 'people'}. ` : ''}<span className="hint">A company admin works in every branch, the others only in theirs, a vendor only sees its own buses. </span><button className="link" onClick={() => go('permissions')}>See permissions</button></p></div><button onClick={() => { setDone(''); setForm({}); }}>Add person</button></header>
       {err && <div className="error" role="alert">{err}</div>}
       {done && <div className="summary" role="status">{done}</div>}
-      <Table rows={shown} rowKey={(p) => p.id} search="Search name or email" empty={team ? 'Nobody here.' : 'Loading…'}
+      <Table rows={shown} rowKey={(p) => p.id} phone={{ title: 'name', end: 'level', line: [(p) => p.email], pic: (p) => <Face name={p.name} id={faces.of(p.id)} /> }} search="Search name or email" empty={team ? 'Nobody here.' : 'Loading…'}
         tools={branches.length > 0 && <select aria-label="Branch" value={branch} onChange={(e) => setBranch(e.target.value)}><option value="">All branches</option>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>}
         columns={[
-          { key: 'name', label: 'Person', value: (p) => `${p.name} ${p.email}`, cell: (p) => <span className="person"><Face name={p.name} id={faces.of(p.id)} /><span><strong>{p.name}{p.me && ' (you)'}</strong><small className="block muted">{p.email}</small></span></span> },
+          { key: 'name', label: 'Person', wide: true, short: (p) => `${p.name}${p.me ? ' (you)' : ''}`, value: (p) => `${p.name} ${p.email}`, cell: (p) => <span className="person"><Face name={p.name} id={faces.of(p.id)} /><span><strong>{p.name}{p.me && ' (you)'}</strong><small className="block muted">{p.email}</small></span></span> },
           { key: 'level', label: 'Role', value: (p) => LEVEL[p.level] },
           { key: 'access', label: 'Branch access', value: access },
           { key: 'x', label: '', cell: (p) => !p.me && <span className="pills"><button className="ghost small" onClick={() => { setDone(''); setForm(p); }}>Change access</button><button className="ghost small" aria-label={`Remove ${p.name}`} onClick={() => setAsk(p)}>Remove</button></span> },
@@ -116,13 +117,17 @@ export function AccessForm({ person, promote, onClose, onDone }) {
 }
 
 export function Permissions({ go }) {
+  const phone = usePhone(), [role, setRole] = useState(0); // a phone shows one role at a time
   return (
     <div className="page wide-page">
-      <header className="head"><div><h1>Roles and permissions</h1><p><button className="link" onClick={() => go('team')}>Team and roles</button> · The roles are the same for every organization and cannot be changed.</p></div></header>
-      <div className="table-box"><div className="scroll"><table className="grid matrix">
+      <header className="head"><div><h1>Roles and permissions</h1><p><button className="link" onClick={() => go('team')}>Team and roles</button><span className="hint"> · The roles are the same for every organization and cannot be changed.</span></p></div></header>
+      {phone ? <>
+        <select aria-label="Role" value={role} onChange={(e) => setRole(Number(e.target.value))}>{COLUMNS.map((c, i) => <option key={c} value={i}>{c}</option>)}</select>
+        <dl className="facts may">{MATRIX.map(([what, ...cells]) => <div key={what} className={cells[role] === 'No' ? 'no' : undefined}><dt>{what}</dt><dd>{cells[role]}</dd></div>)}</dl>
+      </> : <div className="table-box"><div className="scroll"><table className="grid matrix">
         <thead><tr><th>May they</th>{COLUMNS.map((c) => <th key={c}>{c}</th>)}</tr></thead>
         <tbody>{MATRIX.map(([what, ...cells]) => <tr key={what}><td>{what}</td>{cells.map((c, i) => <td key={COLUMNS[i]} className={c === 'No' ? 'no' : c === 'Yes' ? 'yes' : ''}>{c}</td>)}</tr>)}</tbody>
-      </table></div></div>
+      </table></div></div>}
     </div>
   );
 }
