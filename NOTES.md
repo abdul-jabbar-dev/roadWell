@@ -41,7 +41,8 @@ GitHub-er `miu_transport_server`, `_web`, `_app` repo public. Server repo-te `.e
 - [ ] Dhap 4: deploy, nijer domain, email.
 - [ ] Apnar thik kora baki: dam (ekhon ৳400/bus, onuman), `server/.env`-e `PAY_TO` (bKash/Nagad number).
 
-- [ ] **Phone app (`routewell/mobile`):** role ar shobdo generic kora hoyeche, kintu baki ta MIU-r jonno banano. Package naam/asset-e ekhono `student` ache; `src/base.js`-e MIU-r coordinate. Join code screen, notun naam/package/logo, campus server theke. Eta chhara notun customer-er driver app cholbe na.
+- [x] **Driver phone app (`mobile/src/driver`):** notun kore lekha: web-er driver page-er sob, 3 ta bhasha, sada/kalo. Dekho `mobile/README.md`.
+- [ ] **Rider phone app (`mobile/src/rider`):** ekhono purono customer-er jonno banano (`bd.unibus.student`).
 - [ ] **External GPS device (Traccar):** design ache, code nai. Age ekta asol device diye test. Thik korte hobe: driver chhara device trip shuru korte parbe kina.
 - [ ] **Customer jachai:** 5-10 ta bus-wala protishthan-e kotha bola, ontoto 2 ta taka dite raji kina.
 - [ ] **MIU theke malikana / byabosha korar likhito onumoti.**

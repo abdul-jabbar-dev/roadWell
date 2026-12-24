@@ -296,7 +296,7 @@ const W = {
   look: ['রং', 'Look', 'रंग'],
   light: ['সাদা', 'Light', 'उजला'],
   dark: ['কালো', 'Dark', 'काला'],
-  likePhone: ['ফোনের মতো', 'Like the phone', 'फ़ोन जैसा'],
+  likePhone: ['ফোনের মতো', 'As phone', 'फ़ोन जैसा'],
   remindOn: ['ট্রিপের আগে মনে করাবে', 'Reminds you before a trip', 'ट्रिप से पहले याद दिलाएगा'],
   remindText: ['ছাড়ার ৩০ মিনিট আগে একবার, অ্যাপ বন্ধ থাকলেও।', 'Once, 30 minutes before you leave, also when the app is closed.', 'निकलने से 30 मिनट पहले एक बार, ऐप बंद हो तब भी।'],
   remindDenied: ['ফোনে এই অ্যাপের নোটিফিকেশন বন্ধ। এখানে চেপে চালু করুন।', 'Notifications of this app are blocked. Press here to allow them.', 'इस ऐप की सूचना बंद है। यहाँ दबाकर चालू करें।'],

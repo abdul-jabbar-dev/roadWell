@@ -122,7 +122,7 @@ function History({ onBack }) {
       {data?.map((x) => {
         const facts = [x.riders > 0 && [x.riders, t.carried], x.parcels > 0 && [x.parcels, t.parcelsGiven], x.stops?.length > 0 && [x.stops.length, t.stopsWord]].filter(Boolean);
         return <Card key={`${x.bus_id}-${x.started}`}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}><T size={17} w={800}>{t.at(x.started)}{x.ended ? `, ${t.at(x.ended)}` : ''}</T>{x.ended ? <Hint>{t.span(x.ended - x.started)}</Hint> : <Pill tone="ok">{t.stLive}</Pill>}</View>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}><T size={17} w={800}>{t.at(x.started)}{x.ended ? ` – ${t.at(x.ended)}` : ''}</T>{x.ended ? <Hint>{t.span(x.ended - x.started)}</Hint> : <Pill tone="ok">{t.stLive}</Pill>}</View>
           <T size={17} w={600}>{x.route_name ?? t.noFixed}</T>{x.bus_name ? <Hint>{x.bus_name}</Hint> : null}
           {facts.length > 0 && <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14 }}>{facts.map(([n, w]) => <T key={w}><T w={800}>{t.n(n)}</T> {t.few(n, w)}</T>)}</View>}
           {x.spent > 0 && <T><T w={800}>{t.taka(x.spent)}</T> {t.spent}</T>}
