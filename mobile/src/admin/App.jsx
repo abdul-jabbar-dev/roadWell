@@ -8,6 +8,7 @@ import { logout } from '../common/api.js';
 import { usePull } from '../common/person.jsx';
 import { useLive } from './live.js';
 import { Stack } from './nav.jsx';
+import { BranchesFeed } from './place.js';
 import Today from './pages/Today.jsx';
 import LiveMap from './pages/LiveMap.jsx';
 import Trips from './pages/Trips.jsx';
@@ -27,7 +28,7 @@ function Pages() {
   const [at, setAt] = useState('today'), me = useLive((s) => s.me);
   if (me?.blocked) return <Closed blocked={me.blocked} />;
   if (me && !me.can?.length) return <Closed />;
-  return <Tabs tabs={TABS} tab={at} onTab={setAt} />;
+  return <><BranchesFeed /><Tabs tabs={TABS} tab={at} onTab={setAt} /></>;
 }
 export default () => <Frame login={<Login logo={require('../../assets/admin/icon.png')} />} Inside={Pages} />;
 

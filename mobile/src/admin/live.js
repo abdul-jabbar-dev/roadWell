@@ -6,7 +6,7 @@ import { useSeen } from './nav.jsx';
 
 export * from '../common/live.js';
 const KEPT = 30;
-const EMPTY = { sos: [], costs: [], talk: {}, cargo: {}, spots: [], riders: null };
+const EMPTY = { sos: [], costs: [], talk: {}, cargo: {}, spots: [], riders: null, branches: null }; // branches: place.js
 setLive(EMPTY);
 let costNo = 0;
 extend({

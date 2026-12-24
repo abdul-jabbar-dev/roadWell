@@ -3,7 +3,8 @@
 import { createStore } from '../common/store.js';
 import { safe } from '../common/disk.js';
 import { onSession } from '../common/api.js';
-import { useGet, useLive } from '../common/live.js';
+import { useEffect } from 'react';
+import { setLive, useGet, useLive } from '../common/live.js';
 
 const KEY = 'admin-place';
 const chosen = createStore({ id: safe.get(KEY) ?? 'all' });
@@ -29,10 +30,17 @@ export function makePlace(user, branches, id) {
   };
 }
 
+/** The branches, asked for once for the whole app (App.jsx draws this), not by every screen that needs them. */
+export function BranchesFeed() {
+  const me = useLive((s) => s.me), { data } = useGet(me ? '/admin/branches' : null);
+  useEffect(() => { if (Array.isArray(data)) setLive({ branches: data }); }, [data]);
+  return null;
+}
+const NONE = [];
 /** The place of now, for any screen. */
 export function usePlace() {
-  const me = useLive((s) => s.me), id = usePlaceId(), { data } = useGet(me ? '/admin/branches' : null);
-  return makePlace(me, Array.isArray(data) ? data : [], id);
+  const me = useLive((s) => s.me), id = usePlaceId(), branches = useLive((s) => s.branches) ?? NONE;
+  return makePlace(me, branches, id);
 }
 
 /** Pages of the menu. `need`: what /me.can must hold. `company`: company pages, `branchOnly`: only inside one branch. */
