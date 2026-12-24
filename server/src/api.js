@@ -27,6 +27,7 @@ import { examine } from './checks.js';
 import { note, diff } from './activity.js';
 import { dutyNow, dutyOf, dutySchema, openDuties } from './duty.js';
 import { pickBranch, accessSchema, badAccess, giveAccess } from './branches.js';
+import { SITE } from './site.js';
 
 export const api = express.Router();
 // Without more, an admin route is for the company admin. can('…') also lets in the branch roles that may do this (scope.js);
@@ -98,7 +99,7 @@ const registerSchema = z.object({
 });
 
 // The web app asks which sign-in to use. The publishable key is meant to be public.
-api.get('/config', (_req, res) => res.json({ pricePerBus: PRICE_PER_BUS, trialDays: TRIAL_DAYS, ...(useSupabase ? { auth: 'supabase', url: SUPABASE_URL, key: SUPABASE_KEY } : { auth: 'local' }) }));
+api.get('/config', (_req, res) => res.json({ pricePerBus: PRICE_PER_BUS, trialDays: TRIAL_DAYS, ...(SITE && { site: SITE }), ...(useSupabase ? { auth: 'supabase', url: SUPABASE_URL, key: SUPABASE_KEY } : { auth: 'local' }) }));
 
 const localOnly = (_req, res, next) => (useSupabase ? res.status(400).json({ error: 'Accounts are managed by Supabase' }) : next());
 
