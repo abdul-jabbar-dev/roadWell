@@ -16,7 +16,6 @@ const EARLY = 3 * HOUR;          // a check-in this long before a shift is for t
 const FORGOT_AFTER = 6 * HOUR;   // so long after the shift, and without a trip, nobody works any more: the check-out was forgotten
 const LONGEST = 16 * HOUR;       // the same for a duty without a shift
 const MOST = 36 * HOUR;          // that the office can write down for one duty
-const WORKDAY = 8 * HOUR;        // the guess for a forgotten check-out when there is neither a shift nor a trip to go by
 const LATE_IN = 12 * HOUR;       // a check-in that waited for the internet may say it was this long ago, not more
 
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Write a time like 08:00');
@@ -24,8 +23,19 @@ export const dutySchema = z.object({
   on: z.boolean(),
   shifts: z.array(z.object({ name: z.string().trim().min(1).max(40), from: time, to: time }).refine((s) => s.from !== s.to, 'A shift cannot start and end at the same time')).max(10)
     .refine((l) => new Set(l.map((s) => s.name.toLowerCase())).size === l.length, 'Two shifts have the same name'),
+  // Where a driver forgot to check out and no shift says when the day ends: at a time of day, or so many hours after the check-in.
+  checkout: z.union([z.object({ kind: z.literal('time'), at: time }), z.object({ kind: z.literal('hours'), hours: z.number().min(1).max(16) })]).nullable().optional(),
 });
-export const dutyOf = (orgId) => ({ on: false, shifts: [], ...JSON.parse(orgOf(orgId)?.duty || '{}') });
+export const dutyOf = (orgId) => ({ on: false, shifts: [], checkout: null, ...JSON.parse(orgOf(orgId)?.duty || '{}') });
+/** The check-out that the office set as the usual one, for a duty that began at `inAt`: the first such time after it, or null. */
+export function usualOut(checkout, inAt) {
+  if (checkout?.kind === 'hours') return inAt + checkout.hours * HOUR;
+  if (checkout?.kind !== 'time') return null;
+  const day = dateOf(inAt), at = startOf(day, checkout.at);
+  if (at > inAt) return at;
+  const next = new Date(inAt); next.setDate(next.getDate() + 1);
+  return startOf(dateOf(next.getTime()), checkout.at);
+}
 
 /**
  * The shift that somebody who checks in at `at` comes for: { name, from, to, day }, or null without shifts. One that ends before it starts goes
@@ -57,11 +67,13 @@ async function drivesNow(id) {
 /** Closes what nobody checked out of: at the end of the shift, or of the last trip when that was later. The office sees that it is a guess. */
 async function closeForgotten(orgId, driverId = null) {
   const now = Date.now();
+  const { checkout } = dutyOf(orgId);
   for (const d of await all(`SELECT * FROM duties WHERE org_id = ? AND out_at IS NULL${driverId ? ' AND driver_id = ?' : ''}`, orgId, ...(driverId ? [driverId] : []))) {
-    if (now < (d.plan_to == null ? d.in_at + LONGEST : Math.max(d.plan_to, d.in_at) + FORGOT_AFTER) || (await drivesNow(d.driver_id))) continue;
+    // Without a shift, the usual check-out that the office set says when the day ends.
+    const planned = d.plan_to ?? usualOut(checkout, d.in_at);
+    if (now < (planned == null ? d.in_at + LONGEST : Math.max(planned, d.in_at) + FORGOT_AFTER) || (await drivesNow(d.driver_id))) continue;
     const { at } = await get('SELECT MAX(COALESCE(ended, last_seen)) AS at FROM trip_log WHERE org_id = ? AND driver_id = ? AND started >= ?', orgId, d.driver_id, d.in_at);
-    // Without a shift and without a trip nothing tells when they left: a normal working day is a better guess than nothing at all.
-    const end = d.plan_to == null && at == null ? d.in_at + WORKDAY : Math.max(d.in_at, d.plan_to ?? 0, Number(at ?? 0));
+    const end = Math.max(d.in_at, planned ?? 0, Number(at ?? 0));
     await run('UPDATE duties SET out_at = ?, forgot = 1 WHERE id = ? AND out_at IS NULL', end, d.id);
   }
 }

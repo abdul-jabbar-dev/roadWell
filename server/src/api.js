@@ -425,7 +425,7 @@ api.patch('/admin/org', admin, async (req, res) => {
   await run('UPDATE organizations SET name = ?, join_code = ?, costs = ?, secure_parcels = ?, duty = ? WHERE id = ?', d.name ?? o.name, d.new_code ? newJoinCode() : o.join_code, bool(d.costs ?? o.costs), bool(d.secure_parcels ?? o.secure_parcels), d.duty ? JSON.stringify(d.duty) : o.duty, o.id);
   await loadOrgs();
   await changed(req);
-  const what = [await diff(o, { name: d.name ?? o.name, costs: d.costs, secure_parcels: d.secure_parcels }, { name: 'Name', costs: ['Costs and cash on delivery', 'yes'], secure_parcels: ['Code for new parcels', 'yes'] }), d.duty && `Driver duty: ${d.duty.on ? 'on' : 'off'}${d.duty.shifts.map((s) => `, ${s.name} ${s.from} to ${s.to}`).join('')}`, d.new_code && 'A new join code'].filter(Boolean).join('. ');
+  const what = [await diff(o, { name: d.name ?? o.name, costs: d.costs, secure_parcels: d.secure_parcels }, { name: 'Name', costs: ['Costs and cash on delivery', 'yes'], secure_parcels: ['Code for new parcels', 'yes'] }), d.duty && `Driver duty: ${d.duty.on ? 'on' : 'off'}${d.duty.shifts.map((s) => `, ${s.name} ${s.from} to ${s.to}`).join('')}${d.duty.checkout ? `, usual check-out ${d.duty.checkout.kind === 'time' ? d.duty.checkout.at : `after ${d.duty.checkout.hours} h`}` : ''}`, d.new_code && 'A new join code'].filter(Boolean).join('. ');
   if (what) await note(req.user, null, `Changed the organization. ${what}`);
   res.json({ ok: true });
 });

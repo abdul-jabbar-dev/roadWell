@@ -69,7 +69,7 @@ test('it is off until the company turns it on', async () => {
   await no(400, 'PATCH', '/admin/org', T.boss, { duty: { on: true, shifts: [{ name: 'X', from: '08:00', to: '08:00' }] } });
   await no(400, 'PATCH', '/admin/org', T.boss, { duty: { on: true, shifts: [DAY, DAY] } });
   await ok('PATCH', '/admin/org', T.boss, { duty: { on: true, shifts: [DAY, NIGHT] } });
-  assert.deepEqual((await ok('GET', '/admin/org', T.boss)).duty, { on: true, shifts: [DAY, NIGHT] });
+  assert.deepEqual((await ok('GET', '/admin/org', T.boss)).duty, { on: true, shifts: [DAY, NIGHT], checkout: null });
   await ok('PATCH', '/admin/org', T.boss, { costs: false });
   assert.equal((await ok('GET', '/admin/org', T.boss)).duty.on, true, 'another setting leaves it');
   assert.deepEqual((await ok('GET', '/me', T.d1)).duty, { since: null });
@@ -153,13 +153,23 @@ test('positions that come after the check-out keep the trip inside the duty', as
   assert.ok(Math.abs(list[0].out_at - (t0 - 5 * MIN)) < 1000, 'until the end of the trip');
 });
 
-test('a forgotten check-out without a shift or a trip counts a working day, not 0 minutes', async () => {
+test('a forgotten check-out without a shift ends at the usual check-out that the office set', async () => {
+  const { usualOut } = await import('../src/duty.js');
+  assert.equal(usualOut(null, at(10, '09:00')), null);
+  assert.equal(usualOut({ kind: 'time', at: '18:00' }, at(10, '09:00')), at(10, '18:00'));
+  assert.equal(usualOut({ kind: 'time', at: '06:00' }, at(10, '21:00')), at(11, '06:00'), 'a night: the next morning');
+  assert.equal(usualOut({ kind: 'hours', hours: 9 }, at(10, '09:30')), at(10, '18:30'));
+  await no(400, 'PATCH', '/admin/org', T.boss, { duty: { on: true, shifts: [DAY, NIGHT], checkout: { kind: 'hours', hours: 30 } } });
+  await ok('PATCH', '/admin/org', T.boss, { duty: { on: true, shifts: [DAY, NIGHT], checkout: { kind: 'hours', hours: 9 } } });
+  assert.deepEqual((await ok('GET', '/admin/org', T.boss)).duty.checkout, { kind: 'hours', hours: 9 });
   await person('d4', 'driver');
   const start = Date.now() - 20 * HOUR;
   db.prepare('INSERT INTO duties (org_id, driver_id, day, in_at) SELECT org_id, id, ?, ? FROM users WHERE id = ?').run(new Date(start).toLocaleDateString('en-CA'), start, U.d4);
   assert.deepEqual((await ok('GET', '/me', T.d4)).duty, { since: null });
   const [d] = dutiesOf('d4');
-  assert.deepEqual([d.out_at - d.in_at, d.forgot], [8 * HOUR, 1]);
+  assert.deepEqual([d.out_at - d.in_at, d.forgot], [9 * HOUR, 1]);
+  await ok('PATCH', '/admin/org', T.boss, { duty: { on: true, shifts: [DAY, NIGHT] } });
+  assert.equal((await ok('GET', '/admin/org', T.boss)).duty.checkout, null, 'it can be taken away again');
 });
 
 test('a check-in that waited for the internet keeps its own time', async () => {

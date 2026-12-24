@@ -18,11 +18,13 @@ const dayName = (day) => new Date(`${day}T12:00:00`).toLocaleDateString('en-GB',
 
 export function DutySettings({ duty, save }) {
   const none = { name: '', from: '', to: '' }, [s, setS] = useState(none), set = (k) => (e) => setS({ ...s, [k]: e.target.value });
-  const put = (shifts) => save({ duty: { on: duty.on, shifts } });
+  const put = (shifts) => save({ duty: { ...duty, shifts } });
   // Before it goes off, the office sees who is still on duty, and checks them out: otherwise their duty would stay open.
-  const [still, setStill] = useState(null);
+  const [still, setStill] = useState(null), [setup, setSetup] = useState(false);
   const turn = async (on) => {
-    if (!on) { const list = await api('/admin/duty/open').then((r) => r.list, () => []); if (list.length) return setStill(list); }
+    if (on) return setSetup(true); // turning it on asks for the usual check-out first
+    const list = await api('/admin/duty/open').then((r) => r.list, () => []);
+    if (list.length) return setStill(list);
     return save({ duty: { ...duty, on } });
   };
   return (
@@ -30,6 +32,9 @@ export function DutySettings({ duty, save }) {
       <div className="setting"><div><h2>Driver duty</h2><p>On: drivers check in on their page when they come to the office and check out when they leave, with or without a trip. Reports show their hours and overtime. Trips work the same either way.</p></div>
         <label className="check"><input type="checkbox" checked={duty.on} onChange={(e) => turn(e.target.checked)} />Drivers check in</label></div>
       {still && <StillOnDuty list={still} onClose={() => setStill(null)} turnOff={() => save({ duty: { ...duty, on: false } })} />}
+      {setup && <Sheet title="Turn on driver duty" lead="When a driver forgets to check out, and no shift says when the day ends, this is used as their check-out. The office sees that it was a guess and can change it." onClose={() => setSetup(false)}>
+        <CheckoutForm value={duty.checkout} submit="Turn on" onSave={async (checkout) => { if (await save({ duty: { ...duty, on: true, checkout } })) setSetup(false); }} onCancel={() => setSetup(false)} />
+      </Sheet>}
       {duty.on && <>
         {!duty.shifts.length && <p className="muted">Without a shift only the hours are counted. Add the working hours to see overtime too.</p>}
         {duty.shifts.map((x) => <div className="need" key={x.name}><div><strong>{x.name}</strong><span>{clockOf(x.from)} to {clockOf(x.to)}{x.to < x.from && ', the next day'}</span></div><button className="ghost small" aria-label={`Delete ${x.name}`} onClick={() => put(duty.shifts.filter((y) => y !== x))}>✕</button></div>)}
@@ -38,8 +43,30 @@ export function DutySettings({ duty, save }) {
           <label>From<input type="time" value={s.from} onChange={set('from')} required /></label><label>To<input type="time" value={s.to} onChange={set('to')} required /></label><button>Add</button>
         </form>
         {duty.shifts.length > 0 && <p className="muted small">A check-in counts for the shift that fits its time best. A night counts for the day it began.</p>}
+        <h3>Usual check-out</h3>
+        <p className="muted small">For a driver who forgot to check out, when no shift says when the day ends.</p>
+        <CheckoutForm value={duty.checkout} submit="Save" onSave={(checkout) => save({ duty: { ...duty, checkout } })} />
       </>}
     </section>
+  );
+}
+
+const outText = (c) => (c?.kind === 'time' ? `At ${clockOf(c.at)}` : c?.kind === 'hours' ? `${c.hours} h after the check-in` : 'Not set');
+/** The usual check-out: at a time of day, so many hours after the check-in, or none. `onSave(checkout)`. */
+function CheckoutForm({ value, submit, onSave, onCancel }) {
+  const [kind, setKind] = useState(value?.kind ?? 'time'), [at, setAt] = useState(value?.at ?? '18:00'), [hours, setHours] = useState(value?.hours ?? 9), [busy, setBusy] = useState(false);
+  const go = async (e) => { e.preventDefault(); setBusy(true); try { await onSave(kind === 'time' ? { kind, at } : kind === 'hours' ? { kind, hours: Number(hours) } : null); } finally { setBusy(false); } };
+  return (
+    <form className="builder" onSubmit={go}>
+      {!onCancel && <p className="small">Now: {outText(value)}</p>}
+      <label className="check"><input type="radio" name="out" checked={kind === 'time'} onChange={() => setKind('time')} />At a time of day</label>
+      {kind === 'time' && <label>Check-out time<input type="time" value={at} onChange={(e) => setAt(e.target.value)} required /></label>}
+      <label className="check"><input type="radio" name="out" checked={kind === 'hours'} onChange={() => setKind('hours')} />Hours after the check-in</label>
+      {kind === 'hours' && <label>Hours<input type="number" min={1} max={16} step={0.5} value={hours} onChange={(e) => setHours(e.target.value)} required /></label>}
+      <label className="check"><input type="radio" name="out" checked={kind === 'none'} onChange={() => setKind('none')} />None: the office writes it in by hand</label>
+      {onCancel ? <Foot><button type="button" className="ghost" disabled={busy} onClick={onCancel}>Go back</button><button disabled={busy}>{busy ? 'Please wait…' : submit}</button></Foot>
+        : <div className="row"><button disabled={busy}>{busy ? 'Please wait…' : submit}</button></div>}
+    </form>
   );
 }
 
