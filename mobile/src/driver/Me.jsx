@@ -71,9 +71,9 @@ function Settings() {
 }
 
 function Logout({ onClose }) {
-  const t = useWords(), sharing = useDrive((s) => s.sharing), [busy, setBusy] = useState(false);
+  const t = useWords(), sharing = useDrive((s) => s.sharing), waiting = useDrive((s) => s.pending), [busy, setBusy] = useState(false);
   const go = async () => { setBusy(true); await leave().catch(() => {}); await forgetAlerts().catch(() => {}); await logout(); };
-  return <Sheet title={t.logoutSure} lead={sharing ? t.logoutTrip : null} busy={busy} onClose={onClose} foot={<Foot kind="stop" onBack={onClose} busy={busy} label={t.logout} onPress={go} />} />;
+  return <Sheet title={t.logoutSure} lead={[sharing && t.logoutTrip, waiting > 0 && t.logoutWaiting].filter(Boolean).join(' ') || null} busy={busy} onClose={onClose} foot={<Foot kind="stop" onBack={onClose} busy={busy} label={t.logout} onPress={go} />} />;
 }
 
 const dayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
