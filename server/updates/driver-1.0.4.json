@@ -1,4 +1,295 @@
 {
  "native": "a200c115e17828e3f193b81acce4f382d8070f1c",
- "manifest": null
+ "manifest": {
+  "id": "46df8b53-7812-4fbc-89d1-5904e9745ba6",
+  "createdAt": "2026-12-24T18:46:41.089Z",
+  "runtimeVersion": "1.0.4",
+  "launchAsset": {
+   "hash": "y2vd-ZhgydVrjoWLiIufSgYSSHCZB6gkgkEW-UYhwyE",
+   "key": "fbf99c951edddd2d31ffb1ac5afd4249",
+   "contentType": "application/javascript",
+   "url": "/api/app/js/cb6bddf99860c9d56b8e858b888b9f4a061248709907a824824116f94621c321"
+  },
+  "assets": [
+   {
+    "hash": "NA2xBZhaAmZm0dDcVXMn3pqdhsJOEk6_UfW7CVpiUcI",
+    "key": "6f2de294aef65b2911257d6bee235a35",
+    "contentType": "image/png",
+    "fileExtension": ".png",
+    "url": "/api/app/js/340db105985a026666d1d0dc557327de9a9d86c24e124ebf51f5bb095a6251c2"
+   },
+   {
+    "hash": "ncVFG0oVuRCcpA3Y9igDNmXRXj_ioAc4XDf2BGijyPc",
+    "key": "8ff3cff48567582b059717832767bb08",
+    "contentType": "image/png",
+    "fileExtension": ".png",
+    "url": "/api/app/js/9dc5451b4a15b9109ca40dd8f628033665d15e3fe2a007385c37f60468a3c8f7"
+   },
+   {
+    "hash": "I_fmE4VZVLNP15WfUlVE80SuH-RpmYj2CTLro-vLqIw",
+    "key": "7b43dbcacb8cbe975e8cb4ee0bdd7e68",
+    "contentType": "image/png",
+    "fileExtension": ".png",
+    "url": "/api/app/js/23f7e613855954b34fd7959f525544f344ae1fe4699988f60932eba3ebcba88c"
+   },
+   {
+    "hash": "KlAXVTQajcNS0iln57JfxbxCXmZKDMiHrk0tNLDfVII",
+    "key": "c3345171a74edd3c64a5ce03f60c2732",
+    "contentType": "image/png",
+    "fileExtension": ".png",
+    "url": "/api/app/js/2a501755341a8dc352d22967e7b25fc5bc425e664a0cc887ae4d2d34b0df5482"
+   }
+  ],
+  "metadata": {
+   "number": "2"
+  },
+  "extra": {
+   "expoClient": {
+    "name": "Routewell Driver",
+    "slug": "routewell-driver",
+    "version": "1.0.4",
+    "runtimeVersion": "1.0.4",
+    "updates": {
+     "url": "https://routewell-7h8z.onrender.com/api/app/driver/js",
+     "checkAutomatically": "ON_ERROR_RECOVERY",
+     "fallbackToCacheTimeout": 0
+    },
+    "platforms": [
+     "android"
+    ],
+    "orientation": "portrait",
+    "icon": "./assets/driver/icon.png",
+    "userInterfaceStyle": "automatic",
+    "android": {
+     "package": "app.routewell.driver",
+     "versionCode": 5,
+     "allowBackup": false,
+     "adaptiveIcon": {
+      "foregroundImage": "./assets/driver/adaptive.png",
+      "monochromeImage": "./assets/driver/mono.png",
+      "backgroundColor": "#5666b0"
+     },
+     "permissions": [
+      "android.permission.REQUEST_INSTALL_PACKAGES",
+      "android.permission.ACCESS_COARSE_LOCATION",
+      "android.permission.ACCESS_FINE_LOCATION",
+      "android.permission.FOREGROUND_SERVICE",
+      "android.permission.FOREGROUND_SERVICE_LOCATION",
+      "android.permission.POST_NOTIFICATIONS"
+     ],
+     "blockedPermissions": [
+      "android.permission.SYSTEM_ALERT_WINDOW",
+      "android.permission.READ_EXTERNAL_STORAGE",
+      "android.permission.WRITE_EXTERNAL_STORAGE",
+      "android.permission.RECORD_AUDIO"
+     ]
+    },
+    "plugins": [
+     [
+      "expo-location",
+      {
+       "isAndroidForegroundServiceEnabled": true,
+       "androidForegroundServiceIcon": "./assets/driver/notification.png"
+      }
+     ],
+     "expo-task-manager",
+     [
+      "expo-font",
+      {
+       "fonts": [
+        "./assets/common/Overpass-Regular.ttf",
+        "./assets/common/Overpass-SemiBold.ttf",
+        "./assets/common/Overpass-ExtraBold.ttf",
+        "./assets/common/rwicons.ttf"
+       ]
+      }
+     ],
+     [
+      "expo-notifications",
+      {
+       "icon": "./assets/driver/notification.png",
+       "color": "#5666b0"
+      }
+     ],
+     [
+      "expo-image-picker",
+      {
+       "microphonePermission": false
+      }
+     ],
+     "./plugins/release.js",
+     "./plugins/bars.js",
+     [
+      "expo-secure-store",
+      {
+       "configureAndroidBackup": false
+      }
+     ],
+     "@maplibre/maplibre-react-native",
+     [
+      "expo-build-properties",
+      {
+       "android": {
+        "usesCleartextTraffic": false,
+        "buildArchs": [
+         "arm64-v8a",
+         "armeabi-v7a"
+        ],
+        "enableMinifyInReleaseBuilds": true,
+        "enableShrinkResourcesInReleaseBuilds": true,
+        "useLegacyPackaging": true
+       }
+      }
+     ]
+    ],
+    "sdkVersion": "58.0.0"
+   }
+  }
+ },
+ "development": {
+  "id": "46df8b53-7812-4fbc-89d1-5904e9745ba6",
+  "createdAt": "2026-12-24T18:46:41.089Z",
+  "runtimeVersion": "1.0.4",
+  "launchAsset": {
+   "hash": "y2vd-ZhgydVrjoWLiIufSgYSSHCZB6gkgkEW-UYhwyE",
+   "key": "fbf99c951edddd2d31ffb1ac5afd4249",
+   "contentType": "application/javascript",
+   "url": "/api/app/js/cb6bddf99860c9d56b8e858b888b9f4a061248709907a824824116f94621c321"
+  },
+  "assets": [
+   {
+    "hash": "NA2xBZhaAmZm0dDcVXMn3pqdhsJOEk6_UfW7CVpiUcI",
+    "key": "6f2de294aef65b2911257d6bee235a35",
+    "contentType": "image/png",
+    "fileExtension": ".png",
+    "url": "/api/app/js/340db105985a026666d1d0dc557327de9a9d86c24e124ebf51f5bb095a6251c2"
+   },
+   {
+    "hash": "ncVFG0oVuRCcpA3Y9igDNmXRXj_ioAc4XDf2BGijyPc",
+    "key": "8ff3cff48567582b059717832767bb08",
+    "contentType": "image/png",
+    "fileExtension": ".png",
+    "url": "/api/app/js/9dc5451b4a15b9109ca40dd8f628033665d15e3fe2a007385c37f60468a3c8f7"
+   },
+   {
+    "hash": "I_fmE4VZVLNP15WfUlVE80SuH-RpmYj2CTLro-vLqIw",
+    "key": "7b43dbcacb8cbe975e8cb4ee0bdd7e68",
+    "contentType": "image/png",
+    "fileExtension": ".png",
+    "url": "/api/app/js/23f7e613855954b34fd7959f525544f344ae1fe4699988f60932eba3ebcba88c"
+   },
+   {
+    "hash": "KlAXVTQajcNS0iln57JfxbxCXmZKDMiHrk0tNLDfVII",
+    "key": "c3345171a74edd3c64a5ce03f60c2732",
+    "contentType": "image/png",
+    "fileExtension": ".png",
+    "url": "/api/app/js/2a501755341a8dc352d22967e7b25fc5bc425e664a0cc887ae4d2d34b0df5482"
+   }
+  ],
+  "metadata": {
+   "number": "2"
+  },
+  "extra": {
+   "expoClient": {
+    "name": "Routewell Driver",
+    "slug": "routewell-driver",
+    "version": "1.0.4",
+    "runtimeVersion": "1.0.4",
+    "updates": {
+     "url": "https://routewell-7h8z.onrender.com/api/app/driver/js",
+     "checkAutomatically": "ON_ERROR_RECOVERY",
+     "fallbackToCacheTimeout": 0
+    },
+    "platforms": [
+     "android"
+    ],
+    "orientation": "portrait",
+    "icon": "./assets/driver/icon.png",
+    "userInterfaceStyle": "automatic",
+    "android": {
+     "package": "app.routewell.driver",
+     "versionCode": 5,
+     "allowBackup": false,
+     "adaptiveIcon": {
+      "foregroundImage": "./assets/driver/adaptive.png",
+      "monochromeImage": "./assets/driver/mono.png",
+      "backgroundColor": "#5666b0"
+     },
+     "permissions": [
+      "android.permission.REQUEST_INSTALL_PACKAGES",
+      "android.permission.ACCESS_COARSE_LOCATION",
+      "android.permission.ACCESS_FINE_LOCATION",
+      "android.permission.FOREGROUND_SERVICE",
+      "android.permission.FOREGROUND_SERVICE_LOCATION",
+      "android.permission.POST_NOTIFICATIONS"
+     ],
+     "blockedPermissions": [
+      "android.permission.SYSTEM_ALERT_WINDOW",
+      "android.permission.READ_EXTERNAL_STORAGE",
+      "android.permission.WRITE_EXTERNAL_STORAGE",
+      "android.permission.RECORD_AUDIO"
+     ]
+    },
+    "plugins": [
+     [
+      "expo-location",
+      {
+       "isAndroidForegroundServiceEnabled": true,
+       "androidForegroundServiceIcon": "./assets/driver/notification.png"
+      }
+     ],
+     "expo-task-manager",
+     [
+      "expo-font",
+      {
+       "fonts": [
+        "./assets/common/Overpass-Regular.ttf",
+        "./assets/common/Overpass-SemiBold.ttf",
+        "./assets/common/Overpass-ExtraBold.ttf",
+        "./assets/common/rwicons.ttf"
+       ]
+      }
+     ],
+     [
+      "expo-notifications",
+      {
+       "icon": "./assets/driver/notification.png",
+       "color": "#5666b0"
+      }
+     ],
+     [
+      "expo-image-picker",
+      {
+       "microphonePermission": false
+      }
+     ],
+     "./plugins/release.js",
+     "./plugins/bars.js",
+     [
+      "expo-secure-store",
+      {
+       "configureAndroidBackup": false
+      }
+     ],
+     "@maplibre/maplibre-react-native",
+     [
+      "expo-build-properties",
+      {
+       "android": {
+        "usesCleartextTraffic": false,
+        "buildArchs": [
+         "arm64-v8a",
+         "armeabi-v7a"
+        ],
+        "enableMinifyInReleaseBuilds": true,
+        "enableShrinkResourcesInReleaseBuilds": true,
+        "useLegacyPackaging": true
+       }
+      }
+     ]
+    ],
+    "sdkVersion": "58.0.0"
+   }
+  }
+ }
 }

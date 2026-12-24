@@ -48,7 +48,7 @@ for (const app of ['rider', 'driver']) {
   const versions = read(VERSIONS), { version, code } = versions[app], place = (v) => path.join(out, `${app}-${v}.json`), was = read(place(version));
   if (step === 'production') {
     if (was?.development) write(place(version), { ...was, manifest: was.development });
-    if (!process.env.RELEASE_OUT) write(LIVE, { ...read(LIVE), [app]: version });
+    if (!process.env.RELEASE_OUT && read(LIVE)[app] !== version) write(LIVE, { ...read(LIVE), [app]: version });
     console.log(`${app} ${version}${was?.development ? `-${was.development.metadata.number}` : ''}: to everybody`);
     continue;
   }
