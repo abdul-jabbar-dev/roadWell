@@ -1,9 +1,10 @@
 // The four pages, the bar below them, and what lies over everything: a word from the office.
 import { Component, useEffect, useState } from 'react';
-import { BackHandler, Modal, Pressable, StatusBar, View } from 'react-native';
+import { Appearance, BackHandler, Modal, Pressable, StatusBar, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Btn, Hint, Icon, T, useWords } from './ui.jsx';
 import { useColors } from './look.js';
+import { usePref } from './prefs.js';
 import { onSession, report, signedIn } from './api.js';
 import { confirm, useCalls } from './alerts.js';
 import { tellServer } from './live.js';
@@ -25,7 +26,8 @@ class Guard extends Component {
 function Broke({ onAgain }) { const t = useWords(), c = useColors(); return <View style={{ flex: 1, backgroundColor: c.bg, justifyContent: 'center', padding: 24, gap: 12 }}><Icon name="hammer-wrench" size={40} c="muted" /><T size={22} w={800}>{t.broke}</T><Hint>{t.brokeMore}</Hint><Btn label={t.again} onPress={onAgain} /></View>; }
 
 export default function App() {
-  const [user, setUser] = useState(signedIn), c = useColors();
+  const [user, setUser] = useState(signedIn), c = useColors(), look = usePref('look');
+  useEffect(() => { Appearance.setColorScheme(look === 'auto' ? 'unspecified' : look); }, [look]); // the phone's own bars, keyboard and questions too
   useEffect(() => { const off = onSession(setUser); setUser(signedIn()); return off; }, []);
   return <SafeAreaProvider><StatusBar barStyle={c.dark ? 'light-content' : 'dark-content'} /><Guard name="app">{user ? <Pages key={user.id} /> : <Login />}</Guard></SafeAreaProvider>;
 }

@@ -7,13 +7,16 @@ import { useKeepAwake } from 'expo-keep-awake';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { along, darker, locate, measure, motion, pathOf, piece } from '../line.js';
 import { declutter, nameWidth } from '../declutter.js';
-import LIGHT from '../streets.json';
+import STREETS from '../streets.json';
 import DARK from './streets-dark.json';
 import { Icon, T, useWords } from './ui.jsx';
 import { useColors } from './look.js';
 import { useDrive } from './drive.js';
 import { useLines, useLive, usual } from './live.js';
 import { tester, useTester } from './tester.js';
+
+/** Houses lie flat: standing ones hide the road and are a lot of drawing for a cheap phone. */
+const LIGHT = { ...STREETS, layers: STREETS.layers.filter((l) => l.type !== 'fill-extrusion').map((l) => { if (l.id !== 'building') return l; const { maxzoom, ...flat } = l; return flat; }) };
 
 OfflineManager.setMaximumAmbientCacheSize(30_000_000).catch(() => {}); // pieces already seen are not downloaded again
 const OFF_M = 60, FOLLOW_ZOOM = 16;
@@ -43,13 +46,14 @@ function useGlide(lat, lng, heading, line, cum) {
   }, [lat, lng, heading, line]); // eslint-disable-line
   return at;
 }
+/** The icon itself points to the north-east, hence the 45 degrees. */
 function Vehicle({ id, lat, lng, heading, mine, color, bearing, name, line = [], cum = [] }) {
   const at = useGlide(lat, lng, heading ?? 0, line, cum), size = mine ? 44 : 30;
   return (
     <Marker id={id} lngLat={[at.lng, at.lat]}>
       <View collapsable={false} style={{ alignItems: 'center', width: 120 }}>
         {name ? <T size={11} style={{ opacity: 0 }}> </T> : null}
-        <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: color, borderWidth: 3, borderColor: '#fff', alignItems: 'center', justifyContent: 'center', elevation: 5, transform: [{ rotate: `${Math.round(at.heading - bearing)}deg` }] }}><Icon name="navigation-variant" size={size * 0.55} c="#fff" /></View>
+        <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: color, borderWidth: 3, borderColor: '#fff', alignItems: 'center', justifyContent: 'center', elevation: 5, transform: [{ rotate: `${Math.round(at.heading - bearing - 45)}deg` }] }}><Icon name="navigation-variant" size={size * 0.55} c="#fff" /></View>
         {name ? <T size={11} w={600} c="#1a1a1a" numberOfLines={1} style={{ backgroundColor: '#ffffffe6', borderRadius: 6, paddingHorizontal: 6, overflow: 'hidden' }}>{name}</T> : null}
       </View>
     </Marker>
@@ -113,7 +117,7 @@ function TheMap() {
 
   return (
     <>
-      <MapView style={{ flex: 1 }} mapStyle={c.dark ? DARK : LIGHT} logo={false} compass={false} touchPitch={false} attributionPosition={{ bottom: 6, left: 6 }}
+      <MapView androidView="texture" /* 'surface' leaves a black strip at the top of the next page */ style={{ flex: 1 }} mapStyle={c.dark ? DARK : LIGHT} logo={false} compass={false} touchPitch={false} attributionPosition={{ bottom: 6, left: 6 }}
         onDidFinishLoadingStyle={() => setState('ready')} onDidFailLoadingMap={() => setState((s) => (s === 'ready' ? s : 'failed'))}
         onPress={(e) => { if (pen) { const [x, y] = e.nativeEvent.lngLat; tester.addPoint(y, x); } }}
         onRegionWillChange={(e) => { if (e.nativeEvent.userInteraction) setFollow(false); }} onRegionDidChange={onMove}>

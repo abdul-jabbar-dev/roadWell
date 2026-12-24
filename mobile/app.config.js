@@ -27,6 +27,7 @@ export default {
     ['expo-image-picker', { microphonePermission: false }],
     './plugins/student.js',
     './plugins/release.js',
+    './plugins/bars.js',
     ['expo-secure-store', { configureAndroidBackup: false }],
     '@maplibre/maplibre-react-native',
     ['expo-build-properties', {
