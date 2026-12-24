@@ -69,7 +69,17 @@ It is one program, not several services. One developer can run it, and nothing i
 
 **Who gets which position:** a driver's own page gets every position of its vehicle. Riders get a position of a vehicle at most every 2.5 seconds, other drivers every 9.5 seconds. Any other change (status, connection, seats, trip) goes to everybody at once. After a reconnect the server sends `config:now` with a version; the page loads its lists again only if that version changed.
 
-**Driving without internet on the web page:** the page keeps positions the server has not confirmed, also in the browser's storage, and sends them through `/driver/sync` when the connection is back. The driver can end the trip without internet; the end is sent later with its true time. After the page is loaded again it goes on by itself. A browser stops the page when the screen is off, so a long trip needs the screen on until the phone app does this.
+**The live connection** (`connectSocket` in `web/src/api.js`). One Socket.IO connection per page carries what must be known at once: positions, trips that start and end, messages, SOS. Everything else is an ordinary request. A driver's connection lives from the start of the trip to its end:
+
+- It comes back by itself. When the phone is on the internet again, changes from wifi to mobile data, or the page is opened again, the page does not wait: a connection that is gone is made anew, one that looks open is asked (`here`), and without an answer in 6 seconds it is replaced.
+- What waited goes over that same connection (`driver:sync`, the same as `POST /driver/sync`), the newest place first.
+- Which of two positions is newer is told by the phone's own clock, never by when they arrived: a slow upload of old ones must not move the bus back (`after` in `sync.js`).
+- One phone drives. If the same account presses Start on a second one, the first is told (`elsewhere`) and stops sending; the trip goes on.
+- A network that lets no WebSocket through gets the same over HTTP.
+- The page of a rider that nobody has looked at for 45 seconds gives up its connection, unless the alert for a near bus is on, and has it back at once when it is opened.
+- During a deploy the old version runs on for about a minute and may still start or end trips. So the new one reads the database once more after 90 seconds.
+
+**Driving without internet on the web page:** the page keeps positions the server has not confirmed, also in the browser's storage, and sends them when the connection is back. The driver can end the trip without internet; the end is sent later with its true time. After the page is loaded again it goes on by itself. A browser stops the page when the screen is off, so a long trip needs the screen on until the phone app does this.
 
 **Joining:** register -> enter the join code -> `pending` -> an admin lets the person in -> the app opens by itself. The code alone gives no access, so a code that leaks shows nobody a bus.
 
@@ -284,6 +294,14 @@ Measured on 2026-12-23 on the developer's PC, one server process, a position eve
 | 600 | 20 | 200 | 41% | 1 / 8 ms |
 | 300 | 1 | 100 | 111% | 1160 / 3336 ms |
 
+**When many ask at once.** When a trip starts or the server starts again, every open page asks for the same lists. Each list is made once for all who see the same (`shared` in `answers.js`, by `audienceOf` in `scope.js`) and forgotten at the next change; lengths along a road and arrival times are worked out once, until the road or the position changes. Measured on 2026-12-24 in a cloud container with a local database, for one customer with 50 vehicles on roads of 800 points, their 50 drivers, 200 riders and 5 office pages, before and after this:
+
+| | Before | After |
+|---|---|---|
+| A trip starts: all pages have it after | 11.7 s | 2.7 s (pages wait up to 2.5 s on purpose, so that not all ask together) |
+| CPU time for that | 12.2 s | 1.0 s |
+| The server starts again: all pages are back after | 23.0 s | 1.5 s |
+
 The work grows with vehicles x viewers inside one customer, so many small customers are cheap and one very large one is not. About 100 vehicles in one customer is comfortable. Before a customer with about 300, send each viewer only the vehicles in view or of their branch.
 
 The estimate below was made before the measurement, from assumptions.
@@ -300,7 +318,8 @@ Positions in are easy for one server. Two things need attention before this size
 
 | What fails | What happens |
 |---|---|
-| Driver's internet | positions wait on the phone and are sent later |
+| Driver's internet | positions wait on the phone and are sent later; seen again about a second after it is back |
+| Two phones drive one trip | the one on which Start was pressed last goes on, the other says so |
 | Database, briefly | the batch is refused, the phone keeps it and sends it again |
 | Server restarts | live state is loaded from the database; apps connect again by themselves |
 | Server cannot start or hits an unexpected error | it prints the reason and exits with an error, so the host can restart it |

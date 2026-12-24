@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { atAnyBase } from './orgs.js';
+import { once } from './geo.js';
 
 // Turns a route's stops into the path along real roads, using the free Valhalla routing server run
 // by FOSSGIS, in its "bus" mode: it keeps to main roads where a car router would cut through lanes.
@@ -27,7 +28,7 @@ const pending = new Map(); // key -> promise
 const failed = new Map();  // key -> time of the failure
 let queue = Promise.resolve();
 
-const plainKey = (stops) => stops.map((s) => `${s.lng.toFixed(6)},${s.lat.toFixed(6)}${s.through ? '*' : ''}`).join(';');
+const plainKey = once((stops) => stops.map((s) => `${s.lng.toFixed(6)},${s.lat.toFixed(6)}${s.through ? '*' : ''}`).join(';'));
 // The number goes up when the way of routing changes, so that saved routes are worked out again.
 const keyOf = (stops) => `3|${plainKey(stops)}`;
 /** A path saved the old way: better than straight lines while the new one is not there yet. */
@@ -75,31 +76,32 @@ function decodePolyline(text) {
 export const withVia = (s) => ({ ...s, via: s.via ? JSON.parse(s.via) : [] });
 
 /** Everything the road must pass through: each stop, then the dragged points on the way to the next one. */
-export const waypoints = (stops) => stops.flatMap((s, i) => [
+export const waypoints = once((stops) => stops.flatMap((s, i) => [
   s, ...(i < stops.length - 1 ? (s.via ?? []).map(([lat, lng]) => ({ lat, lng, through: true })) : []),
-]);
+]));
 
 // The admin sets one path, and everyone sees that one. A trip from the base is the same path driven
 // backwards, so it is always worked out in the direction that ends at the base.
 const homeward = (stops) => stops.length > 1 && atAnyBase(stops[0]) && !atAnyBase(stops.at(-1));
-const turned = (path) => path?.toReversed() ?? null;
+const flip = once((list) => list.toReversed());
+const turned = (path) => (path ? flip(path) : null);
 
 /** Is the path for these stops the one worked out by today's rules, not an older one standing in? */
-export const isCurrent = (stops) => (homeward(stops) ? isCurrent(stops.toReversed()) : cache.has(keyOf(stops)));
+export const isCurrent = (stops) => (homeward(stops) ? isCurrent(flip(stops)) : cache.has(keyOf(stops)));
 
 /** The road path if we already have it, else null. Never waits. */
-export const cachedRoad = (stops) => (homeward(stops) ? turned(cachedRoad(stops.toReversed())) : cache.get(keyOf(stops)) ?? older(stops));
+export const cachedRoad = (stops) => (homeward(stops) ? turned(cachedRoad(flip(stops))) : cache.get(keyOf(stops)) ?? older(stops));
 
 /** The road path if it is ready soon, else null: a page must not wait for a slow routing server. */
 export const roadSoon = (stops, ms = 2500) => {
-  if (homeward(stops)) return Promise.resolve(roadSoon(stops.toReversed(), ms)).then(turned);
+  if (homeward(stops)) return Promise.resolve(roadSoon(flip(stops), ms)).then(turned);
   return cache.get(keyOf(stops)) ?? Promise.race([roadPath(stops), new Promise((r) => setTimeout(r, ms, older(stops)))]);
 };
 
 /** The road path through the stops in order, or null if it cannot be found. */
 export function roadPath(stops) {
   if (!BASE || stops.length < 2) return Promise.resolve(null);
-  if (homeward(stops)) return roadPath(stops.toReversed()).then(turned);
+  if (homeward(stops)) return roadPath(flip(stops)).then(turned);
   const key = keyOf(stops);
   if (cache.has(key)) return Promise.resolve(cache.get(key));
   if (pending.has(key)) return pending.get(key);

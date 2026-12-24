@@ -1,11 +1,15 @@
 // The words of the page of a driver with an account. What it shares with the page of a driver from outside is in guestWords.js.
 import { WORDS } from './guestWords.js';
 
+export const UNITS = { piece: 'pieces', carton: 'cartons', sack: 'sacks', roll: 'rolls', dozen: 'dozen', kg: 'kg' };
+/** The word for so many of them: '1 carton'. In Bangla it stays the same. */
+export const unitFor = (units, unit, n) => (units === UNITS && n === 1 ? UNITS[unit].replace(/s$/, '') : units[unit]);
+
 const MORE = {
   bn: {
     menu: { map: 'আমার ট্রিপ', home: 'বাসের সময়', history: 'আগের ট্রিপ', timetable: 'রুট', logout: 'বের হন' },
     passenger: 'যাত্রী ট্রিপ', parcel: 'পার্সেল ট্রিপ', mixed: 'যাত্রী ও পার্সেল', charter: 'রিজার্ভ ট্রিপ', people: 'যাত্রী', parcels: 'পার্সেল', map: 'ম্যাপ',
-    liveMore: 'অফিস গাড়ি দেখছে', noNetMore: 'চালাতে থাকুন। ইন্টারনেট এলে গাড়ি আবার দেখা যাবে।', precise: 'ফোনের সেটিংসে লোকেশনে “Precise” চালু করুন।', reconnect: 'ইন্টারনেট নেই',
+    liveMore: 'অফিস গাড়ি দেখছে', noNetMore: 'চালাতে থাকুন। ইন্টারনেট এলে গাড়ি আবার দেখা যাবে।', elsewhere: 'এই ট্রিপ এখন আরেকটা ফোনে চলছে। এই ফোনে চালাতে চাইলে উপরের বাটন চাপুন।', precise: 'ফোনের সেটিংসে লোকেশনে “Precise” চালু করুন।', reconnect: 'ইন্টারনেট নেই',
     noTrip: 'এখন ট্রিপ নেই', noTripMore: 'অফিস ট্রিপ দিলে এখানে আসবে।', ready: 'ট্রিপ তৈরি', readyMore: 'গাড়ি ছাড়ার আগে “শুরু” চাপুন।', startsAt: 'ছাড়বে', overMore: 'এখন আর কেউ আপনার লোকেশন দেখছে না।', goOn: 'আগের ট্রিপ আবার চালু করুন',
     next: 'পরের স্টপ', last: 'শেষ স্টপ', minutes: 'মিনিট', nearly: 'এসে গেছেন', waitingHere: 'জন দাঁড়িয়ে আছে', nobody: 'কেউ দাঁড়িয়ে নেই', toBoard: 'জনের বুকিং', later: 'এর পরে',
     aboard: 'গাড়িতে', free: 'সিট খালি', less: 'একজন কমান', more: 'একজন বাড়ান', counterHint: 'সিটে চাপুন: কেউ বসলে সবুজ, আবার চাপলে খালি', front: 'সামনে', seat: 'সিট', seatsIn: 'সিট', seatFree: 'খালি', seatBooked: 'বুকিং', seatOut: 'নষ্ট', standing: 'দাঁড়িয়ে', noSeat: 'সিট আর খালি নেই', gotOn: 'উঠেছে', absent: 'আসেনি', undo: 'ভুল হয়েছে', came: 'এসেছে', noStop: 'স্টপ বলা নেই', noBookings: 'কোনো বুকিং বাকি নেই', space: 'গাড়িতে জায়গা', empty: 'খালি', seats: 'সিট আছে', full: 'ভর্তি',
@@ -21,7 +25,7 @@ const MORE = {
   en: {
     menu: { map: 'My trip', home: 'Bus schedule', history: 'My history', timetable: 'Routes', logout: 'Logout' },
     passenger: 'Passenger trip', parcel: 'Parcel trip', mixed: 'Riders and parcels', charter: 'Charter trip', people: 'Riders', parcels: 'Parcels', map: 'Map',
-    liveMore: 'The office sees the vehicle', noNetMore: 'Keep driving. The vehicle is seen again when it is back.', precise: 'Turn on “Precise” location in the settings of the phone.', reconnect: 'No internet',
+    liveMore: 'The office sees the vehicle', noNetMore: 'Keep driving. The vehicle is seen again when it is back.', elsewhere: 'Another phone drives this trip now. To go on with this one, press the button above.', precise: 'Turn on “Precise” location in the settings of the phone.', reconnect: 'No internet',
     noTrip: 'No trip now', noTripMore: 'It comes here when the office gives you one.', ready: 'Your trip is ready', readyMore: 'Press Start before you leave.', startsAt: 'Leaves', overMore: 'Nobody sees your location now.', goOn: 'Go on with the last trip',
     next: 'Next stop', last: 'Last stop', minutes: 'min', nearly: 'You are there', waitingHere: 'waiting', nobody: 'Nobody waits', toBoard: 'booked', later: 'After that',
     aboard: 'On board', free: 'Seats free', less: 'One less', more: 'One more', counterHint: 'Tap a seat: green is taken, tap again to free it', front: 'Front', seat: 'Seat', seatsIn: 'seats', seatFree: 'Free', seatBooked: 'Booked', seatOut: 'Broken', standing: 'Standing', noSeat: 'No seat is free any more', gotOn: 'On board', absent: 'Absent', undo: 'Undo', came: 'Came', noStop: 'No stop given', noBookings: 'No booking is open', space: 'Room in the vehicle', empty: 'Empty', seats: 'Seats free', full: 'Full',
@@ -31,7 +35,7 @@ const MORE = {
     askCash: 'Take the money', howMuch: 'How much did you take?', optional: 'leave it empty if nothing', lessPaid: 'less than asked', askCode: 'Ask the receiver for the code of 4 digits', someoneElse: 'Someone else took it', theirName: 'Their name', done: 'Delivered', saving: 'Please wait…', wrongCode: 'Wrong code. Ask again.',
     costs: 'Costs on the way', paidFor: { fuel: 'Fuel', toll: 'Toll', case: 'Case', maintenance: 'Repair', other: 'Other' }, howMuchPaid: 'How much did you pay?', litres: 'Litres', litre: 'litres', odometer: 'Odometer, km (optional)', noteMaybe: 'Where, why (optional)', save: 'Save',
     addPhoto: 'Add a picture of the receipt (optional)', otherPhoto: 'Another picture', hasPhoto: 'picture', badPhoto: 'This picture cannot be used. Try another one.', photoLeft: 'The amount is saved, the picture is not. Press again.', withoutPhoto: 'Leave it without a picture', takeBack: 'Delete',
-    units: { piece: 'pcs', carton: 'cartons', sack: 'sacks', roll: 'rolls', dozen: 'dozen', kg: 'kg' }, pickUp: 'Pick up from', countGoods: 'Count the goods', countAgain: 'Count again', countTogether: 'Count together with the receiver', countFirst: 'Count the goods first.', fewer: 'less', extra: 'more', oneLess: 'one less', oneMore: 'one more',
+    units: UNITS, pickUp: 'Pick up from', countGoods: 'Count the goods', countAgain: 'Count again', countTogether: 'Count together with the receiver', countFirst: 'Count the goods first.', fewer: 'less', extra: 'more', oneLess: 'one less', oneMore: 'one more',
     allRight: 'All is right', saveOff: 'Write down the difference', whatHappened: 'What happened (optional)', goodsPhoto: 'Add a picture of the goods (optional)', countPhotoLeft: 'The count is saved, the picture is not. Press again.', sendPhoto: 'Send the picture again', seePhoto: 'see the picture',
   },
 };

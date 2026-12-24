@@ -14,8 +14,31 @@ const EVERY_M = 150;           // one point per this much road
 const PARKED_MS = 5 * 60_000;  // and one now and then while standing
 const FASTER = 1;              // m/s: a new top speed is always kept
 const KEEP_DAYS = 30;
-const trips = new Map();       // trip id -> { seen: newest phone time handled, kept: last stored point, top }
+const trips = new Map();       // trip id -> { driver, seen: newest time of this driver's phone that was handled, kept: last stored point, top }
 let cleaned = 0;
+
+// Which of two positions is newer is told by the phone's own clock. When they arrived says nothing: on slow internet the
+// older ones can need seconds longer, and the bus on the map would jump back to them.
+const shown = new Map();       // bus id -> { trip, driver, ts: phone time of the newest position on the map }
+const show = (busId, trip, driver, ts) => { if (Number.isSafeInteger(ts)) shown.set(busId, { trip, driver, ts }); else shown.delete(busId); };
+/** How long after the position on the map this was; below 0 is before it. `at`: its time by our clock, for when another phone sent that one. */
+function after(busId, driver, x, at) {
+  const s = shown.get(busId);
+  return s?.trip === x.trip && s.driver === driver ? x.ts - s.ts : at - lastSeen(busId);
+}
+
+// How far a phone's clock is from ours: arrival minus sending, of its quickest request so far. That still has the way of
+// this one request in it, but not the seconds that a big batch takes on slow internet.
+const clocks = new Map();      // driver id -> ms
+const CLOCK_SET_MS = 60_000;   // no request takes this much longer than another: somebody set the clock of the phone
+function clockOf(driverId, sentAt) {
+  if (!Number.isFinite(sentAt)) return 0;
+  const now = Date.now() - sentAt, best = clocks.get(driverId);
+  if (best != null && now >= best && now - best < CLOCK_SET_MS) return best;
+  if (clocks.size > 5000) clocks.clear();
+  clocks.set(driverId, now);
+  return now;
+}
 
 const memoryOf = (trip) => trips.get(trip) ?? { seen: 0, kept: null, top: 0 };
 
@@ -30,7 +53,8 @@ function worthKeeping(x, memory) {
 
 /** The same record for a position that came in live, by the web page or an old app. A few rows per kilometre. */
 export function keepLive(trip, busId, fix) {
-  if (!trip) return;
+  if (!trip) return shown.delete(busId);
+  show(busId, Number(trip.id), trip.driver_id, fix.ts);
   const at = Date.now(), id = Number(trip.id), x = { trip: id, at, lat: fix.lat, lng: fix.lng, speed: fix.speed };
   if (!trips.has(id)) trips.set(id, { seen: 0, kept: null, top: 0 });
   if (!worthKeeping(x, trips)) return;
@@ -56,8 +80,10 @@ export async function live(driverId, fix, sentAt) {
   const trip = tripOfDriver(driverId);
   if (!trip || Number(trip.id) !== fix.trip || !validFix(fix) || !Number.isSafeInteger(fix.ts)) return { view: null, trip: trip?.id ?? null };
   const busId = Number(trip.bus_id);
-  const at = Math.min(fix.ts + (Number.isFinite(sentAt) ? now - sentAt : 0), now);
-  const view = activeTrip(busId)?.id === fix.trip && at > lastSeen(busId) ? ingest(busId, fix, at, { showOnly: true }) : null;
+  const at = Math.min(fix.ts + clockOf(driverId, sentAt), now);
+  if (activeTrip(busId)?.id !== fix.trip || after(busId, driverId, fix, at) <= 0) return { view: null, trip: trip.id };
+  const view = ingest(busId, fix, Math.max(at, lastSeen(busId)), { showOnly: true });
+  show(busId, fix.trip, driverId, fix.ts);
   return { view, trip: trip.id };
 }
 
@@ -78,7 +104,7 @@ export function sync(driverId, items, sentAt) {
  */
 async function handle(driverId, items, sentAt) {
   const now = Date.now();
-  const offset = Number.isFinite(sentAt) ? now - sentAt : 0; // the phone's clock may be wrong
+  const offset = clockOf(driverId, sentAt); // the phone's clock may be wrong
   const good = items.filter((x) => x && Number.isSafeInteger(x.trip) && x.trip > 0 && Number.isSafeInteger(x.ts) &&
     (x.k === 'fix' ? validFix(x) : EVENTS.has(x.k)));
   const ids = [...new Set(good.map((x) => x.trip))];
@@ -88,7 +114,10 @@ async function handle(driverId, items, sentAt) {
     .map((x) => ({ ...x, busId: Number(trip.get(x.trip).bus_id), orgId: trip.get(x.trip).org_id, at: Math.min(x.ts + offset, now) }));
 
   // What was handled before? A phone repeats a batch when the answer got lost.
-  const memory = new Map(own.map((d) => [Number(d.id), { ...memoryOf(Number(d.id)) }]));
+  const memory = new Map(own.map((d) => {
+    const m = memoryOf(Number(d.id));
+    return [Number(d.id), { ...m, driver: driverId, seen: m.driver === driverId ? m.seen : 0 }]; // another driver took over: another phone, another clock
+  }));
   const notes = list.filter((x) => x.k !== 'fix');
   const before = new Set(notes.length ? (await all(`SELECT phone_ts, type FROM trip_events WHERE driver_id = ? AND phone_ts IN (${notes.map(() => '?').join(',')})`, driverId, ...notes.map((x) => x.ts))).map((r) => `${r.type}:${Number(r.phone_ts)}`) : []);
   const fresh = list.filter((x) => {
@@ -106,8 +135,12 @@ async function handle(driverId, items, sentAt) {
   for (const x of fresh) {
     const on = activeTrip(x.busId)?.id === x.trip;
     let view = null;
-    if (x.k === 'fix') { if (on) view = x.at > lastSeen(x.busId) ? ingest(x.busId, x, x.at) : backfill(x.busId, x, x.at); }
-    else if (x.k === 'pause') { if (on && x.at >= lastSeen(x.busId)) view = await setPaused(x.busId, true, x.at); } // not when it has driven on since
+    const later = after(x.busId, driverId, x, x.at);
+    if (x.k === 'fix') {
+      if (!on) continue;
+      if (later > 0) { view = ingest(x.busId, x, Math.max(x.at, lastSeen(x.busId))); show(x.busId, x.trip, driverId, x.ts); }
+      else view = backfill(x.busId, x, x.at);
+    } else if (x.k === 'pause') { if (on && later >= 0) view = await setPaused(x.busId, true, Math.max(x.at, lastSeen(x.busId))); } // not when it has driven on since
     else if (x.k === 'end') { if (on) view = closeTrip(x.busId, 'driver', x.at); }
     else if (x.k === 'status') {
       const status = STATUSES.has(x.value) ? x.value : null;

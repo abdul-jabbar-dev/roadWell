@@ -22,8 +22,10 @@ import { tester, useTester } from './tester.js';
 
 const BusMap = lazy(() => import('./BusMap.jsx')); // big, and a trip can start without it
 const EVERY_MS = 2000;  // one position in this time is enough for a smooth map
-const BATCH = 200;      // what the server takes at once
+const BATCH = 100;      // at once: a bigger one keeps the answers to the server waiting on 2G, and it closes the connection
 const MOST = 3000;      // positions kept while there is no internet
+const ANSWER_MS = 15_000; // for a batch, on slow internet
+const PHONE = Math.random().toString(36).slice(2, 10); // names this page: only one phone drives a trip
 // The trip this phone drives, and what is not sent yet: a phone that closed the page goes on by itself.
 const KEY = 'routewell.drives';
 const saved = () => { try { return JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { return {}; } };
@@ -52,6 +54,7 @@ export default function Driver({ focus, covered }) {
   const box = useRef([]); // positions the server has not confirmed yet, and the end of the trip
   const behind = useRef(false); // the connection was gone: what is in the box goes first, in its order
   const sending = useRef(false);
+  const starts = useRef(false); // Start was pressed here, and the server does not know yet
   const tripNow = useRef(null);
   const [ending, setEnding] = useState(false); // ended here, and the server does not know yet
   const [finished, setFinished] = useState(false);
@@ -149,21 +152,29 @@ export default function Driver({ focus, covered }) {
     if (item.trip) box.current.push(item);
     if (box.current.length > MOST) box.current = box.current.filter((x, i) => x.k !== 'fix' || i % 2); // a rougher line is better than a missing part
     if (behind.current) { save(tripNow.current, box.current); return void catchUp(); }
-    socket.current?.volatile.emit('driver:location', { ...f, ts: item.ts }, (r) => {
+    socket.current?.volatile.emit('driver:location', { ...f, ts: item.ts, phone: PHONE, starts: starts.current || undefined }, (r) => {
+      if (r?.error === 'elsewhere') { box.current = []; save(null); stop(false); return setStatus('elsewhere'); }
+      if (r?.ok) starts.current = false;
       if (!behind.current) box.current = box.current.filter((x) => x.ts > item.ts || x.k !== 'fix');
       if (r?.ok) { setStatus(''); }
       else if (r?.error && r.error !== 'too fast') setStatus(r.error);
     });
   }
 
-  /** After a time without internet: what was driven meanwhile, so that the stops and their times are right. */
+  /**
+   * After a time without internet: what was driven meanwhile, so that the stops and their times are right. It goes over the
+   * connection that has just come back; a request of its own could wait half a minute on one that is dead.
+   */
   async function catchUp() {
     if (sending.current || !socket.current?.connected) return;
     sending.current = true;
     try {
       while (box.current.length) {
         const batch = box.current.slice(0, BATCH), gone = new Set(batch);
-        await api('/driver/sync', { method: 'POST', body: { sentAt: Date.now(), items: batch } });
+        // A long way behind: where the bus is now comes first.
+        const newest = box.current.length > BATCH ? box.current.filter((x) => x.k === 'fix').pop() : undefined;
+        const r = await socket.current.timeout(ANSWER_MS).emitWithAck('driver:sync', { sentAt: Date.now(), items: batch, newest });
+        if (!r.ok) throw new Error(r.error);
         box.current = box.current.filter((x) => !gone.has(x));
         if (batch.some((x) => x.k === 'end')) { setEnding(false); setMe(await api('/me')); }
       }
@@ -182,7 +193,7 @@ export default function Driver({ focus, covered }) {
   async function finish() {
     save(null);
     setEnding(!!tripNow.current);
-    if (!behind.current) {
+    if (native || !tripNow.current) {
       try { await api('/driver/stop', { method: 'POST' }); setMe(await api('/me')); return; }
       catch (e) { if (!(e instanceof TypeError) || !tripNow.current) { setEnding(false); return setStatus(troubleOf(e)); } }
     }
@@ -238,6 +249,7 @@ export default function Driver({ focus, covered }) {
     setStatus('');
     setFinished(false);
     save(tripNow.current, box.current);
+    starts.current = true;
     try { setSharing(true); await (tt.on && me?.developer ? startFake() : native ? startNative() : startWeb()); }
     catch (e) { setSharing(false); setStatus(troubleOf(e)); }
   }

@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-let tmp, db, sync, live, tracking;
+let tmp, db, sync, live, keepLive, tracking;
 const LNG = 90.31235, now = Date.now();
 before(async () => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'routewell-sync-'));
@@ -16,13 +16,13 @@ before(async () => {
   await db.run("INSERT INTO organizations (id,name,join_code,base_name,base_lat,base_lng,trial_until,created_at) VALUES (1,'O','CODE','Base',23.87788,?,?,0)", LNG, now + 864e5);
   await db.run("INSERT INTO routes (id,org_id,name,direction) VALUES (1,1,'R','incoming')");
   for (const [i, [name, lat]] of [['A', 23.80], ['B', 23.82], ['C', 23.84], ['Base', 23.87788]].entries()) await db.run('INSERT INTO stops (route_id,name,lat,lng,seq) VALUES (1,?,?,?,?)', name, lat, LNG, i + 1);
-  for (const id of [1, 2, 3]) {
+  for (const id of [1, 2, 3, 4]) {
     await db.run("INSERT INTO users (id,org_id,name,email,role) VALUES (?,1,'D',?,'driver')", id, `d${id}@x`);
     await db.run('INSERT INTO buses (id,org_id,name,plate,route_id,driver_id) VALUES (?,1,?,?,1,?)', id, `Bus ${id}`, `P${id}`, id);
     await db.run('INSERT INTO dispatches (id,org_id,route_id,bus_id,driver_id,created_at,start_at,expected_end) VALUES (?,1,1,?,?,?,?,?)', id, id, id, now - 6e5, now - 6e5, now + 6e5);
   }
   tracking = await import('../src/tracking.js');
-  ({ sync, live } = await import('../src/sync.js'));
+  ({ sync, live, keepLive } = await import('../src/sync.js'));
 });
 after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
@@ -55,6 +55,26 @@ test('stops passed without internet are kept, although the newest position came 
   assert.equal(tracking.snapshot(1).find((b) => b.busId === t).lat, 23.845);
   await sync(t, [fix(t, 23.87788, 0)], now);
   assert.equal(tracking.activeTrip(t), undefined, 'and the trip still ends by itself at the base');
+});
+
+test('a slow upload of older positions does not move the bus back, and they still count for the stops', async () => {
+  const t = 4, lat = () => tracking.snapshot(1).find((b) => b.busId === t).lat, clock = Date.now();
+  const at = (y, ago) => ({ k: 'fix', trip: t, lat: y, lng: LNG, ts: clock - ago, speed: 10 });
+  await sync(t, [at(23.80, 300_000), at(23.805, 290_000)], Date.now());
+  await live(t, at(23.845, 1000), Date.now());
+  assert.equal(lat(), 23.845);
+  // Seconds on the way: sent 20 s ago, so by its arrival each of them looks newer than what the map shows.
+  const backlog = [at(23.815, 9000), at(23.82, 7000), at(23.835, 4000), at(23.84, 2500)];
+  assert.ok((await sync(t, backlog, Date.now() - 20_000)).views.every((b) => b.lat === 23.845), 'nobody is told an older place');
+  assert.equal(lat(), 23.845);
+  assert.deepEqual(await stops(t), ['A', 'B', 'C']);
+  // The same after a position that came over the open connection, whose answer the phone never got.
+  const trip = tracking.activeTrip(t), next = at(23.85, 0);
+  keepLive(trip, t, next); tracking.ingest(t, next);
+  await sync(t, [at(23.846, 800), at(23.848, 400), next], Date.now() - 20_000);
+  assert.equal(lat(), 23.85);
+  await sync(t, [at(23.86, -3000)], Date.now());
+  assert.equal(lat(), 23.86, 'a newer one moves it on');
 });
 
 test('a server that cannot start says why and exits with an error', async () => {

@@ -26,6 +26,9 @@ export function scopeSql(u, column) {
   return u.branchIds.length ? [` AND ${column} IN (${u.branchIds.map(() => '?').join(',')})`, ...u.branchIds] : [' AND 1 = 0'];
 }
 
+/** People with the same one see the same routes and trips: for an answer that is made once for all of them (answers.js). */
+export const audienceOf = (u) => (isScoped(u) ? `${u.level}:${u.trackAll ? 'all' : ''}:${u.branchIds.toSorted((a, b) => a - b)}` : may(u, 'view') ? 'company' : u.role);
+
 /** A van with parcels or a hired bus is not there for riders. */
 export const forRiders = (tripType) => tripType !== 'parcel' && tripType !== 'charter';
 export const isRider = (u) => u.role === 'rider' && !u.developer;

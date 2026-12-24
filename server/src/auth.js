@@ -25,7 +25,8 @@ const supabase = useSupabase
 
 // GPS arrives every second, so remember a checked token for a minute.
 const cache = new Map(); // token -> { user, until }
-export const forgetSessions = () => cache.clear();
+const asking = new Map(); // token -> its check that is running: a page asks for several things at once
+export const forgetSessions = () => { cache.clear(); asking.clear(); };
 
 if (useSupabase && !supabaseAdmin) console.warn('[auth] SUPABASE_SECRET_KEY not set: people whose account an admin makes must confirm their email first, and there is no proof of delivery');
 
@@ -86,23 +87,30 @@ export async function authenticate(token) {
   if (!token) throw badLogin('no token');
   const hit = cache.get(token);
   if (hit && hit.until > Date.now()) return hit.user;
+  if (asking.has(token)) return asking.get(token);
+  // Rights that change during a check: what it read may be old, so it is not kept.
+  const checking = check(token).then(({ user, exp }) => { if (asking.get(token) === checking) remember(token, user, exp); return user; })
+    .finally(() => { if (asking.get(token) === checking) asking.delete(token); });
+  asking.set(token, checking);
+  return checking;
+}
+async function check(token) {
   if (!useSupabase) {
     let p;
     try { p = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] }); } catch (e) { throw badLogin(e.message); }
     const row = await get('SELECT * FROM users WHERE id = ?', Number(p.sub));
     if (!row) throw badLogin('this account was removed');
-    return remember(token, await personOf(row), p.exp);
+    return { user: await personOf(row), exp: p.exp };
   }
   const { data, error } = await supabase.auth.getClaims(token);
   // Supabase being unreachable says nothing about the token.
   if (error && (error.name === 'AuthRetryableFetchError' || error.status >= 500)) throw new Error(error.message);
   if (error || !data?.claims?.sub) throw badLogin(error?.message || 'invalid token');
-  return remember(token, await profileFor(data.claims), data.claims.exp);
+  return { user: await profileFor(data.claims), exp: data.claims.exp };
 }
 function remember(token, user, exp) {
   if (cache.size > 20_000) cache.clear();
   cache.set(token, { user, until: Math.min(Date.now() + 60_000, exp * 1000) });
-  return user;
 }
 
 /** Why this person may not use an organization's data now, or null when they may. */

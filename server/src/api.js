@@ -11,13 +11,14 @@ import { snapshot, busForDriver, busFor, reload, estimate, activeTrip, resetBus,
 import { setWaiting, waitingAt } from './waiting.js';
 import * as riders from './riders.js';
 import { sync, live, MAX_ITEMS } from './sync.js';
-import { roadPath, roadSoon, isCurrent, withVia, waypoints } from './roads.js';
+import { roadPath, roadSoon, isCurrent, withVia, waypoints, cachedRoad } from './roads.js';
 import { haversine } from './geo.js';
 import { addLog } from './logs.js';
 import { baseOf, orgOf, orgByCode, loadOrgs, newJoinCode } from './orgs.js';
 import { toOrg, busUpdate, dropUser } from './realtime.js';
-import { may, permissions, isScoped, inScope, canSee, scopeSql, busesFor, ridersFor, riderDetailFor, isRider, forRiders } from './scope.js';
+import { may, permissions, isScoped, inScope, canSee, scopeSql, busesFor, ridersFor, riderDetailFor, isRider, forRiders, audienceOf } from './scope.js';
 import { TRIP_TYPES, fillTrip } from './transport.js';
+import { shared } from './answers.js';
 import { routeRules } from './rules.js';
 import { examine } from './checks.js';
 import { note, diff } from './activity.js';
@@ -228,13 +229,13 @@ async function roadSoonAndNotify(pts, req) {
 }
 
 // ---------- read (any logged-in user) ----------
-api.get('/routes', anyUser, async (req, res) => {
+api.get('/routes', anyUser, (req, res) => shared(res, `routes ${req.user.orgId} ${audienceOf(req.user)}`, async () => {
   const [routes, stops, schedules] = await Promise.all([
     all('SELECT * FROM routes WHERE org_id = ? ORDER BY name', req.user.orgId),
     all('SELECT s.* FROM stops s JOIN routes r ON r.id = s.route_id WHERE r.org_id = ? ORDER BY s.route_id, s.seq', req.user.orgId),
     all('SELECT s.* FROM schedules s JOIN routes r ON r.id = s.route_id WHERE r.org_id = ? ORDER BY s.route_id, s.departure', req.user.orgId),
   ]);
-  res.json(await Promise.all(routes.filter((r) => canSee(req.user, r.branch_id)).map(async (r) => {
+  return Promise.all(routes.filter((r) => canSee(req.user, r.branch_id)).map(async (r) => {
     const own = stops.filter((s) => s.route_id === r.id).map(withVia);
     const { rules, bill, ...open } = r; // what a trip costs and who may drive it is not for riders
     return {
@@ -246,8 +247,8 @@ api.get('/routes', anyUser, async (req, res) => {
       back: await roadSoonAndNotify(waypoints(stopsFor(r.id, 'outgoing')), req), // the same path, from the base
       schedules: schedules.filter((s) => s.route_id === r.id),
     };
-  })));
-});
+  }));
+}));
 
 // Road path for a route that is still being drawn.
 api.post('/admin/road', can('routes'), async (req, res) => {
@@ -272,6 +273,10 @@ api.get('/board', anyUser, async (req, res) => {
   if (!q) return;
   const day = q.date ? new Date(`${q.date}T00:00:00`) : new Date(new Date().setHours(0, 0, 0, 0));
   if (Number.isNaN(day.getTime())) return res.status(400).json({ error: 'Invalid date' });
+  const driver = req.user.role === 'driver' ? req.user.id : null; // each driver's own trips are marked
+  await shared(res, `board ${req.user.orgId} ${audienceOf(req.user)} ${driver} ${q.date ?? ''}`, () => boardOf(req, q, day, driver));
+});
+async function boardOf(req, q, day, driver) {
   const from = day.getTime(), to = new Date(day).setDate(day.getDate() + 1);
   const [tripScope, ...tripArgs] = scopeSql(req.user, 'd.branch_id');
   const [rows, notices] = await Promise.all([
@@ -282,20 +287,24 @@ api.get('/board', anyUser, async (req, res) => {
   ]);
   const trips = await Promise.all(rows.filter((d) => !isRider(req.user) || forRiders(d.trip_type)).map(async (d) => {
     const plan = parsePlan(d.plan) ?? makePlan(d.route_id, d.direction, base(req)); // trips from before plans existed
+    const path = await roadSoonAndNotify(waypoints(plan.stops), req);
+    // Most trips follow their route, and the page has that road already: the same hundreds of points for each trip made this
+    // answer ten times as big. Without a path the page takes the route's own.
+    const usual = !plan.custom && d.route_id != null && path === cachedRoad(waypoints(stopsFor(d.route_id, d.direction)));
     return {
       id: d.id, branchId: d.branch_id ?? null, busId: d.bus_id, routeId: d.route_id, direction: d.direction,
       type: d.trip_type, routeName: d.route_name ?? plan.title, color: d.color ?? NO_ROUTE_COLOR, busName: d.bus_name, plate: d.plate,
-      mine: d.driver_id === req.user.id,
+      mine: d.driver_id === driver,
       driverName: d.driver_name, driverPhone: d.driver_phone,
       startAt: d.start_at, expectedEnd: plan.open ? null : d.expected_end, endedAt: d.ended_at, endReason: d.end_reason,
       active: activeTrip(d.bus_id)?.id === d.id,
       audience: plan.audience ?? 'all', custom: !!plan.custom, self: !!plan.self, instant: !!plan.instant, note: plan.note ?? '',
       stops: plan.stops.map((s) => ({ id: s.id, name: s.name, lat: s.lat, lng: s.lng, via: s.via, at: s.at ?? d.start_at + (s.offset ?? 0) * 1000 })),
-      path: await roadSoonAndNotify(waypoints(plan.stops), req),
+      path: usual ? null : path,
     };
   }));
-  res.json({ trips, notices: notices.filter((n) => (n.branch_id == null && req.user.level !== 'vendor') || inScope(req.user, n.branch_id)).slice(0, 20) });
-});
+  return { trips, notices: notices.filter((n) => (n.branch_id == null && req.user.level !== 'vendor') || inScope(req.user, n.branch_id)).slice(0, 20) };
+}
 
 api.post('/admin/notices', can('trips'), async (req, res) => {
   const d = parse(z.object({ text: z.string().trim().min(1).max(1500), route_id: optionalId, branch_id: optionalId }), req.body, res);

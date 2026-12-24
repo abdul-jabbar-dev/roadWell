@@ -8,9 +8,8 @@ import { Field, Foot, Group, Way } from './Form.jsx';
 import { taka } from './load.jsx';
 import { whatsapp, sms } from './phone.js';
 import { numberIn } from './guestWords.js';
-import { DRIVER_WORDS } from './driverWords.js';
+import { DRIVER_WORDS, UNITS, unitFor } from './driverWords.js';
 
-const UNITS = { piece: 'pieces', carton: 'cartons', sack: 'sacks', roll: 'rolls', dozen: 'dozen', kg: 'kg' };
 const pictureAt = (parcel, id) => `/admin/parcels/${parcel}/pictures/${id}`;
 
 /** A picture that only those who may see the parcel can load. */
@@ -87,7 +86,7 @@ export const countOf = (p) => (!p.items.length ? null
     : p.loadedAt == null ? ['plan', p.status === 'delivered' ? 'Not counted' : 'Not counted yet'] : p.status === 'delivered' && p.items.every((i) => i.received != null) ? ['ok', 'All received'] : ['ok', 'Loaded as ordered']);
 const gap = (n, of) => (n == null || n === of ? null : <span className="block small low">{Math.round(Math.abs(n - of) * 10) / 10} {n < of ? 'less' : 'more'}</span>);
 /** In a line for a list: 'White thread 8 of 10 cartons'. */
-export const gapsOf = (p) => p.items.flatMap((i) => [[i.loaded, i.qty, 'loaded'], [i.received, i.loaded ?? i.qty, 'received']].filter(([n, of]) => n != null && n !== of).map(([n, of, step]) => `${i.name}: ${n} of ${of} ${UNITS[i.unit]} ${step}`)).join(', ');
+export const gapsOf = (p) => p.items.flatMap((i) => [[i.loaded, i.qty, 'loaded'], [i.received, i.loaded ?? i.qty, 'received']].filter(([n, of]) => n != null && n !== of).map(([n, of, step]) => `${i.name}: ${n} of ${of} ${unitFor(UNITS, i.unit, of)} ${step}`)).join(', ');
 
 export function GoodsModal({ parcel: p, onSeen, onClose }) {
   const [error, setError] = useState('');
@@ -99,7 +98,7 @@ export function GoodsModal({ parcel: p, onSeen, onClose }) {
       <div className="scroll"><table className="goods-table">
         <thead><tr><th>Item</th><th>Ordered</th><th>Loaded</th><th>Received</th></tr></thead>
         <tbody>{p.items.map((i) => (
-          <tr key={i.id}><td><span className="goods-name">{i.photo && <Photo path={pictureAt(p.id, i.photo)} alt={i.name} />}{i.name}</span></td><td>{i.qty} {UNITS[i.unit]}</td>
+          <tr key={i.id}><td><span className="goods-name">{i.photo && <Photo path={pictureAt(p.id, i.photo)} alt={i.name} />}{i.name}</span></td><td>{i.qty} {unitFor(UNITS, i.unit, i.qty)}</td>
             <td>{i.loaded ?? '—'}{gap(i.loaded, i.qty)}</td><td>{i.received ?? '—'}{gap(i.received, i.loaded ?? i.qty)}</td></tr>
         ))}</tbody>
       </table></div>

@@ -20,6 +20,8 @@ const VendorApp = lazy(() => import('./VendorApp.jsx'));
 const Landing = lazy(() => import('./Landing.jsx'));
 const Customers = lazy(() => import('./Customers.jsx'));
 
+/** A rider with the page out of sight needs news only for the alert that the bus is near. */
+const noAlert = () => localStorage.getItem('routewell.alert') !== '1';
 const isApp = !!window.Capacitor?.isNativePlatform?.() || window.matchMedia?.('(display-mode: standalone)').matches;
 const MENU = {
   rider: [['map', 'map', 'Live map'], ['home', 'schedules', 'Bus schedule'], ['timetable', 'routes', 'Routes']],
@@ -80,7 +82,7 @@ export default function App() {
 
   return (
     <OrgContext.Provider value={user.org}>
-    <LiveProvider key={user.role}>
+    <LiveProvider key={user.role} rests={user.role === 'rider' ? noAlert : undefined}>
     <div className="app">
       <header className="topbar">
         <button className="ghost burger" onClick={() => setOpen(!open)} aria-label="Menu" aria-expanded={open}><Icon name="menu" /></button>

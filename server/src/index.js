@@ -4,12 +4,12 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { gzipSync, brotliCompressSync, constants as zlib } from 'node:zlib';
-import { createHash } from 'node:crypto';
 import { Server } from 'socket.io';
 import cors from 'cors';
 import helmet from 'helmet';
 import { rateLimit } from 'express-rate-limit';
 import { api } from './api.js';
+import { pack, deliver } from './answers.js';
 import { requireAuth, authenticate, noEntry } from './auth.js';
 import { superApi } from './super.js';
 import { attach, toOrg, busUpdate, welcome, dropOrg } from './realtime.js';
@@ -25,12 +25,12 @@ import { relationsApi } from './relations.js';
 import { placesApi } from './places.js';
 import { instantApi, guestApi, endForgotten } from './instant.js';
 import { contactApi, greet, tellOffice, lookForSilence, SWEEP_MS } from './contact.js';
-import { keepLive } from './sync.js';
+import { keepLive, live, sync, MAX_ITEMS } from './sync.js';
 import { forgetActivity } from './activity.js';
 import { allOrgs } from './orgs.js';
 import { billingOf } from './billing.js';
 import { get } from './db.js';
-import { ingest, closeTrip, activeTrip, everyBus, busForDriver, busFor, validFix } from './tracking.js';
+import { ingest, closeTrip, activeTrip, everyBus, busForDriver, busFor, validFix, reload, snapshot } from './tracking.js';
 import { ensureDebugDriver } from './debug-driver.js';
 
 import { onWaiting, counts } from './waiting.js';
@@ -57,19 +57,9 @@ app.use(express.json({ limit: '50kb' }));
 // Phones and browsers unzip by themselves. Every answer has an ETag; a phone that already has it gets a tiny 304.
 // The 304 is decided here: Express skips it when a request also says "no-cache", which some fetch versions add by themselves.
 app.use('/api', (req, res, next) => {
-  const zip = /\bgzip\b/.test(req.headers['accept-encoding'] ?? '');
   const send = res.send.bind(res);
-  res.send = (body) => {
-    if (typeof body !== 'string' || res.getHeader('Content-Encoding')) return send(body);
-    const big = zip && body.length > 1024;
-    const tag = `W/"${createHash('sha1').update(body).digest('base64url').slice(0, 27)}${big ? '-z' : ''}"`;
-    res.setHeader('ETag', tag);
-    res.append('Vary', 'Accept-Encoding');
-    if (req.method === 'GET' && res.statusCode === 200 && req.headers['if-none-match'] === tag) return res.status(304).end();
-    if (!big) return send(body);
-    res.setHeader('Content-Encoding', 'gzip');
-    return send(gzipSync(body, { level: 6 }));
-  };
+  res.sendPack = (p) => deliver(req, res, p, send);
+  res.send = (body) => (typeof body !== 'string' || res.getHeader('Content-Encoding') ? send(body) : res.sendPack(pack(body)));
   next();
 });
 
@@ -151,13 +141,49 @@ setInterval(endForgotten, 600_000).unref();
 setInterval(() => fillKm().catch((e) => console.error('[fleet]', e.message)), 3_600_000).unref();
 setInterval(lookForSilence, SWEEP_MS).unref();
 setInterval(() => riders.prune(everyBus()), 10_000).unref();
+// While a new version starts, the one before it goes on for about a minute: it still starts and ends trips, and only writes
+// that in the database. So look there once more when it has gone, and tell those for whom something is different.
+const tripsOf = (org) => snapshot(org).map((b) => `${b.busId}:${b.trip?.id}:${b.driverId}`).join();
+setTimeout(async () => {
+  const before = new Map(allOrgs().map((o) => [o.id, tripsOf(o.id)]));
+  await reload().catch((e) => console.error('[db]', e.message));
+  for (const o of allOrgs()) if (tripsOf(o.id) !== before.get(o.id)) { toOrg(o.id, 'config:changed'); toOrg(o.id, 'buses:snapshot', snapshot(o.id)); }
+}, Number(process.env.SECOND_LOOK_MS) || 90_000).unref();
+// Two phones with the same account would make the bus jump between them. The one on which Start was pressed last drives.
+const phones = new Map(); // driver id -> the name that this phone gave itself
+function drivesWith(driverId, fix) {
+  const phone = fix?.phone;
+  if (typeof phone !== 'string' || phone.length > 12) return true; // an older page
+  if (fix.starts || !phones.has(driverId)) phones.set(driverId, phone);
+  return phones.get(driverId) === phone;
+}
+
 io.on('connection', (socket) => {
   welcome(socket);
   if (socket.data.user.role === 'driver') greet(socket);
   tellOffice(socket);
+  socket.on('here', (ack) => { if (typeof ack === 'function') ack(); }); // a page asks if its connection still works
+  // What the phone kept while it had no internet, and the end of a trip: the same as POST /api/driver/sync.
+  socket.on('driver:sync', async (d, ack) => {
+    if (typeof ack !== 'function') return;
+    const { id, role } = socket.data.user;
+    if (role !== 'driver') return ack({ error: 'forbidden' });
+    if (!Array.isArray(d?.items) || d.items.length > MAX_ITEMS) return ack({ error: 'invalid' });
+    socket.data.drives = true;
+    try {
+      if (d.newest) busUpdate((await live(id, d.newest, d.sentAt)).view);
+      const { views, trip } = await sync(id, d.items, d.sentAt);
+      views.forEach(busUpdate);
+      ack({ ok: true, trip });
+    } catch (e) {
+      console.error('[sync]', e.message);
+      ack({ error: 'Server error' }); // nothing is lost: the phone keeps it and sends it again
+    }
+  });
   let last = 0;
   socket.on('driver:location', (fix, ack) => {
     if (socket.data.user.role !== 'driver') return ack?.({ error: 'forbidden' });
+    if (!drivesWith(socket.data.user.id, fix)) return ack?.({ error: 'elsewhere' });
     const now = Date.now();
     if (now - last < 900) return ack?.({ error: 'too fast' }); // ~1 fix/sec max
     last = now;

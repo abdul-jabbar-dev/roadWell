@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import Modal from './Modal.jsx';
 import { usePhoto, PhotoPick } from './DriverPhoto.jsx';
 import { numberIn, plainDigits } from './guestWords.js';
-import { troubleOf, say } from './driverWords.js';
+import { troubleOf, say, unitFor } from './driverWords.js';
 
 const pictures = new Map(); // id -> its address, while the page is open: a picture never changes
 function Thumb({ parcel, item, send, t }) {
@@ -21,7 +21,7 @@ function Thumb({ parcel, item, send, t }) {
   return <><button type="button" className="dr-thumb" aria-label={`${name}: ${t.seePhoto}`} onClick={() => setBig(true)}><img src={url} alt="" /></button>{big && <Modal title={name} onClose={() => setBig(false)}><img className="proof-pic" src={url} alt={name} /></Modal>}</>;
 }
 
-const amount = (lang, t, n, unit) => `${numberIn(lang, n)} ${t.units[unit]}`;
+const amount = (lang, t, n, unit) => `${numberIn(lang, n)} ${unitFor(t.units, unit, n)}`;
 /** '2 cartons less', or nothing. */
 const Gap = ({ n, of, unit, t, lang }) => (n === of ? null : <em className="dr-gap">{amount(lang, t, Math.abs(n - of), unit)} {n < of ? t.fewer : t.extra}</em>);
 

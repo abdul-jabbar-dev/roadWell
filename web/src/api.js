@@ -136,12 +136,47 @@ export const auth = {
   usesSupabase: () => supabase().then(Boolean),
 };
 
-export function connectSocket() {
-  // A function, so every reconnect sends a current token.
-  const socket = io(SERVER || undefined, { auth: (cb) => token().then((t) => cb({ token: t, batch: 1 })), transports: ['websocket', 'polling'] });
-  let retry;
+const REST_MS = 45_000;  // out of sight for this long
+const ANSWER_MS = 6000;  // the server answers sooner than this, or the connection is dead
+
+/**
+ * The one live connection of a page. It comes back by itself, and at once when the phone is back on the network or in the hand:
+ * without that it could take 5 s until the next try, and 15 s until a connection that is dead is noticed.
+ * `rests()`: whether this page needs no news while nobody can see it. Then it is not connected meanwhile.
+ */
+export function connectSocket(rests = () => false) {
+  // A function, so every reconnect sends a current token. Some networks let no WebSocket through: then it goes on over HTTP.
+  const socket = io(SERVER || undefined, { auth: (cb) => token().then((t) => cb({ token: t, batch: 1 })), transports: ['websocket', 'polling'], tryAllTransports: true });
+  let retry, soon, rest, resting = false;
+  const again = () => { clearTimeout(retry); socket.disconnect(); socket.connect(); };
+  /** `moved`: the phone is on another network, where the old connection cannot work. */
+  const wake = (moved) => {
+    clearTimeout(soon); // several signs come together
+    soon = setTimeout(() => {
+      if (resting) return;
+      if (moved || !socket.connected) again();
+      else socket.timeout(ANSWER_MS).emit('here', (dead) => { if (dead && socket.connected) again(); });
+    }, 200);
+  };
+  const online = () => wake(false);
+  const seen = () => {
+    clearTimeout(rest);
+    if (document.visibilityState !== 'visible') { rest = setTimeout(() => { if (rests()) { resting = true; clearTimeout(retry); socket.disconnect(); } }, REST_MS); return; }
+    if (resting) { resting = false; socket.connect(); } else wake(false);
+  };
+  let network = navigator.connection?.type; // "change" also comes for every new guess of the speed
+  const changed = () => { const now = navigator.connection.type; if (now !== network && now !== 'none') wake(true); network = now; };
+  window.addEventListener('online', online);
+  document.addEventListener('visibilitychange', seen);
+  navigator.connection?.addEventListener?.('change', changed);
   const close = socket.close.bind(socket);
-  socket.close = () => { clearTimeout(retry); return close(); };
+  socket.close = () => {
+    for (const t of [retry, soon, rest]) clearTimeout(t);
+    window.removeEventListener('online', online);
+    document.removeEventListener('visibilitychange', seen);
+    navigator.connection?.removeEventListener?.('change', changed);
+    return close();
+  };
   // A rejected token never reconnects on its own (e.g. after a server restart): go back to login.
   socket.on('connect_error', (e) => {
     if (e.message === 'unauthorized') auth.logout().then(() => location.reload());

@@ -9,7 +9,7 @@ import StayAwake from './StayAwake.jsx';
 import { askNotice } from './rideNotice.js';
 import { HEARTBEAT_MS, ROUGH_MS, shouldResend } from './heartbeat.js';
 import { PRODUCT, wear } from './brand.js';
-import { DRIVER_WORDS } from './driverWords.js';
+import { DRIVER_WORDS, unitFor } from './driverWords.js';
 import { WORDS, useLang, distanceIn, clockIn, numberIn, plainDigits } from './guestWords.js';
 import { Mark } from './icons.jsx';
 
@@ -282,7 +282,7 @@ function Start({ page, t, lang, busy, problem, onStart }) {
     <form className="go go-start" noValidate onSubmit={(e) => { e.preventDefault(); onStart(phone); }}>
       {page.to ? <h1><span>{t.goTo}</span>{page.to.name}</h1> : <h1>{t.ownWay}</h1>}
       {page.note && <p className="go-note">{page.note}</p>}
-      {page.order?.map((o, n) => <section key={n} className="go-order"><p>{t.from}: <strong>{o.pickup}</strong></p>{!page.to && <p>{t.goTo}: <strong>{o.dropoff}</strong></p>}<p>{t.carry}:</p><ul className="dr-goods">{o.items.map((i, m) => <li key={m}><span>{i.name}</span><b>{numberIn(lang, i.qty)} {units[i.unit]}</b></li>)}</ul></section>)}
+      {page.order?.map((o, n) => <section key={n} className="go-order"><p>{t.from}: <strong>{o.pickup}</strong></p>{!page.to && <p>{t.goTo}: <strong>{o.dropoff}</strong></p>}<p>{t.carry}:</p><ul className="dr-goods">{o.items.map((i, m) => <li key={m}><span>{i.name}</span><b>{numberIn(lang, i.qty)} {unitFor(units, i.unit, i.qty)}</b></li>)}</ul></section>)}
       {!page.driverPhone && <label>{t.phone}<input type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(plainDigits(e.target.value))} placeholder="01700000000" /></label>}
       {problem}
       <button className="go-button" disabled={busy}>{busy ? t.finding : t.start}</button>

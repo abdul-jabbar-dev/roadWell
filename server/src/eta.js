@@ -1,4 +1,4 @@
-import { snapToPolyline, projectOnSegment, haversine } from './geo.js';
+import { snapToPolyline, projectOnSegment, haversine, pointsOf } from './geo.js';
 
 const FALLBACK_SPEED = 6; // m/s (~22 km/h), typical base/city bus average
 const MAX_OFF_ROUTE_M = 150; // farther than this from the route => bus is off route
@@ -31,8 +31,15 @@ const ROAD_FACTOR = 1.3;
 const STOP_WAIT_S = 30;
 const travelSeconds = (meters, speed, stopsBetween, factor = ROAD_FACTOR) => (meters * factor) / speed + stopsBetween * STOP_WAIT_S;
 
-/** Metres along the road to each stop, in order. A road can pass a place twice: the first pass counts. */
+const measured = new WeakMap(); // road -> { stops, along }: the stops of a road are always the same ones
+const samePlaces = (a, b) => a === b || (a.length === b.length && a.every((s, i) => s.lat === b[i].lat && s.lng === b[i].lng));
 function alongRoad(line, stops) {
+  let known = measured.get(line);
+  if (!known || !samePlaces(known.stops, stops)) measured.set(line, (known = { stops, along: measureStops(line, stops) }));
+  return known.along;
+}
+/** Metres along the road to each stop, in order. A road can pass a place twice: the first pass counts. */
+function measureStops(line, stops) {
   const { cumulative } = snapToPolyline(stops[0], line);
   let from = 0;
   return stops.map((stop) => {
@@ -52,7 +59,7 @@ function alongRoad(line, stops) {
  * Uses times learned from past trips when the whole route has them, otherwise distance and average speed.
  */
 export function planRoute(stops, typical = new Map(), road = null) {
-  const points = road?.map(([lat, lng]) => ({ lat, lng }));
+  const points = road && pointsOf(road);
   const along = points?.length > 1 && stops.length ? alongRoad(points, stops) : null;
   const learned = stops.length > 1 && stops.slice(1).every((s) => typical.has(s.id));
   const offsets = new Map();
@@ -81,7 +88,7 @@ export function ownWay(pos, stop, samples = []) {
  */
 export function computeEtas(pos, stops, samples = [], typical = new Map(), road = null) {
   if (stops.length < 2) return { offRoute: false, etas: [] };
-  const points = road?.map(([lat, lng]) => ({ lat, lng }));
+  const points = road && pointsOf(road);
   const snap = snapToPolyline(pos, points ?? stops);
   // With the road, distances follow its bends; without it they are straight lines, stretched a little.
   const stopsAlong = points ? alongRoad(points, stops) : snap.cumulative;

@@ -26,11 +26,22 @@ export function projectOnSegment(p, a, b) {
   return { t, point, dist: haversine(p, point) };
 }
 
+// A road has hundreds of points and stays as it is; only the bus moves. So what depends on the road alone is worked out
+// once and kept as long as that road is. Neither a road nor a list of points may be changed after it was given here.
+export const once = (make) => { const known = new WeakMap(); return (x) => { let y = known.get(x); if (y === undefined) known.set(x, (y = make(x))); return y; }; };
+/** A road as it is stored, [[lat, lng], ...], as points. */
+export const pointsOf = once((road) => road.map(([lat, lng]) => ({ lat, lng })));
+/** Metres from the first point to each. */
+const lengthsOf = once((pts) => {
+  const out = [0];
+  for (let i = 1; i < pts.length; i++) out.push(out[i - 1] + haversine(pts[i - 1], pts[i]));
+  return out;
+});
+
 // Snap p to a polyline. Returns { index, t, dist, alongMeters, cumulative }
 // alongMeters = distance from polyline start to the snapped point.
 export function snapToPolyline(p, pts) {
-  const cumulative = [0];
-  for (let i = 1; i < pts.length; i++) cumulative.push(cumulative[i - 1] + haversine(pts[i - 1], pts[i]));
+  const cumulative = lengthsOf(pts);
   let best = null;
   for (let i = 0; i < pts.length - 1; i++) {
     const r = projectOnSegment(p, pts[i], pts[i + 1]);

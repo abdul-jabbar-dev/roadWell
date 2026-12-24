@@ -1,6 +1,7 @@
 // The only place that sends live messages. Each goes to ONE organization, never to everybody:
 // do not call io.emit() anywhere else.
 import { orgOfBus } from './tracking.js';
+import { forgetAnswers } from './answers.js';
 import { may, isScoped, canSee, busesFor, waitingFor, ridersFor, isRider, forRiders } from './scope.js';
 
 let io = null;
@@ -91,7 +92,7 @@ export function toOrg(orgId, event, data) {
     changes.set(orgId, (changes.get(orgId) ?? 0) + 1);
     changedAt.set(orgId, Date.now());
   }
-  if (event === 'config:changed') data = versionOf(orgId);
+  if (event === 'config:changed') { data = versionOf(orgId); forgetAnswers(); }
   send(roomOf(orgId), event, data);
   const moved = event === 'bus:update', drivers = driversRoom(orgId), own = `user:${data?.driverId}`;
   if (!moved || isNews(drivers, data, DRIVERS_MS)) send(drivers, event, data, moved ? [own] : []);

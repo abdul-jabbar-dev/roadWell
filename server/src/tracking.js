@@ -1,10 +1,11 @@
 import { all, get, run } from './db.js';
 import { computeEtas, ownWay, planRoute } from './eta.js';
 import { newTrip, advanceTrip, timetable, typicalTimes, STOP_RADIUS_M, ARRIVE_M } from './trip.js';
-import { haversine, snapToPolyline } from './geo.js';
+import { haversine, snapToPolyline, pointsOf } from './geo.js';
 import { served } from './waiting.js';
 import { offeredSeats, freeSeats } from './seats.js';
 import { roadPath, cachedRoad, withVia, waypoints } from './roads.js';
+import { forgetAnswers } from './answers.js';
 
 const STALE_MS = 60_000;      // no update for 60s => bus shown as offline
 const DB_WRITE_EVERY_MS = 5_000;
@@ -34,6 +35,8 @@ const REPORT_MS = 20 * 60_000;
 // Buses, stops and timetables live in memory, so a GPS fix never waits for the database.
 let buses = [];
 let stopsByRoute = new Map();
+const backwards = new Map(); // route id -> its stops for an outgoing trip
+const arrivals = new Map(); // busId -> its arrival times, and what they were worked out from
 let departuresByRoute = new Map();
 let names = { users: new Map(), routes: new Map() };
 let orgOfRoute = new Map();
@@ -69,12 +72,14 @@ export async function reload() {
   orgOfRoute = new Map(routes.map((r) => [r.id, r.org_id]));
   branchOfRoute = new Map(routes.map((r) => [r.id, r.branch_id ?? null]));
   stopsByRoute = groupByRoute(stops.map(withVia));
+  backwards.clear();
   departuresByRoute = groupByRoute(schedules);
   passes = history30;
   for (const f of last) if (!lastFix.has(f.bus_id)) lastFix.set(f.bus_id, f);
   active.clear();
   for (const d of open) if (!closed.has(d.id)) active.set(d.bus_id, { ...d, plan: parsePlan(d.plan), load: loads(d.id), rev: ++revision });
   typicalCache.clear();
+  forgetAnswers();
 }
 
 let revision = Date.now(); // goes on after a restart, so a page never takes an old map for the newest
@@ -111,9 +116,12 @@ export const typeOfBus = (bus) => typeOf.get(bus.type_id) ?? null;
 export function stopsFor(routeId, direction) {
   const stops = stopsByRoute.get(routeId) || [];
   if (direction !== 'outgoing') return stops;
-  const back = stops.toReversed();
-  // A leg's dragged points belong to the stop it now starts from, in the opposite order.
-  return back.map((s, i) => ({ ...s, seq: i + 1, via: back[i + 1]?.via.toReversed() ?? [] }));
+  if (!backwards.has(routeId)) {
+    const back = stops.toReversed();
+    // A leg's dragged points belong to the stop it now starts from, in the opposite order.
+    backwards.set(routeId, back.map((s, i) => ({ ...s, seq: i + 1, via: back[i + 1]?.via.toReversed() ?? [] })));
+  }
+  return backwards.get(routeId);
 }
 export const parsePlan = (text) => (text ? JSON.parse(text) : null);
 /** The stops a bus is driving now: its trip's own plan when it has one, else its route. */
@@ -301,7 +309,8 @@ export function closeTrip(busId, by = 'admin', at = Date.now()) {
     closedAt.set(busId, Date.now());
     reports.delete(busId);
     links.delete(busId);
-    background(run('UPDATE dispatches SET ended_at = ?, end_reason = ? WHERE id = ?', at, reason, d.id));
+    forgetAnswers();
+    background(run('UPDATE dispatches SET ended_at = ?, end_reason = ? WHERE id = ?', at, reason, d.id).then(forgetAnswers));
   }
   // Everyone has got off, so "full" no longer holds. A broken bus stays broken until someone says otherwise.
   const bus = buses.find((b) => b.id === busId);
@@ -342,7 +351,7 @@ const touchTrip = (busId, trip, ts) => {
  */
 function progress(trip, stops, fix) {
   if (stops.length < 2) return;
-  const line = cachedRoad(waypoints(stops))?.map(([lat, lng]) => ({ lat, lng })) ?? waypoints(stops);
+  const road = cachedRoad(waypoints(stops)), line = road ? pointsOf(road) : waypoints(stops);
   const here = snapToPolyline(fix, line);
   if (here.dist > ON_ROUTE_M) return;
   const point = { lat: fix.lat, lng: fix.lng, ts: fix.ts };
@@ -395,19 +404,32 @@ export function validFix(f) {
   );
 }
 
+/**
+ * When the bus reaches each stop. Worked out again only when it moved or its road, stops or usual times changed: every page
+ * that opens or comes back asks for all buses, and after a restart of the server all pages do that at once.
+ */
+function arrivalsOf(bus, d, fix, stops, through) {
+  const past = history.get(bus.id), from = [fix, past, stops, typicalFor(bus.route_id, stops), cachedRoad(through)];
+  const known = arrivals.get(bus.id);
+  if (known && known.from.every((x, i) => x === from[i])) return known.eta;
+  const samples = past || [fix];
+  let eta = computeEtas(fix, stops, samples, from[3], from[4]);
+  if (eta.offRoute && d?.plan?.instant) eta = ownWay(fix, stops.at(-1), samples);
+  arrivals.set(bus.id, { from, eta });
+  return eta;
+}
+
 function view(bus, lastKnown, now = Date.now()) {
   const d = active.get(bus.id);
   // A started trip has no position until the driver shares one: show the bus at the route's start.
   const waiting = !!d && (!lastKnown || lastKnown.ts < d.created_at);
   const fix = waiting ? null : lastKnown;
-  const samples = history.get(bus.id) || (fix ? [fix] : []);
   const stops = stopsOf(bus);
   const through = waypoints(stops);
   if (stops.length >= 2) roadPath(through); // fetched in the background, used from the next fix
-  let eta = fix && stops.length >= 2 ? computeEtas(fix, stops, samples, typicalFor(bus.route_id, stops), cachedRoad(through)) : { offRoute: false, etas: [] };
-  if (eta.offRoute && d?.plan?.instant) eta = ownWay(fix, stops.at(-1), samples);
-  if (bus.status === 'broken') eta.etas = []; // it is not going to arrive anywhere
-  const left = eta.etas.at(-1)?.seconds;
+  const eta = fix && stops.length >= 2 ? arrivalsOf(bus, d, fix, stops, through) : { offRoute: false, etas: [] };
+  const etas = bus.status === 'broken' ? [] : eta.etas; // it is not going to arrive anywhere
+  const left = etas.at(-1)?.seconds;
   const offered = d ? offeredSeats(d, d.plan, bus.seats_out) : null;
   const arrival = d && left != null ? now + left * 1000 : null; // live estimate for the last stop
   return {
@@ -440,7 +462,7 @@ function view(bus, lastKnown, now = Date.now()) {
     status: bus.status ?? null,
     statusAt: bus.status_at ?? null,
     trip: d ? { id: d.id, type: d.trip_type, rev: d.rev, title: d.plan?.title ?? null, seats: offered == null ? null : { offered, free: freeSeats(offered, d.load, d.walk_on), aboard: d.load.boarded + d.walk_on, booking: !!d.plan?.needs?.includes('seats') }, load: d.load_kg == null ? null : { limit: d.load_kg, kg: d.load.kg, parcels: d.load.parcels, delivered: d.load.delivered }, self: !!d.plan?.self, instant: !!d.plan?.instant, direction: d.direction, driverName: names.users.get(d.driver_id)?.name ?? null, driverPhone: names.users.get(d.driver_id)?.phone ?? null, startAt: d.start_at, expectedEnd: d.plan?.open ? null : d.expected_end, arrival } : null,
-    etas: eta.etas,
+    etas,
     passed: [...(trips.get(bus.id)?.passed.keys() ?? [])], // ids of the stops this trip has been through
     done: trips.get(bus.id)?.joined ? [trips.get(bus.id).joined, trips.get(bus.id).reached].map((p) => [p.lat, p.lng]) : null,
   };
