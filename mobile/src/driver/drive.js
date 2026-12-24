@@ -215,12 +215,13 @@ export function sayStatus(trip, value) {
 /** This stop is left out: the next one is on. It also works without internet. */
 export function skipStop(trip, id) {
   const { skipped } = drive.get();
-  drive.set({ skipped: { trip, ids: [...(skipped?.trip === trip ? skipped.ids : []), id] } });
+  drive.set({ skipped: { trip, ids: [...(skipped && skipped.trip === trip ? skipped.ids : []), id] } });
   uplink().put([{ k: 'skip', trip, ts: Date.now(), value: id }], true);
   return uplink().flush({ soon: true });
 }
 /** What is still ahead of a trip. */
-export const aheadOf = (trip, etas, skipped) => (skipped?.trip === trip ? (etas ?? []).filter((e) => !skipped.ids.includes(e.stopId)) : etas ?? []);
+// Without a trip, `skipped` is null and the trip undefined: `skipped?.trip === trip` would then be true and break the map page.
+export const aheadOf = (trip, etas, skipped) => (skipped && skipped.trip === trip ? (etas ?? []).filter((e) => !skipped.ids.includes(e.stopId)) : etas ?? []);
 /** 'jam', 'accident' or null. */
 export function sayReport(kind) { drive.set({ report: kind }); return sendReport(kind); }
 let telling = false;
