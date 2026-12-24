@@ -97,7 +97,7 @@ export default function Today({ go, onTrip, onMap, onTell }) {
     .sort((x, y) => x.f.until - y.f.until);
 
   // Runs of a schedule that cannot start as they are, and those that did not start in the last half day.
-  const stuck = runs.filter((r) => (r.state === 'waiting' && (!r.driverId || !r.busId || r.note)) || (r.state === 'missed' && r.startAt > now - 12 * 3_600_000));
+  const stuck = runs.filter((r) => r.problem && (r.state !== 'missed' || r.startAt > now - 12 * 3_600_000));
   const needs = [
     ...broken.map((b) => {
       const n = b.trip ? waitingOn(b.routeId) : 0, route = b.trip && lineOf(b);
@@ -107,7 +107,7 @@ export default function Today({ go, onTrip, onMap, onTell }) {
     ...lost.map((b) => ({ key: `l${b.busId}`, title: b.link ? `${b.name}: ${LINK[b.link.kind]}` : `${b.name} sends no position`, text: `Driver: ${b.trip.driverName}${b.trip.driverPhone ? `, ${b.trip.driverPhone}` : ''}`, button: place.can('trips') ? 'Tell the driver' : 'Show on map', run: () => (place.can('trips') ? onTell(b) : onMap(b)) })),
     ...reported.map((b) => ({ key: `r${b.busId}`, title: `${b.name}: ${REPORTS[b.report.kind]}`, text: `Reported by ${b.trip.driverName}`, button: 'Show on map', run: () => onMap(b) })),
     ...wrong.map((p) => ({ key: `g${p.id}`, title: `Parcel #${p.id}: the count differs`, text: [gapsOf(p), p.busName].filter(Boolean).join(' · '), button: 'Look', run: () => setGoods(p) })),
-    ...stuck.map((r) => ({ key: `s${r.id}`, title: r.state === 'missed' ? `${r.name} did not start` : `${r.name} has ${!r.busId ? 'no bus' : !r.driverId ? 'no driver' : 'a problem'}`, text: `${fmtTime(r.startAt)}${r.note ? ` · ${r.note}` : ''}`, button: 'Open schedules', run: () => go('schedules'), main: r.state === 'waiting' && r.startAt < now + 2 * 3_600_000 })),
+    ...stuck.map((r) => ({ key: `s${r.id}`, title: r.state === 'missed' ? `${r.name} did not start` : r.name, text: `${fmtTime(r.startAt)}: ${r.problem.text}`, button: 'Open the schedule', run: () => go('schedules'), main: r.state === 'waiting' && r.startAt < now + 2 * 3_600_000 })),
     ...ending.map(({ f, page, name }) => ({ key: `f${f.id}`, title: `${f.title} of ${name}`, text: validity(f.until)[1], button: 'Open', run: () => go(page) })),
     ...(pending.length ? [{ key: 'join', title: `${many(pending.length, 'person wants', 'people want')} to join`, text: 'They see nothing until you let them in.', button: 'Review', run: () => setReview(true) }] : []),
   ];

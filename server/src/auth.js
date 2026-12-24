@@ -55,7 +55,7 @@ export async function createAccount(name, email, password) {
 }
 
 /** What the rest of the server knows about a person. Read from the database, never from the token, so rights can be taken away. */
-async function personOf(r) {
+export async function personOf(r) {
   const p = { id: r.id, name: r.name, role: r.role, developer: !!r.developer, orgId: r.org_id ?? null, status: r.status, branchId: r.branch_id ?? null, accessUntil: r.access_until ?? null };
   if (r.role !== 'admin') return p;
   return { ...p, level: r.admin_level, vendorId: r.vendor_id ?? null, trackAll: !!r.track_all, branchIds: r.admin_level === 'company' ? [] : (await all('SELECT branch_id FROM user_branches WHERE user_id = ?', r.id)).map((b) => b.branch_id) };

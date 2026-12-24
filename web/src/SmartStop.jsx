@@ -1,9 +1,18 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api, fmtEta, fmtTime, BUS_STATUS, REPORTS } from './api.js';
 import { advice } from './advice.js';
+import { clearPush, myEndpoint, pushState, turnOn } from './push.js';
 
 const WALKS = [0, 2, 5, 10, 15, 20];
 const saved = (key, fallback) => Number(localStorage.getItem(key) ?? fallback);
+const ALERT = 'routewell.alert'; // '1': only while this page is open; 'push': also when it is closed; '0': off
+/** Tells the server which stop to watch, only when that is news for it. */
+async function watchStop(stop, walk, direction) {
+  const endpoint = myEndpoint(), key = 'routewell.watched', say = JSON.stringify([endpoint, stop, walk, direction]), had = JSON.parse(localStorage.getItem(key) ?? 'null');
+  if (!endpoint || (had?.say === say && Date.now() - had.at < 86_400_000)) return;
+  await api('/push/stop', { method: 'PUT', body: { endpoint, stop_id: stop, walk, direction } });
+  localStorage.setItem(key, JSON.stringify({ say, at: Date.now() }));
+}
 let audio; // made on a tap: browsers allow no sound otherwise
 
 function beep() {
@@ -20,7 +29,8 @@ function beep() {
 export default function SmartStop({ stop, buses, trips, waiting, walkMin, onUnset }) {
   const [chosenWalk, setWalk] = useState(() => saved('routewell.walk', 5));
   const walk = walkMin ?? chosenWalk; // from where the rider is, when that is known
-  const [alerts, setAlerts] = useState(() => saved('routewell.alert', 0) === 1);
+  const [alerts, setAlerts] = useState(() => { const a = localStorage.getItem(ALERT) ?? '0'; return a === 'push' && pushState() !== 'on' ? '0' : a; });
+  const [way, setWay] = useState(() => localStorage.getItem('routewell.alertWay') || null); // to the base or from it, as it was when the alert was switched on
   const [mine, setMine] = useState(null); // the stop I said I am waiting at
   const [error, setError] = useState('');
 
@@ -31,33 +41,47 @@ export default function SmartStop({ stop, buses, trips, waiting, walkMin, onUnse
   const bus = coming.find((b) => b.status !== 'full') ?? coming[0];
   const after = coming.find((b) => b !== bus);
   const planned = trips
-    .flatMap((t) => t.stops.filter((s) => s.id === stop.id && s.at > Date.now()).map((s) => ({ at: s.at, route: t.routeName })))
+    .flatMap((t) => t.stops.filter((s) => s.id === stop.id && s.at > Date.now()).map((s) => ({ at: s.at, route: t.routeName, direction: t.direction })))
     .sort((a, b) => a.at - b.at)[0];
   const tooFar = walkMin > 20; // nobody runs for a bus that far away
   const say = !bus ? null : tooFar ? { tone: 'wait', text: 'This stop is a long walk. See when the bus passes the road near you, below.', go: false } : advice(bus.eta.seconds, walk);
 
-  // Once for each trip.
-  const told = useRef(null);
-  const key = say?.go ? `${bus.busId}-${bus.trip?.id}-${stop.id}` : null;
+  // Once for each trip, also when the page is opened again.
+  const key = say?.go ? `${bus.trip?.id}-${stop.id}` : null;
   useEffect(() => {
-    if (!alerts || !key || told.current === key) return;
-    told.current = key;
+    if (alerts === '0' || !key || localStorage.getItem('routewell.told') === key) return;
+    localStorage.setItem('routewell.told', key);
+    if (document.visibilityState !== 'visible' && alerts === 'push') return; // the notification says it
     const text = `${bus.name} reaches ${stop.name} in ${fmtEta(bus.eta.seconds)}`;
     navigator.vibrate?.([300, 150, 300]);
     beep();
-    if (window.Notification?.permission === 'granted') try { new Notification(say.text, { body: text, tag: key }); } catch { /* phones allow it only from a service worker */ }
+    if (alerts === '1' && window.Notification?.permission === 'granted') try { new Notification(say.text, { body: text, tag: 'stop' }); } catch { /* phones allow it only from a service worker */ }
   }, [alerts, key]); // eslint-disable-line
 
-  function toggleAlerts() {
-    const on = !alerts;
-    if (on) {
-      audio ??= window.AudioContext && new AudioContext();
-      audio?.resume();
-      beep();
-      window.Notification?.requestPermission?.();
+  // The server counts in steps of five minutes, so that a few metres more or less are no reason to ask it again.
+  const steps = Math.ceil(walk / 5) * 5;
+  useEffect(() => { if (alerts === 'push') watchStop(stop.id, steps, way).catch(() => {}); }, [alerts, stop.id, steps, way]);
+  const [busy, setBusy] = useState(false);
+  async function toggleAlerts() {
+    const off = alerts !== '0', set = (a) => { setAlerts(a); localStorage.setItem(ALERT, a); };
+    setError('');
+    if (off) {
+      set('0');
+      clearPush('stop');
+      if (alerts === 'push') watchStop(null, 0, null).catch(() => {});
+      return;
     }
-    setAlerts(on);
-    localStorage.setItem('routewell.alert', on ? 1 : 0);
+    audio ??= window.AudioContext && new AudioContext();
+    audio?.resume();
+    beep();
+    setBusy(true);
+    const to = bus?.trip?.direction ?? planned?.direction ?? null;
+    setWay(to);
+    localStorage.setItem('routewell.alertWay', to ?? '');
+    try {
+      if ((await turnOn()) === 'on') { await watchStop(stop.id, steps, to); set('push'); } else set('1');
+    } catch { set('1'); } // then at least while the page is open
+    setBusy(false);
   }
   const chooseWalk = (e) => { setWalk(Number(e.target.value)); localStorage.setItem('routewell.walk', e.target.value); };
 
@@ -102,11 +126,12 @@ export default function SmartStop({ stop, buses, trips, waiting, walkMin, onUnse
             <select value={walk} onChange={chooseWalk}>{WALKS.map((m) => <option key={m} value={m}>{m ? `${m} min to get there` : 'no time, I am there'}</option>)}</select>
           </label>
         )}
-        <button className={alerts ? '' : 'ghost'} aria-pressed={alerts} onClick={toggleAlerts}>{alerts ? '🔔 Alert on' : '🔕 Alert me'}</button>
+        <button className={alerts !== '0' ? '' : 'ghost'} aria-pressed={alerts !== '0'} disabled={busy} onClick={toggleAlerts}>{alerts !== '0' ? '🔔 Alert on' : '🔕 Alert me'}</button>
       </div>
       <button className={`big ${mine === stop.id ? 'ghost' : ''}`} onClick={toggleWaiting}>{mine === stop.id ? '✓ Counted as waiting · tap to cancel' : '🙋 I am waiting here'}</button>
       {count > 0 && <div className="muted small">{count} waiting at this stop</div>}
-      {alerts && <div className="muted small">The alert works while this page is open.</div>}
+      {alerts === 'push' && <div className="muted small">One notification when it is time to leave for a bus {way === 'outgoing' ? 'from the base' : way ? 'to the base' : 'to your stop'}. You can close this page.</div>}
+      {alerts === '1' && <div className="muted small">The alert works while this page is open.{pushState() === 'install' && ' For more, press Share and “Add to Home Screen”, and open the app from there.'}{pushState() === 'denied' && ' For more, allow notifications in the settings of your phone.'}</div>}
       {error && <div className="error">{error}</div>}
     </section>
   );

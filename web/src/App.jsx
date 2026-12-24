@@ -13,6 +13,8 @@ import { MyFace, Pic } from './media.jsx';
 import { LiveProvider } from './useLiveBuses.jsx';
 import { useLang } from './guestWords.js';
 import { DRIVER_WORDS } from './driverWords.js';
+import { forgetPhone, keepPhone } from './push.js';
+import { RemindItem } from './RemindMe.jsx';
 
 const AdminApp = lazy(FIRST.admin), Driver = lazy(FIRST.driver), RiderMap = lazy(FIRST.rider);
 const Login = lazy(() => import('./Login.jsx'));
@@ -56,6 +58,13 @@ export default function App() {
     return () => window.removeEventListener('membership', again);
   }, [signedIn, refresh]);
 
+  useEffect(() => { if (signedIn) keepPhone(user.role === 'driver' ? lang : 'en'); }, [signedIn, user?.id]); // eslint-disable-line
+  useEffect(() => { // somebody pressed a notification, and it is about another page
+    const open = (e) => { if (e.data?.go) window.location.hash = e.data.go; };
+    navigator.serviceWorker?.addEventListener('message', open);
+    return () => navigator.serviceWorker?.removeEventListener('message', open);
+  }, []);
+
   const enter = (s) => { session.set(s); setUser(s.user); setPage(null); };
   if (link) {
     const leave = () => { window.history.replaceState(null, '', window.location.pathname); setLink(false); };
@@ -65,7 +74,7 @@ export default function App() {
     if (!door) return <Suspense fallback={null}><Landing onLogin={() => { setTrial(false); setDoor('login'); }} onStart={() => { setTrial(true); setDoor('register'); }} /></Suspense>;
     return <Suspense fallback={null}><Login first={door} trial={trial} onBack={isApp ? null : () => setDoor(null)} onLogin={enter} /></Suspense>;
   }
-  const logout = () => { auth.logout(); setUser(null); setDoor('login'); setTrial(false); if (window.location.hash) window.history.replaceState(null, '', window.location.pathname); };
+  const logout = async () => { await forgetPhone(); auth.logout(); setUser(null); setDoor('login'); setTrial(false); if (window.location.hash) window.history.replaceState(null, '', window.location.pathname); };
   if (user.role === 'superadmin') return <Suspense fallback={<p className="muted page">Loading…</p>}><Customers user={user} onLogout={logout} /></Suspense>;
   if (user.blocked) return <Gate user={user} refresh={refresh} onLogout={logout} start={trial} />;
   if (!user.org) return <p className="muted page">Loading…</p>;
@@ -102,6 +111,7 @@ export default function App() {
                 <Icon name={icon} /> {words?.menu[id] ?? label}
               </button>
             ))}
+            {words && <RemindItem w={words.remind} lang={lang} />}
             <ChangePassword />
             <button className="item" onClick={logout}><Icon name="logout" /> {words?.menu.logout ?? 'Logout'}</button>
           </nav>

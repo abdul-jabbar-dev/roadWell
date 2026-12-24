@@ -10,6 +10,8 @@ import { OneMap } from './OneMap.jsx';
 import { PlaceContext, makePlace, usePlace } from './place.jsx';
 import { MyFace, Pic } from './media.jsx';
 import { ChangePassword } from './Password.jsx';
+import { RemindItem } from './RemindMe.jsx';
+import { OFFICE_REMIND } from './officeWords.js';
 import Icon, { Mark } from './icons.jsx';
 import { isPhone, usePhone } from './usePhone.js';
 import Admin from './Admin.jsx';
@@ -150,6 +152,7 @@ function Shell({ user, at, reload, refresh, onLogout }) {
               : <hr key={i} />))}
             <hr />
             {!inCompany && company && <button className="item" onClick={() => go('branches')}><Icon name="up" /> Company</button>}
+            {user.can?.includes('trips') && <RemindItem w={OFFICE_REMIND} />}
             <ChangePassword />
             <button className="item" onClick={onLogout}><Icon name="logout" /> Logout</button>
           </nav>
@@ -163,7 +166,7 @@ function Shell({ user, at, reload, refresh, onLogout }) {
             {page === 'parcels' && <Parcels key={id} />}
             {seatsOf && <SeatMap key={seatsOf} tripId={seatsOf} go={go} />}
             {!seatsOf && ['trips', 'routes', 'transport', 'people'].includes(page) && <Admin key={id} tab={page} sub={at.sub} go={go} focus={focus} formKey={at.page === 'trips' && at.sub === 'new' ? formKey + 1 : 0} prefill={prefill} />}
-            {page === 'schedules' && <Schedules sub={at.sub} go={go} onMap={(t) => showOnMap({ busId: t.active ? t.busId : null, routeId: t.routeId })} onNewTrip={can('trips') ? () => newTrip() : null} />}
+            {page === 'schedules' && <Schedules sub={at.sub} go={go} onMap={(t) => showOnMap({ busId: t.active ? t.busId : null, routeId: t.routeId })} onTrip={can('trips') ? newTrip : null} />}
             {page === 'reports' && <Reports sub={at.sub} go={go} />}
             {page === 'settings' && <BranchSettings key={id} sub={at.sub} go={go} reload={reload} leave={() => go('branches')} />}
             {page === 'branches' && <Branches open={(b) => to(`/${b}/today`)} reload={reload} />}

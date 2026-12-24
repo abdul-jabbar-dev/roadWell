@@ -7,6 +7,8 @@ export const unitFor = (units, unit, n) => (units === UNITS && n === 1 ? UNITS[u
 
 const MORE = {
   bn: {
+    remind: { title: 'ট্রিপের আগে জানাবো?', text: 'ছাড়ার ৩০ মিনিট আগে একবার, অ্যাপ বন্ধ থাকলেও। বাড়তি কিছু পাঠানো হবে না।', on: 'হ্যাঁ, জানান', no: 'এখন না', denied: 'ফোনে এই অ্যাপের নোটিফিকেশন বন্ধ করা আছে। ফোনের সেটিংস থেকে চালু করুন।', install: 'আইফোনে আগে শেয়ার বাটন থেকে “Add to Home Screen” চাপুন, তারপর সেখান থেকে খুলুন।', isOn: 'ট্রিপের আগে জানাবে', isOff: 'ট্রিপের আগে জানাবে না' },
+    upNext: 'সামনের ট্রিপ', today: 'আজ', tomorrow: 'কাল',
     menu: { map: 'আমার ট্রিপ', home: 'বাসের সময়', history: 'আগের ট্রিপ', timetable: 'রুট', logout: 'বের হন' },
     passenger: 'যাত্রী ট্রিপ', parcel: 'পার্সেল ট্রিপ', mixed: 'যাত্রী ও পার্সেল', charter: 'রিজার্ভ ট্রিপ', people: 'যাত্রী', parcels: 'পার্সেল', map: 'ম্যাপ',
     liveMore: 'অফিস গাড়ি দেখছে', noNetMore: 'চালাতে থাকুন। ইন্টারনেট এলে গাড়ি আবার দেখা যাবে।', elsewhere: 'এই ট্রিপ এখন আরেকটা ফোনে চলছে। এই ফোনে চালাতে চাইলে উপরের বাটন চাপুন।', precise: 'ফোনের সেটিংসে লোকেশনে “Precise” চালু করুন।', reconnect: 'ইন্টারনেট নেই',
@@ -23,6 +25,8 @@ const MORE = {
     allRight: 'সব ঠিক আছে', saveOff: 'কম-বেশি লিখে রাখুন', whatHappened: 'কী হয়েছে (না লিখলেও চলে)', goodsPhoto: 'মালের ছবি দিন (না দিলেও চলে)', countPhotoLeft: 'হিসাব লেখা হয়েছে, ছবি যায়নি। আবার চাপুন।', sendPhoto: 'ছবি আবার পাঠান', seePhoto: 'ছবি দেখুন',
   },
   en: {
+    remind: { title: 'Remind you before a trip?', text: 'Once, 30 minutes before you leave, also when the app is closed. Nothing else is sent.', on: 'Yes, remind me', no: 'Not now', denied: 'Notifications of this app are blocked on your phone. Allow them in the settings of the phone.', install: 'On an iPhone, first press Share and “Add to Home Screen”, then open the app from there.', isOn: 'Reminders are on', isOff: 'Reminders are off' },
+    upNext: 'Your next trips', today: 'Today', tomorrow: 'Tomorrow',
     menu: { map: 'My trip', home: 'Bus schedule', history: 'My history', timetable: 'Routes', logout: 'Logout' },
     passenger: 'Passenger trip', parcel: 'Parcel trip', mixed: 'Riders and parcels', charter: 'Charter trip', people: 'Riders', parcels: 'Parcels', map: 'Map',
     liveMore: 'The office sees the vehicle', noNetMore: 'Keep driving. The vehicle is seen again when it is back.', elsewhere: 'Another phone drives this trip now. To go on with this one, press the button above.', precise: 'Turn on “Precise” location in the settings of the phone.', reconnect: 'No internet',

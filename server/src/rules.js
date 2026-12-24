@@ -10,6 +10,7 @@ export const RULES = {
   vehicle_paper: { level: 'warn' },   // a paper of the vehicle has ended
   driver_paper: { level: 'warn' },    // a paper of the driver has ended
   service: { level: 'warn' },         // the next service is overdue
+  overlap: { level: 'stop', value: 10 }, // minutes between two trips of a bus or driver that are planned
   rest: { level: 'off', value: 30 },  // minutes between two trips of a driver
   hours: { level: 'off', value: 10 }, // hours on trips within 24 hours
   parcel_branch: { level: 'stop' },   // a parcel on a trip of another branch

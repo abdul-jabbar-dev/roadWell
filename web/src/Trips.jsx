@@ -178,7 +178,9 @@ function NewTrip({ prefill, routes, buses, drivers, base, onNewRoute, onEdit, on
 
   // The server judges every vehicle and driver by the same rules that the start of the trip follows.
   const [fit, setFit] = useState(null);
-  const asked = JSON.stringify({ ...(f.route && { route_id: free ? null : Number(f.route) }), type: f.type, ...(f.bus && { bus_id: Number(f.bus) }), ...(f.driver && { driver_id: Number(f.driver) }), ...(people && kind && f.seats !== '' && { seats: Number(f.seats) }) });
+  // Times go along as soon as one was typed: untouched they mean now, and the usual length of the route.
+  const typedAt = plan && Object.keys(typed).length ? timesOf(plan.stops, typed).map((t) => Math.round(t / 60_000) * 60_000) : null;
+  const asked = JSON.stringify({ ...(f.route && { route_id: free ? null : Number(f.route) }), direction: f.direction, ...(typedAt && { ...(typed[plan.stops[0].id] && { start_at: typedAt[0] }), expected_end: typedAt.at(-1) }), type: f.type, ...(f.bus && { bus_id: Number(f.bus) }), ...(f.driver && { driver_id: Number(f.driver) }), ...(people && kind && f.seats !== '' && { seats: Number(f.seats) }) });
   useEffect(() => {
     let old = false;
     api('/admin/trips/check', { method: 'POST', body: JSON.parse(asked) }).then((x) => { if (!old) setFit(x); }).catch(() => { if (!old) setFit(null); }); // the start itself still says what is wrong

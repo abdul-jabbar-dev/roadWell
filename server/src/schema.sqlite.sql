@@ -520,3 +520,21 @@ CREATE TABLE IF NOT EXISTS instant_trips (
 );
 CREATE INDEX IF NOT EXISTS idx_instant_org ON instant_trips(org_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_instant_trip ON instant_trips(trip_id);
+
+-- Notifications (push.js, reminders.js): the devices that allowed them, the keys of this server, and what was said already.
+CREATE TABLE IF NOT EXISTS push_subs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  endpoint TEXT NOT NULL UNIQUE,           -- where the browser's own service takes it
+  p256dh TEXT NOT NULL, auth TEXT NOT NULL, -- only this device can read what is sent
+  lang TEXT NOT NULL DEFAULT 'en' CHECK (lang IN ('bn','en')),
+  stop_id INTEGER REFERENCES stops(id) ON DELETE SET NULL, -- a rider's alert, with the minutes to walk there
+  walk INTEGER NOT NULL DEFAULT 0,
+  direction TEXT CHECK (direction IN ('incoming','outgoing')),
+  told_at INTEGER,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_push_subs_user ON push_subs(user_id);
+CREATE INDEX IF NOT EXISTS idx_push_subs_stop ON push_subs(stop_id) WHERE stop_id IS NOT NULL;
+CREATE TABLE IF NOT EXISTS push_keys (id INTEGER PRIMARY KEY CHECK (id = 1), public_key TEXT NOT NULL, private_key TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS reminders_sent (key TEXT PRIMARY KEY, at INTEGER NOT NULL);

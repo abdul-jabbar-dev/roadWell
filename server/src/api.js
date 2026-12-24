@@ -873,10 +873,10 @@ async function createTrip(req, res, d) {
   if (r.error) return res.status(r.status).json({ error: r.error });
   res.status(201).json(r);
 }
-/** Starts a trip for a person of the office, a driver or the planner: only `req.user` is read. Returns {id} or {status, error}. */
+/** Starts a trip for a person of the office, a driver or the planner (`d.run`): only `req.user` is read. Returns {id} or {status, error}. */
 export async function startTrip(req, d) {
   const now = Date.now();
-  const x = await examine(req.user, d), stop = x.checks.find((c) => c.level === 'stop');
+  const x = await examine(req.user, d, { byPlan: !!d.run }), stop = x.checks.find((c) => c.level === 'stop');
   if (!stop && !x.route && !d.stops) return { status: 400, error: 'Without a route, say where the trip starts and ends' };
   if (stop) return { status: stop.status, error: stop.text };
   const { route, bus, driver, kind, branch } = x;

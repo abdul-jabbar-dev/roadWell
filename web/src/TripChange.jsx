@@ -24,7 +24,8 @@ export function ChangeTrip({ bus: b, drivers, onClose }) {
   const [fit, setFit] = useState(null);
   const [failed, setFailed] = useState('');
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
-  useEffect(() => { api('/admin/trips/check', { method: 'POST', body: { route_id: b.routeId, type: b.trip.type } }).then(setFit).catch((e) => setFailed(e.message)); }, [b.routeId, b.trip.type]);
+  const until = b.trip.arrival ?? b.trip.expectedEnd;
+  useEffect(() => { api('/admin/trips/check', { method: 'POST', body: { route_id: b.routeId, direction: b.trip.direction, running: true, ...(until && { expected_end: Math.round(until) }), type: b.trip.type } }).then(setFit).catch((e) => setFailed(e.message)); }, [b.routeId, b.trip.type]); // eslint-disable-line
   const judged = (kind, id) => fit?.[kind].find((x) => x.id === Number(id));
   const chosen = [judged('buses', f.bus), judged('drivers', f.driver)].flatMap((x) => (x?.why ?? []).map((text) => ({ level: x.level, text })));
   async function save() {

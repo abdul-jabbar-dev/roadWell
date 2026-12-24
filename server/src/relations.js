@@ -11,6 +11,7 @@ import { loadOrgs } from './orgs.js';
 import { RULES, LEVELS, rulesOf, routeRules } from './rules.js';
 import { examine, choices } from './checks.js';
 import { note, diff, activity } from './activity.js';
+import { overAt } from './schedule.js';
 import { reload, snapshot, parsePlan, stopsFor, activeTrip, legOf, handOver, refreshLoad, loadOfTrip } from './tracking.js';
 import { goodsIn, UNITS } from './goods.js';
 import { TRIP_TYPES, parse, no, answer, idOf, inTurn, runs, layout, taken, ownParcel, putOn, whyNot } from './transport.js';
@@ -78,9 +79,9 @@ relationsApi.put('/admin/routes/:id/rules', need('routes'), async (req, res) => 
 // ---------- before a trip ----------
 /** The same judgement that the start of a trip uses, for a form that is not complete yet. */
 relationsApi.post('/admin/trips/check', need('trips'), async (req, res) => {
-  const d = parse(z.object({ route_id: id.nullable().optional(), type: z.enum(TRIP_TYPES).optional(), seats: z.number().int().min(0).max(200).optional(), bus_id: id.optional(), driver_id: id.optional(), start_at: z.number().int().optional() }), req.body, res);
+  const d = parse(z.object({ route_id: id.nullable().optional(), type: z.enum(TRIP_TYPES).optional(), seats: z.number().int().min(0).max(200).optional(), bus_id: id.optional(), driver_id: id.optional(), direction: z.enum(['incoming', 'outgoing']).optional(), start_at: z.number().int().optional(), expected_end: z.number().int().optional(), running: z.boolean().optional() }), req.body, res);
   if (!d) return;
-  const x = await examine(req.user, d);
+  const { running, ...trip } = d, x = await examine(req.user, trip, { running });
   if (!x.facts) return answer(res, x.checks[0]);
   answer(res, { data: { checks: x.checks.map(({ rule, level, text }) => ({ rule, level, text })), ...(await choices(req.user, x)) } });
 });
@@ -116,7 +117,8 @@ relationsApi.patch('/admin/trips/:id', need('trips'), async (req, res) => {
     if (parsePlan(d.plan)?.instant) return no(409, 'An instant trip keeps its vehicle and driver. End it and make a new one.');
     const newBus = b.bus_id != null && b.bus_id !== d.bus_id, newDriver = b.driver_id != null && b.driver_id !== d.driver_id;
     if (!newBus && !newDriver) return no(400, 'Choose another vehicle or driver');
-    const x = await examine(req.user, { route_id: d.route_id, type: d.trip_type, ...(newBus && { bus_id: b.bus_id }), ...(newDriver && { driver_id: b.driver_id }) }, { branch: d.branch_id });
+    const left = overAt(snapshot(req.user.orgId).find((v) => v.trip?.id === d.id) ?? { trip: { arrival: d.expected_end } });
+    const x = await examine(req.user, { route_id: d.route_id, direction: d.direction, type: d.trip_type, expected_end: left, ...(newBus && { bus_id: b.bus_id }), ...(newDriver && { driver_id: b.driver_id }) }, { branch: d.branch_id, running: true });
     const stop = x.checks.find((c) => c.level === 'stop');
     if (stop) return no(stop.status, stop.text);
     const plan = parsePlan(d.plan) ?? { stops: stopsFor(d.route_id, d.direction) };
@@ -321,7 +323,7 @@ const LINKS = {
     const spent = orgOf(d.org_id).costs && may(user, 'buses') ? (await spentOn('(?)', d.id)).get(d.id) : null;
     const plan = parsePlan(d.plan), [seats, parcels, planned] = await Promise.all([all("SELECT * FROM trip_seats WHERE trip_id = ? AND state <> 'absent' ORDER BY id", d.id), all('SELECT * FROM parcels WHERE trip_id = ? ORDER BY id', d.id), get('SELECT p.id, p.name FROM planned_runs r JOIN trip_plans p ON p.id = r.plan_id WHERE r.trip_id = ?', d.id)]);
     const who = plan?.instant && (await get('SELECT b.name AS bus, b.plate, u.name AS driver, u.phone FROM dispatches d JOIN buses b ON b.id = d.bus_id JOIN users u ON u.id = d.driver_id WHERE d.id = ?', d.id));
-    const ENDS = { arrived: 'arrived', driver: 'ended by the driver', admin: 'ended by the office' };
+    const ENDS = { arrived: 'arrived', driver: 'ended by the driver', admin: 'ended by the office', silent: 'by itself, the phone was silent', idle: 'by itself, it never began' };
     return {
       name: `Trip ${d.id}`, active: runs(d), busId: d.bus_id, seats: d.seats != null, load: d.load_kg != null,
       instant: !!plan?.instant,

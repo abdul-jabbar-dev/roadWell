@@ -294,7 +294,22 @@ function arrived(bus) {
   return !!(end && fix && trip?.away && haversine(end, fix) <= ARRIVE_M);
 }
 
-/** Finish the bus's started trip. `by`: arrived, driver or admin. Returns the view to broadcast. */
+let whenClosed = () => {};
+/** Called after the end of any trip. */
+export const onClosed = (fn) => { whenClosed = fn; };
+/** Trips on the road by how long after their time they still run, and how long nothing was heard from them. Instant trips have their own end. */
+export const silentTrips = (now) => [...active].filter(([, d]) => !d.plan?.instant && !d.plan?.open && now > d.expected_end).map(([busId, d]) => ({
+  id: d.id, orgId: d.org_id, branchId: d.branch_id ?? null, busId, name: buses.find((b) => b.id === busId)?.name, driverId: d.driver_id, driver: names.users.get(d.driver_id)?.name, over: now - d.expected_end, begun: (lastFix.get(busId)?.ts ?? 0) >= d.created_at,
+  silent: now - Math.max(d.start_at, d.created_at, lastFix.get(busId)?.ts ?? 0, heard.get(busId) ?? 0),
+}));
+
+/** Every trip that somebody started, in few words. `begun`: its driver has sent a position. */
+export const tripsNow = () => [...active].map(([busId, d]) => ({
+  id: d.id, orgId: d.org_id, branchId: d.branch_id ?? null, busId, busName: buses.find((b) => b.id === busId)?.name ?? '', driverId: d.driver_id, driver: names.users.get(d.driver_id)?.name ?? '',
+  line: names.routes.get(d.route_id) ?? d.plan?.title ?? '', startAt: d.start_at, createdAt: d.created_at, begun: (lastFix.get(busId)?.ts ?? 0) >= d.created_at, self: !!d.plan?.self, instant: !!d.plan?.instant,
+}));
+
+/** Finish the bus's started trip. `by`: arrived, driver, admin, silent (nothing heard any more) or idle (never began). Returns the view to broadcast. */
 export function closeTrip(busId, by = 'admin', at = Date.now()) {
   const d = active.get(busId);
   if (d) {
@@ -311,6 +326,7 @@ export function closeTrip(busId, by = 'admin', at = Date.now()) {
     links.delete(busId);
     forgetAnswers();
     background(run('UPDATE dispatches SET ended_at = ?, end_reason = ? WHERE id = ?', at, reason, d.id).then(forgetAnswers));
+    whenClosed();
   }
   // Everyone has got off, so "full" no longer holds. A broken bus stays broken until someone says otherwise.
   const bus = buses.find((b) => b.id === busId);

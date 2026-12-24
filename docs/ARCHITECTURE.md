@@ -217,11 +217,23 @@ A parcel can be delivered after its trip has ended, because a trip ends by itsel
 
 1. Twelve hours before it leaves, a run is written down. The office sees at once which run has no driver, and can change or skip that one day.
 2. Half an hour before it leaves, the run becomes a normal trip, by the same function as a trip made by hand. When that is refused (the bus is still on the road, or blocked), the reason is shown and it tries again.
-3. An hour after it should have left it counts as missed.
+3. An hour after it should have left it counts as missed, or three hours when its bus or driver is still on the road. After a sleep of the server, runs of up to an hour ago still leave.
 
 A run is not a trip from the start, because a bus and a driver can have only one open trip. A unique index on plan and day stops a second run after a restart. Times are in the server's time zone (`TZ`); there is one for all customers.
 
-**Rules, and one judge** (`rules.js`, `checks.js`). The company sets each rule to Allow, Warn or Stop: the route's own list, another branch, papers of the vehicle and of the driver, service, rest between trips, hours on the road, parcels of another branch. A route can name the kinds of trip, vehicle types and drivers it takes. `examine` applies all of this. The form asks it before the start (`POST /admin/trips/check`), and the start itself uses it too, by hand, by a driver or by a plan, so the screen and the server cannot disagree. A warning lets the trip go and is written down.
+**No two trips at once** (`schedule.js`). Everything that is planned is looked at together: the repeating plans with their days and dates, also over midnight, and the changes of one day. How long a trip takes is the usual time of its route. The rule `overlap` (Stop at first, 10 minutes between two trips) decides when a plan, a change of one day or a trip by hand wants a bus or driver who is planned for something else. Plans of one customer are checked and written in one go, so two people who save in the same moment cannot both pass. A driver who begins the planned trip early, by hand, drives the planned one: it does not come a second time.
+
+**When a trip runs over.** `forecast` follows the delay from a trip on the road to the next runs of its bus and driver, so the office sees "leaves at about 5:48 PM" before it happens. A run whose bus is still away waits and leaves as soon as that trip ends. A trip that nobody ends is ended by the server: one that never began 30 minutes after its time when the next run waits (else 2 hours), one that is long over and silent after 1 hour (else 6 hours over and 3 hours silent). `end_reason` is then `idle` or `silent`, and it is written down in the activity.
+
+**Reminders** (`reminders.js`, `push.js`). They reach a phone with the app closed, by the push service of its browser. Every 30 seconds the server looks for what is due; each thing is claimed once in `reminders_sent`, so a restart says nothing twice.
+
+- The driver: once 30 minutes before, once 5 minutes after when the trip has not begun, and a word when a trip they were told of is not theirs any more. Nothing for a trip they began themselves.
+- The office (the right `trips`, inside their branches): one notification for everything new that needs somebody, three hours before it leaves. What would fall between 22:00 and 7:00 is said at 21:00. Late runs only within the hour before, missed ones only if nobody was told before.
+- The rider who asked for it: once when it is time to leave for the stop, then quiet for 90 minutes; not while on board.
+
+An open page shows the thing itself, so nothing pops up over it. The keys of the server (VAPID) are made once and kept in `push_keys`. Only addresses of the known push services are accepted, a phone belongs to the person who is logged in on it, and the logout removes it. An iPhone allows notifications only for an app on the home screen. **On a host that sleeps, neither schedules nor reminders run**: use a plan that stays awake.
+
+**Rules, and one judge** (`rules.js`, `checks.js`). The company sets each rule to Allow, Warn or Stop: the route's own list, another branch, papers of the vehicle and of the driver, service, time between two planned trips, rest between trips, hours on the road, parcels of another branch. A route can name the kinds of trip, vehicle types and drivers it takes. `examine` applies all of this. The form asks it before the start (`POST /admin/trips/check`), and the start itself uses it too, by hand, by a driver or by a plan, so the screen and the server cannot disagree. A warning lets the trip go and is written down.
 
 **What gets on by itself.** With the rules of the route switched on, its regular riders get a seat and its waiting parcels are loaded when a trip starts (`fillTrip`). Who or what did not fit is named with the reason.
 
@@ -277,7 +289,8 @@ REST under `/api`, JSON, `Authorization: Bearer <token>`.
 | Company | `/admin/branches`, `/admin/team`, `/admin/users/:id/access`, `PATCH /admin/org` | company admins (a branch admin may change their own branch) |
 | Places and instant trips | `/places`, `/admin/places`, `/admin/instant`, `/admin/trips/:id/path` | the office, in the person's branches |
 | Driver from outside | `/guest`, `/guest/start`, `/guest/sync`, `/guest/report`, `/guest/sos`, `/guest/resume`, `/guest/parcels` | whoever has the link, for that one trip |
-| Repeating | `/admin/planning`, `/admin/plans`, `/admin/runs/:id`, `/admin/holidays`, `/admin/shifts` | the office; holidays and shifts: branch admins |
+| Repeating | `/admin/planning`, `/admin/day`, `/admin/plans`, `/admin/runs/:id`, `/admin/holidays`, `/admin/shifts`, `/driver/next` | the office; holidays and shifts: branch admins; the last one drivers |
+| Reminders | `GET /push/key`, `PUT` and `DELETE /push`, `PUT /push/stop` | everyone who is logged in, for their own phone; a stop: riders |
 | Vehicles and money | `/admin/vendors`, `/admin/fleet`, `/admin/fuel`, `/admin/costs`, `/admin/reports/*`, `/admin/compliance`, `/driver/fuel`, `/driver/costs` | branch admins; vendors and their prices: company admins |
 | Vendor | `/vendor`, `/vendor/drivers`, `/vendor/buses/:id/driver` | that vendor |
 | Plan | `GET /admin/billing`, also when the service has stopped | company admins |
