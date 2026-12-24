@@ -20,6 +20,7 @@ const Login = lazy(() => import('./Login.jsx'));
 const VendorApp = lazy(() => import('./VendorApp.jsx'));
 const Landing = lazy(() => import('./Landing.jsx'));
 const Customers = lazy(() => import('./Customers.jsx'));
+const Deliveries = lazy(() => import('./Deliveries.jsx'));
 const Profile = lazy(() => import('./Profile.jsx'));
 
 /** A rider with the page out of sight needs news only for the alert that the bus is near. */
@@ -120,7 +121,7 @@ export default function App() {
             {user.role === 'driver' && <Driver focus={focus} covered={current !== 'map'} />}
             {user.role === 'rider' && <RiderMap focus={focus} covered={current !== 'map'} onSchedule={() => go('home')} />}
           </Suspense>
-          {current === 'home' && <div className="overlay"><Dashboard onMap={showOnMap} /></div>}
+          {current === 'home' && <div className="overlay"><Dashboard onMap={showOnMap} />{user.role === 'rider' && <Suspense fallback={null}><Deliveries /></Suspense>}</div>}
           {current === 'history' && <div className="overlay"><History /></div>}
           {current === 'timetable' && <div className="overlay"><Timetable /></div>}
           {current === 'me' && <div className="overlay"><Suspense fallback={<p className="muted page">Loading…</p>}><div className="page"><Profile user={user} refresh={refresh} onLogout={logout} /></div></Suspense></div>}

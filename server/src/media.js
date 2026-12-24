@@ -5,7 +5,8 @@ import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import { all, get, run } from './db.js';
 import { requireAuth, noEntry } from './auth.js';
-import { may, inScope, canSee, isScoped } from './scope.js';
+import { may, inScope, canSee, isScoped, isRider } from './scope.js';
+import { seesBus } from './sight.js';
 import { toOrg } from './realtime.js';
 import { filesOn, saveFile, sendFile, room, removeFiles, typeOf, MAX_PICTURE, MAX_PAPER } from './files.js';
 
@@ -31,7 +32,7 @@ function rights(u, kind, o) {
   switch (kind) {
     case 'logo': return { see: true, edit: may(u, 'company') };
     case 'avatar': return { see: self || (may(u, 'view') && person), edit: self || (may(u, 'people') && person) };
-    case 'bus': return { see: canSee(u, o.branch_id), edit: may(u, 'buses') && inScope(u, o.branch_id) };
+    case 'bus': return { see: canSee(u, o.branch_id) && (!isRider(u) || o.bus_id == null || seesBus(u, o.bus_id)), edit: may(u, 'buses') && inScope(u, o.branch_id) };
     case 'bus_paper': { const yes = may(u, 'buses') && inScope(u, o.branch_id); return { see: yes, edit: yes }; }
     case 'person_paper': { const yes = may(u, 'people') && person; return { see: yes, edit: yes }; }
     case 'receipt': { const yes = u.role === 'admin' && may(u, 'company'); return { see: yes || u.role === 'superadmin', edit: yes }; }

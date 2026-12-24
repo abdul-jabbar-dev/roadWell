@@ -3,12 +3,13 @@
 import { deflateRawSync } from 'node:zlib';
 import { orgOfBus } from './tracking.js';
 import { forgetAnswers } from './answers.js';
-import { may, isScoped, canSee, busesFor, waitingFor, spotsFor, ridersFor, isRider, forRiders } from './scope.js';
+import { may, isScoped, canSee, busesFor, waitingFor, spotsFor, ridersFor, isRider } from './scope.js';
+import { seesView, shutFor } from './sight.js';
 
 let io = null;
 export const attach = (server) => { io = server; };
 const roomOf = (orgId) => `org:${orgId}`;
-const ridersRoom = (orgId) => `org:${orgId}:riders`; // nor are riders
+const ridersRoom = (user) => `org:${user.orgId}:riders:${shutFor(user)}`; // nor are riders: those who see the same are together, see sight.js
 const driversRoom = (orgId) => `org:${orgId}:drivers`; // nor are drivers
 const scopedRoom = (orgId) => `org:${orgId}:scoped`; // people of some branches only: they are never in the room above
 
@@ -23,10 +24,10 @@ function forBranches(user, event, data) {
   return null;
 }
 
-/** The same for riders. */
-function forRider(event, data) {
-  if (event === 'buses:snapshot') return [data.filter((b) => forRiders(b.trip?.type))];
-  if (event === 'bus:update') return forRiders(data.trip?.type) ? [data] : null;
+/** The same for a rider. */
+function forRider(user, event, data) {
+  if (event === 'buses:snapshot') return [data.filter((b) => seesView(user, b))];
+  if (event === 'bus:update') return seesView(user, data) ? [data] : null;
   return ['config:changed', 'waiting'].includes(event) ? [data] : null;
 }
 
@@ -87,10 +88,34 @@ function send(room, event, data) {
   toPages(room, event, data);
 }
 
+// The rooms of the riders of an organization, each with one of its riders: what this one sees, the others there see too.
+const riderRooms = new Map(); // organization -> room -> rider
+function seat(socket) {
+  const user = socket.data.user, room = ridersRoom(user);
+  if (!riderRooms.has(user.orgId)) riderRooms.set(user.orgId, new Map());
+  if (!riderRooms.get(user.orgId).has(room)) riderRooms.get(user.orgId).set(room, user);
+  return room;
+}
+function roomsOfRiders(orgId) {
+  const rooms = riderRooms.get(orgId) ?? new Map();
+  for (const room of rooms.keys()) if (!each(room).some(has)) rooms.delete(room);
+  return [...rooms];
+}
+/** The office changed who sees what: every rider goes to the room for that. The caller tells them the news then. */
+export function reseat(orgId) {
+  if (!io) return;
+  const here = roomsOfRiders(orgId).flatMap(([room]) => each(room).flatMap((r) => inRooms([r]).map((socket) => [socket, r, r.slice(room.length)])));
+  riderRooms.delete(orgId);
+  for (const [socket, old, how] of here) {
+    const now = seat(socket) + how;
+    if (now !== old) { socket.leave(old); socket.join(now); }
+  }
+}
+
 /** A new connection: it hears its own organization, or its own branches, and nothing else. */
 export function welcome(socket) {
   const user = socket.data.user;
-  const room = isScoped(user) ? scopedRoom(user.orgId) : isRider(user) ? ridersRoom(user.orgId) : user.role === 'driver' ? driversRoom(user.orgId) : roomOf(user.orgId);
+  const room = isScoped(user) ? scopedRoom(user.orgId) : isRider(user) ? seat(socket) : user.role === 'driver' ? driversRoom(user.orgId) : roomOf(user.orgId);
   const batch = socket.data.batch = !!socket.handshake.auth?.batch, zips = socket.data.zips = batch && socket.handshake.query.z === '1';
   socket.join([zips ? asBytes(room) : batch ? together(room) : room, `user:${user.id}`]);
   // With how long ago that was: a page that began loading after it has nothing to load again.
@@ -138,17 +163,17 @@ export function toOrg(orgId, event, data) {
     changedAt.set(orgId, Date.now());
   }
   if (event === 'config:changed') { data = versionOf(orgId); forgetAnswers(); }
-  const moved = event === 'bus:update', some = forRider(event, data);
+  const moved = event === 'bus:update', riders = roomsOfRiders(orgId).flatMap(([room, user]) => { const some = forRider(user, event, data); return some ? [[room, ...some]] : []; });
   if (moved) {
     const state = stateOf(data), own = `user:${data.driverId}`;
     move(roomOf(orgId), data, state, 0);
     move(driversRoom(orgId), data, state, DRIVERS_MS, DRIVERS_MS, [own]);
     if (data.driverId != null) for (const s of socketsOf(data.driverId)) toPage(s, event, data); // one's own vehicle is never held back
-    if (some) move(ridersRoom(orgId), data, state, RIDERS_MS, TOGETHER_MS);
+    for (const [room] of riders) move(room, data, state, RIDERS_MS, TOGETHER_MS);
   } else {
     send(roomOf(orgId), event, data);
     send(driversRoom(orgId), event, data);
-    if (some) send(ridersRoom(orgId), event, ...some);
+    for (const [room, some] of riders) send(room, event, some);
   }
   for (const id of each(scopedRoom(orgId)).flatMap((r) => [...(io.sockets.adapter.rooms.get(r) ?? [])])) {
     const socket = io.sockets.sockets.get(id);
@@ -179,4 +204,4 @@ export const socketsOf = (userId) => [...(io?.sockets.adapter.rooms.get(`user:${
 export const toUser = (userId, event, data) => { for (const s of socketsOf(userId)) toPage(s, event, data); };
 /** Rights changed: close these connections. The app connects again and gets the new rights. */
 export const dropUser = (userId) => io?.in(`user:${userId}`).disconnectSockets(true);
-export const dropOrg = (orgId) => io?.in([roomOf(orgId), driversRoom(orgId), scopedRoom(orgId), ridersRoom(orgId)].flatMap(each)).disconnectSockets(true);
+export const dropOrg = (orgId) => io?.in([roomOf(orgId), driversRoom(orgId), scopedRoom(orgId), ...(riderRooms.get(orgId)?.keys() ?? [])].flatMap(each)).disconnectSockets(true);

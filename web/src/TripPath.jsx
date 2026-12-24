@@ -58,13 +58,17 @@ function Times({ points, stays }) {
 /** `own`: for the driver who drove it. */
 export default function TripPath({ id, live, own }) {
   const { data, error } = useGet(`/${own ? 'driver' : 'admin'}/trips/${id}/path`, live ? 20_000 : undefined);
-  const line = useMemo(() => data?.points.map(([lat, lng]) => [lat, lng]) ?? [], [data]);
   if (error) return <p className="muted small">{error}</p>;
   if (!data) return <p className="muted small">Loading…</p>;
+  return <section className="box"><h2>Where it drove, and when</h2><Way data={data} live={live} /></section>;
+}
+
+/** `data`: { points, stays, stops, km, topSpeed } from the server. */
+export function Way({ data, live }) {
+  const line = useMemo(() => data.points.map(([lat, lng]) => [lat, lng]), [data]);
   const first = data.points[0], last = data.points.at(-1), stood = data.stays.reduce((n, s) => n + s.to - s.t, 0);
   return (
-    <section className="box">
-      <h2>Where it drove, and when</h2>
+    <>
       {line.length < 2 ? <p className="muted">{live ? 'No positions yet.' : 'No position of this trip was received.'}</p> : <>
         <p className="muted">{data.km} km measured{data.topSpeed != null && ` · top speed ${Math.round(data.topSpeed * 3.6)} km/h`} · {fmtTime(first[2])} to {fmtTime(last[2])}{stood > 0 && ` · stood ${spanOf(stood)}`}</p>
         <div className="path-map"><MapView center={line[0]} zoom={13} borrow>
@@ -77,6 +81,6 @@ export default function TripPath({ id, live, own }) {
         </MapView></div>
         <p className="muted small">Press the line anywhere to see the time at that point.</p>
       </>}
-    </section>
+    </>
   );
 }

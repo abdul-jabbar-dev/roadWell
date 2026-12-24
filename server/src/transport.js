@@ -6,7 +6,8 @@ import { rateLimit } from 'express-rate-limit';
 import { all, get, run, isDuplicate, bool } from './db.js';
 import { orgOf } from './orgs.js';
 import { requireAuth } from './auth.js';
-import { may, inScope, scopeSql, isRider, forRiders } from './scope.js';
+import { may, inScope, scopeSql, isRider } from './scope.js';
+import { seesTrip } from './sight.js';
 import { pickBranch } from './branches.js';
 import { reload, activeTrip, parsePlan, refreshLoad, seatsChanged, loadOfTrip, typeOfBus } from './tracking.js';
 import { seatLabels, seatsOut, offeredSeats, freeSeats } from './seats.js';
@@ -134,10 +135,11 @@ export function kindOf(bus, d) {
 
 // ---------- seats ----------
 export const runs = (d) => activeTrip(d.bus_id)?.id === d.id;
+const seen = (u, d) => seesTrip(u, { id: d.id, busId: d.bus_id, routeId: d.route_id, type: d.trip_type });
 /** May this person look at the seats of the trip? `manage`: or change them, which its driver and the office may. */
 function mayTouch(u, d, manage) {
   if (d?.org_id !== u.orgId) return false;
-  if (isRider(u)) return !manage && forRiders(d.trip_type);
+  if (isRider(u)) return !manage && seen(u, d);
   if (u.role === 'driver' && !u.developer) return d.driver_id === u.id;
   return may(u, manage ? 'trips' : 'view') && inScope(u, d.branch_id);
 }
@@ -507,7 +509,7 @@ export async function fillTrip(tripId, route) {
     const regulars = await all(`SELECT u.id, u.name, u.member_id, u.priority, x.stop_id FROM route_riders x JOIN users u ON u.id = x.user_id
       WHERE x.route_id = ? AND u.org_id = ? AND u.role = 'rider' AND u.status = 'active' AND (x.direction IS NULL OR x.direction = ?) ORDER BY u.priority DESC, x.created_at, u.id`, route.id, d.org_id, d.direction);
     for (const u of regulars) {
-      if (plan.audience === 'priority' && !u.priority) continue;
+      if ((plan.audience === 'priority' && !u.priority) || !seen({ id: u.id, orgId: d.org_id }, d)) continue;
       const r = await giveSeat(d.id, { user_id: u.id, name: u.name, member_id: u.member_id, stop: stopName(d, u.stop_id) });
       if (r.error) out.left.push(`${u.name}: ${r.error}`); else out.seats++;
     }

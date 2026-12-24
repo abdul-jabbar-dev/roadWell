@@ -24,6 +24,8 @@ import { pushApi } from './push.js';
 import { startReminders } from './reminders.js';
 import { fleetApi, fillKm } from './fleet.js';
 import { relationsApi } from './relations.js';
+import { sightApi } from './sight-api.js';
+import { loadSight } from './sight.js';
 import { placesApi } from './places.js';
 import { instantApi, guestApi, endForgotten } from './instant.js';
 import { contactApi, greet, tellOffice, lookForSilence, SWEEP_MS } from './contact.js';
@@ -108,6 +110,8 @@ app.use('/api', fleetApi);
 app.use('/api', expensesApi);
 app.use('/api', profileApi);
 app.use('/api', relationsApi);
+app.use('/api', sightApi);
+await loadSight();
 app.use('/api/guest', guestApi); // the only thing an instant link opens
 app.use('/api', placesApi);
 app.use('/api', instantApi);

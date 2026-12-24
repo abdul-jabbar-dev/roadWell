@@ -18,6 +18,7 @@ import { addLog } from './logs.js';
 import { baseOf, orgOf, orgByCode, loadOrgs, newJoinCode } from './orgs.js';
 import { toOrg, busUpdate, dropUser } from './realtime.js';
 import { may, permissions, isScoped, inScope, canSee, scopeSql, busesFor, ridersFor, riderDetailFor, isRider, forRiders, audienceOf } from './scope.js';
+import { seesRoute, seesTrip } from './sight.js';
 import { TRIP_TYPES, fillTrip, phoneSeats } from './transport.js';
 import { shared } from './answers.js';
 import { routeRules } from './rules.js';
@@ -236,7 +237,7 @@ api.get('/routes', anyUser, (req, res) => shared(res, `routes ${req.user.orgId} 
     all('SELECT s.* FROM stops s JOIN routes r ON r.id = s.route_id WHERE r.org_id = ? ORDER BY s.route_id, s.seq', req.user.orgId),
     all('SELECT s.* FROM schedules s JOIN routes r ON r.id = s.route_id WHERE r.org_id = ? ORDER BY s.route_id, s.departure', req.user.orgId),
   ]);
-  return Promise.all(routes.filter((r) => canSee(req.user, r.branch_id)).map(async (r) => {
+  return Promise.all(routes.filter((r) => canSee(req.user, r.branch_id) && (!isRider(req.user) || seesRoute(req.user, r.id))).map(async (r) => {
     const own = stops.filter((s) => s.route_id === r.id).map(withVia);
     const { rules, bill, ...open } = r; // what a trip costs and who may drive it is not for riders
     return {
@@ -260,9 +261,9 @@ api.post('/admin/road', can('routes'), async (req, res) => {
 api.get('/base', anyUser, async (req, res) => res.json(base(req)));
 // A route has one depot: its first stop.
 api.get('/depots', anyUser, async (req, res) => {
-  const rows = await all(`SELECT s.id, s.name, s.lat, s.lng, r.branch_id FROM stops s JOIN routes r ON r.id = s.route_id
+  const rows = await all(`SELECT s.id, s.name, s.lat, s.lng, s.route_id, r.branch_id FROM stops s JOIN routes r ON r.id = s.route_id
     WHERE r.org_id = ? AND r.direction = 'incoming' AND s.seq = (SELECT MIN(seq) FROM stops WHERE route_id = r.id) ORDER BY s.name`, req.user.orgId);
-  res.json([...new Map(rows.filter((d) => inScope(req.user, d.branch_id)).map((d) => [`${d.name}|${d.lat}|${d.lng}`, d])).values()]);
+  res.json([...new Map(rows.filter((d) => inScope(req.user, d.branch_id) && (!isRider(req.user) || seesRoute(req.user, d.route_id))).map(({ route_id, ...d }) => [`${d.name}|${d.lat}|${d.lng}`, d])).values()]);
 });
 api.get('/buses', anyUser, (req, res) => res.json(busesFor(req.user)));
 
@@ -286,7 +287,7 @@ async function boardOf(req, q, day, driver) {
       WHERE d.org_id = ? AND (${q.date ? 'd.start_at >= ? AND d.start_at < ?' : 'd.start_at >= ? OR d.ended_at IS NULL'})${tripScope} ORDER BY d.start_at`, req.user.orgId, ...(q.date ? [from, to] : [from]), ...tripArgs),
     all('SELECT n.id, n.text, n.route_id, n.branch_id, n.created_at, r.name AS route_name FROM notices n LEFT JOIN routes r ON r.id = n.route_id WHERE n.org_id = ? ORDER BY n.created_at DESC LIMIT 200', req.user.orgId),
   ]);
-  const trips = await Promise.all(rows.filter((d) => !isRider(req.user) || forRiders(d.trip_type)).map(async (d) => {
+  const trips = await Promise.all(rows.filter((d) => !isRider(req.user) || seesTrip(req.user, { id: d.id, busId: d.bus_id, routeId: d.route_id, type: d.trip_type })).map(async (d) => {
     const plan = parsePlan(d.plan) ?? makePlan(d.route_id, d.direction, base(req)); // trips from before plans existed
     const path = await roadSoonAndNotify(waypoints(plan.stops), req);
     // Most trips follow their route, and the page has that road already: the same hundreds of points for each trip made this
@@ -304,7 +305,7 @@ async function boardOf(req, q, day, driver) {
       path: usual ? null : path,
     };
   }));
-  return { trips, notices: notices.filter((n) => (n.branch_id == null && req.user.level !== 'vendor') || inScope(req.user, n.branch_id)).slice(0, 20) };
+  return { trips, notices: notices.filter((n) => !isRider(req.user) || n.route_id == null || seesRoute(req.user, n.route_id)).filter((n) => (n.branch_id == null && req.user.level !== 'vendor') || inScope(req.user, n.branch_id)).slice(0, 20) };
 }
 
 api.post('/admin/notices', can('trips'), async (req, res) => {

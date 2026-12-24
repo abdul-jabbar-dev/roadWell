@@ -322,6 +322,16 @@ CREATE TABLE IF NOT EXISTS trip_track (
   trip_id BIGINT PRIMARY KEY REFERENCES dispatches(id) ON DELETE CASCADE,
   points TEXT NOT NULL
 );
+-- Which riders see a route, a vehicle or a trip (sight.js). No row: everybody sees what carries people.
+CREATE TABLE IF NOT EXISTS sight (
+  kind TEXT NOT NULL CHECK (kind IN ('route','bus','trip')),
+  ref_id BIGINT NOT NULL,
+  org_id BIGINT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  others TEXT NOT NULL DEFAULT 'all' CHECK (others IN ('all','none')),
+  new_after BIGINT,                          -- riders with a higher id came later and do not see it
+  show_to TEXT NOT NULL DEFAULT '[]', hide_from TEXT NOT NULL DEFAULT '[]', -- ids of riders
+  PRIMARY KEY (kind, ref_id)
+);
 CREATE TABLE IF NOT EXISTS trip_events (
   org_id BIGINT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
   trip_id BIGINT NOT NULL, bus_id BIGINT NOT NULL, driver_id BIGINT NOT NULL,
@@ -636,6 +646,7 @@ ALTER TABLE push_subs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE push_keys ENABLE ROW LEVEL SECURITY;
 ALTER TABLE reminders_sent ENABLE ROW LEVEL SECURITY;
 ALTER TABLE trip_track ENABLE ROW LEVEL SECURITY;
+ALTER TABLE sight ENABLE ROW LEVEL SECURITY;
 
 -- Nothing of ours is asked through Supabase's own API, so its public roles need no rights at all: a second lock behind row level security.
 DO $$ BEGIN

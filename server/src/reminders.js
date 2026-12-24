@@ -3,6 +3,7 @@
 import { all, get, run } from './db.js';
 import { personOf } from './auth.js';
 import { may, inScope, forRiders } from './scope.js';
+import { seesView } from './sight.js';
 import { snapshot, tripsNow } from './tracking.js';
 import { mine as riderAt } from './riders.js';
 import { planned, withProblems, clock, mayTell } from './schedule.js';
@@ -96,7 +97,7 @@ async function riders(trips, now) {
   for (const s of list) {
     if (!buses.has(s.org_id)) buses.set(s.org_id, snapshot(s.org_id).filter((b) => b.trip && !b.waiting && b.online && !b.status?.match(/full|broken/) && forRiders(b.trip.type)));
     if (riderAt(s.user_id)?.busId != null) continue; // on board
-    const next = buses.get(s.org_id).filter((b) => !s.direction || b.trip.direction === s.direction).map((b) => ({ b, eta: b.etas.find((e) => e.stopId === s.stop_id) })).filter((x) => x.eta).sort((x, y) => x.eta.seconds - y.eta.seconds)
+    const next = buses.get(s.org_id).filter((b) => seesView({ id: s.user_id, orgId: s.org_id }, b) && (!s.direction || b.trip.direction === s.direction)).map((b) => ({ b, eta: b.etas.find((e) => e.stopId === s.stop_id) })).filter((x) => x.eta).sort((x, y) => x.eta.seconds - y.eta.seconds)
       .find((x) => { const spare = x.eta.seconds - s.walk * 60; return spare <= 120 && spare >= -45; });
     if (!next || !(await get('UPDATE push_subs SET told_at = ? WHERE id = ? AND (told_at IS NULL OR told_at < ?) RETURNING id', now, s.id, now - RIDER_REST))) continue;
     const min = Math.max(1, Math.round(next.eta.seconds / 60));

@@ -11,6 +11,7 @@ import TripPath from './TripPath.jsx';
 import TripBill from './TripBill.jsx';
 import { useOrg } from './brand.js';
 import { RouteRules, Regulars } from './Rules.jsx';
+import { WhoSees, SeenBy } from './Sight.jsx';
 
 /** What is deleted with it, and what only loses it. */
 export function Consequences({ kind, id }) {
@@ -66,6 +67,8 @@ export default function Item({ sub, go }) {
         <div>
           {x.facts.length > 0 && <section className="box"><h2>Details</h2><dl className="facts">{x.facts.map(([k, v], i) => <div key={i}><dt>{k}</dt><dd>{v}</dd></div>)}</dl></section>}
           {route && <RouteRules route={route} />}
+          {['route', 'bus', 'trip'].includes(kind) && <WhoSees key={sub} kind={kind} id={id} />}
+          {kind === 'person' && x.facts.some(([k, v]) => k === 'Role' && /rider/i.test(v)) && <SeenBy key={sub} id={id} />}
           {['route', 'bus', 'person'].includes(kind) && <section className="box"><h2>If you delete it</h2><Consequences kind={kind} id={id} /></section>}
           <section className="box"><h2>Changes</h2><Activity key={sub} kind={kind} id={id} /></section>
         </div>

@@ -3,6 +3,8 @@
 import { snapshot } from './tracking.js';
 import { counts, spots } from './waiting.js';
 import * as riders from './riders.js';
+import { seesView, shutFor } from './sight.js';
+export { forRiders } from './sight.js';
 
 export const LEVELS = ['company', 'branch', 'dispatcher', 'vendor'];
 /** Everything not named here is for the company admin only. */
@@ -27,12 +29,10 @@ export function scopeSql(u, column) {
 }
 
 /** People with the same one see the same routes and trips: for an answer that is made once for all of them (answers.js). */
-export const audienceOf = (u) => (isScoped(u) ? `${u.level}:${u.trackAll ? 'all' : ''}:${u.branchIds.toSorted((a, b) => a - b)}` : may(u, 'view') ? 'company' : u.role);
+export const audienceOf = (u) => (isScoped(u) ? `${u.level}:${u.trackAll ? 'all' : ''}:${u.branchIds.toSorted((a, b) => a - b)}` : may(u, 'view') ? 'company' : isRider(u) ? `rider ${shutFor(u)}` : u.role);
 
-/** A van with parcels or a hired bus is not there for riders. */
-export const forRiders = (tripType) => tripType !== 'parcel' && tripType !== 'charter';
 export const isRider = (u) => u.role === 'rider' && !u.developer;
-export const busesFor = (u) => snapshot(u.orgId).filter((b) => canSee(u, b.branchId) && (!isRider(u) || forRiders(b.trip?.type)));
+export const busesFor = (u) => snapshot(u.orgId).filter((b) => canSee(u, b.branchId) && (!isRider(u) || seesView(u, b)));
 export const waitingFor = (u) => counts(u.orgId, (branch) => inScope(u, branch));
 /** Where on the road somebody waits: not for riders. */
 export const spotsFor = (u) => (isRider(u) ? [] : spots(u.orgId, (branch) => inScope(u, branch)));

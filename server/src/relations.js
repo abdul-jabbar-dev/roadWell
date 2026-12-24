@@ -20,17 +20,17 @@ import { trackOf } from './track.js';
 
 export const relationsApi = express.Router();
 const login = requireAuth(['admin']);
-const need = (what) => (req, res, next) => login(req, res, () => (may(req.user, what) ? next() : res.status(403).json({ error: 'Your role does not allow this' })));
+export const need = (what) => (req, res, next) => login(req, res, () => (may(req.user, what) ? next() : res.status(403).json({ error: 'Your role does not allow this' })));
 const id = z.number().int().positive();
 const OWN = new Set(['routes', 'buses', 'dispatches', 'users']);
 /** The row, if it is of this organization and of a branch where this person works. */
-async function own(table, value, user) {
+export async function own(table, value, user) {
   if (!OWN.has(table)) throw new Error(`no branch in ${table}`);
   const row = await get(`SELECT * FROM ${table} WHERE id = ? AND org_id = ?`, idOf(value), user.orgId);
   return row && !row.guest && inScope(user, row.branch_id) ? row : null; // a guest of an instant trip has no page of its own
 }
 const missing = no(404, 'Not found');
-async function changed(orgId) {
+export async function changed(orgId) {
   await reload();
   toOrg(orgId, 'config:changed');
   toOrg(orgId, 'buses:snapshot', snapshot(orgId));

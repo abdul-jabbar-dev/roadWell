@@ -41,6 +41,7 @@ let departuresByRoute = new Map();
 let names = { users: new Map(), routes: new Map() };
 let orgOfRoute = new Map();
 let branchOfRoute = new Map();
+let goodsRoutes = new Set();
 let typeOf = new Map(); // transport type id -> its row
 let passes = []; // last 30 days, for usual travel times
 
@@ -61,7 +62,7 @@ export async function reload() {
     all('SELECT bus_id, route_id, stop_id, trip, ts FROM stop_passes WHERE ts > ?', Date.now() - 30 * 86_400_000),
     all('SELECT * FROM last_locations'),
     all("SELECT id, name, phone FROM users WHERE role = 'driver'"),
-    all('SELECT id, name, org_id, branch_id FROM routes'),
+    all('SELECT id, name, org_id, branch_id, rules FROM routes'),
     all('SELECT * FROM dispatches WHERE ended_at IS NULL'),
     all('SELECT * FROM transport_types'),
     loadOf('(SELECT id FROM dispatches WHERE ended_at IS NULL)'),
@@ -70,6 +71,7 @@ export async function reload() {
   buses = b;
   names = { users: new Map(users.map((u) => [u.id, u])), routes: new Map(routes.map((r) => [r.id, r.name])) };
   orgOfRoute = new Map(routes.map((r) => [r.id, r.org_id]));
+  goodsRoutes = new Set(routes.filter((r) => { const kinds = r.rules && JSON.parse(r.rules).kinds; return kinds?.length && !kinds.includes('passenger') && !kinds.includes('mixed'); }).map((r) => r.id));
   branchOfRoute = new Map(routes.map((r) => [r.id, r.branch_id ?? null]));
   stopsByRoute = groupByRoute(stops.map(withVia));
   backwards.clear();
@@ -110,6 +112,9 @@ export function seatsChanged(trip, seats) {
   Object.assign(d, { load: { ...d.load, ...seats }, walk_on: trip.walk_on, rev: ++revision });
   return view(buses.find((b) => b.id === d.bus_id), lastFix.get(d.bus_id) || null);
 }
+/** Only for parcels or hire: by the rules of the route, or by what the vehicle is. */
+export const goodsRoute = (id) => goodsRoutes.has(id);
+export const goodsBus = (id) => { const bus = buses.find((b) => b.id === id); return !!bus && typeOfBus(bus)?.category === 'parcel'; };
 export const typeOfBus = (bus) => typeOf.get(bus.type_id) ?? null;
 
 /** A route's stops in travel order. Stored depot -> base; an outgoing trip runs them backwards. */

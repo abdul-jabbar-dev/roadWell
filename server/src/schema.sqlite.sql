@@ -344,6 +344,16 @@ CREATE TABLE IF NOT EXISTS trip_track (
   trip_id INTEGER PRIMARY KEY REFERENCES dispatches(id) ON DELETE CASCADE,
   points TEXT NOT NULL
 );
+-- Which riders see a route, a vehicle or a trip (sight.js). No row: everybody sees what carries people.
+CREATE TABLE IF NOT EXISTS sight (
+  kind TEXT NOT NULL CHECK (kind IN ('route','bus','trip')),
+  ref_id INTEGER NOT NULL,
+  org_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  others TEXT NOT NULL DEFAULT 'all' CHECK (others IN ('all','none')),
+  new_after INTEGER,                          -- riders with a higher id came later and do not see it
+  show_to TEXT NOT NULL DEFAULT '[]', hide_from TEXT NOT NULL DEFAULT '[]', -- ids of riders
+  PRIMARY KEY (kind, ref_id)
+);
 CREATE TABLE IF NOT EXISTS trip_events (
   org_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
   trip_id INTEGER NOT NULL, bus_id INTEGER NOT NULL, driver_id INTEGER NOT NULL,
