@@ -130,6 +130,13 @@ onSession(() => { close(); known = undefined; ran.clear(); live.set({ expired: f
 /** The app is on the screen for the first time. */
 export function begin() { connect(); if (signedIn()) reloadMe().catch(() => {}); }
 
+/** Pulled down, or "again": a connection that hangs begins anew, who I am and every list on the screen are asked for again. */
+export async function refreshAll() {
+  if (socket && !socket.connected) { socket.disconnect(); socket.connect(); } else connect();
+  again();
+  if (signedIn()) await reloadMe();
+}
+
 // ---------- asking for a list ----------
 /**
  * An answer of the server: first what is kept, then the new one. Asked again when the office changed something, when the app

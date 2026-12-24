@@ -5,6 +5,7 @@ import { Btn, Card, Head, Hint, Icon, Pill, Sheet, T, Tile, Tiles, Trouble, useW
 import { SeatPlan } from '../common/SeatPlan.jsx';
 import { useColors } from '../common/look.js';
 import { useSeats } from '../common/seats.js';
+import Waiters from './Waiters.jsx';
 import { byStop, counted, marked, seated } from './sums.js';
 
 function Person({ b, children }) {
@@ -21,11 +22,12 @@ function Fold({ title, children }) {
   return <View><Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}><T w={600}>{title}</T><Icon name={open ? 'chevron-up' : 'chevron-down'} c="muted" /></Pressable>{open && children}</View>;
 }
 
-/** `waiting`: riders at each stop. `onSpace`: for a vehicle whose seats are not counted. */
-export default function Riders({ bus, status, stops, waiting, onSpace }) {
+/** `waiting`: riders at each stop. `spots`: the places where they stand, also between two stops. `onSpace`: for a vehicle whose seats are not counted. */
+export default function Riders({ bus, status, stops, waiting, spots, onSpace }) {
   const { trip } = bus, t = useWords(), { map, error, change } = useSeats(trip.seats ? trip.id : null, trip.rev);
   const [asked, setAsked] = useState(null), [plan, setPlan] = useState(false); // asked: the booking whose seat was pressed
-  const ahead = bus.waiting ? [] : bus.etas ?? [], [next, ...later] = ahead, total = ahead.reduce((sum, e) => sum + (waiting[e.stopId] ?? 0), 0);
+  const ahead = bus.waiting ? [] : bus.etas ?? [], [next, ...later] = ahead, total = ahead.reduce((sum, e) => sum + (waiting[e.stopId] ?? 0), 0) + spots.filter((s) => s.stopId == null).reduce((sum, s) => sum + s.n, 0);
+  const [who, setWho] = useState(null), looked = spots.find((s) => s.key === who), road = spots.filter((s) => s.stopId == null), hereAt = next && spots.find((s) => s.stopId === next.stopId);
   // A short buzz when someone new starts waiting further on.
   const before = useRef(total);
   useEffect(() => { if (total > before.current) Vibration.vibrate(300); before.current = total; }, [total]);
@@ -46,12 +48,14 @@ export default function Riders({ bus, status, stops, waiting, onSpace }) {
         <Hint>{next === ahead.at(-1) ? t.last : t.next}</Hint>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 10 }}><T size={22} w={800} style={{ flex: 1 }}>{next.name}</T><T size={20} w={800}>{next.seconds == null ? t.far(next.meters) : next.seconds < 60 ? t.nearly : t.span(next.seconds * 1000)}</T></View>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Icon name="human-greeting-variant" c="muted" /><T w={600}>{waiting[next.stopId] ? `${t.n(waiting[next.stopId])} ${t.waitingHere}` : t.nobody}</T></View>
+          <Pressable accessibilityRole={hereAt ? 'button' : undefined} disabled={!hereAt} hitSlop={10} onPress={() => setWho(hereAt.key)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Icon name="human-greeting-variant" c="muted" /><T w={600} style={hereAt && { textDecorationLine: 'underline' }}>{waiting[next.stopId] ? `${t.n(waiting[next.stopId])} ${t.waitingHere}` : t.nobody}</T></Pressable>
           {here.length > 0 && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Icon name="ticket-confirmation-outline" c="muted" /><T w={600}>{t.n(here.length)} {t.toBoard}</T></View>}
         </View>
         {waits(here)}
         {later.some((e) => waiting[e.stopId]) && <Hint>{t.later}: {later.filter((e) => waiting[e.stopId]).slice(0, 3).map((e) => `${e.name} ${t.n(waiting[e.stopId])}`).join(', ')}</Hint>}
+        {road.map((s) => <Pressable key={s.key} accessibilityRole="button" onPress={() => setWho(s.key)} style={{ minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 6 }}><Icon name="road-variant" c="muted" /><T w={600} style={{ textDecorationLine: 'underline' }}>{t.roadWait}: {t.n(s.n)}</T></Pressable>)}
       </Card>}
+      {looked && <Waiters at={looked} onClose={() => setWho(null)} />}
 
       {map && <Card>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>

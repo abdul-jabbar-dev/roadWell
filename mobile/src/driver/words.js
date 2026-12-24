@@ -175,6 +175,8 @@ addWords({
 
   // history
   history: ['আগের ট্রিপ', 'My history', 'पुरानी ट्रिप'],
+  whereWhen: ['কোথায় কখন ছিল', 'Where it was and when', 'कब कहाँ थी'],
+  roadWait: ['রাস্তায় দাঁড়িয়ে', 'On the road', 'सड़क पर खड़े'],
   noHistory: ['এই দিনে কোনো ট্রিপ নেই।', 'No trips on this day.', 'इस दिन कोई ट्रिप नहीं।'],
   carried: ['জন যাত্রী', 'riders', 'सवारी'],
   parcelsGiven: ['পার্সেল দিয়েছেন', 'parcels delivered', 'पार्सल दिए'],

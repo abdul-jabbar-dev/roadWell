@@ -33,7 +33,7 @@ function useBuses() {
 export function useLook() {
   const l = useLines(), buses = useBuses(), here = useHere((s) => s.at), route = usePref('route') ?? null, stopId = usePref('stop') ?? null, walk = usePref('walk') ?? 5, picked = nav.use((s) => s.picked);
   const seen = useMemo(() => look({ lines: l.lines, routes: l.routes, trips: l.trips, buses: [...buses.values()], here, route, stopId, picked, walk }), [l.lines, l.routes, l.trips, buses, here, route, stopId, picked, walk]);
-  return { ...l, ...seen, here, route };
+  return { ...l, ...seen, here, route, every: [...buses.values()] };
 }
 /** The same, without a screen: for the alert. */
 export function lookNow() {

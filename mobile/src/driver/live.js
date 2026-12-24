@@ -10,7 +10,7 @@ import { got } from './alerts.js';
 export * from '../common/live.js';
 
 const MINE = 'mine.json';
-setLive({ mine: null, cargo: 0 }); // cargo: counts up when my parcels changed
+setLive({ mine: null, spots: [], cargo: 0 }); // spots: where on the road riders wait // cargo: counts up when my parcels changed
 let written = null;
 function pickMine() {
   const { me, buses, linked, mine: old } = liveNow(), mine = buses.get(me?.bus?.id) ?? null;
@@ -24,10 +24,26 @@ extend({
   me: pickMine,
   remember() { written = null; setLive({ mine: signedIn() ? readJson(MINE) : null }); },
   connect(s) {
+    s.on('spots', (spots) => setLive({ spots }));
     s.on('parcels', () => setLive({ cargo: liveNow().cargo + 1 }));
     s.on('driver:message', (m, ack) => { ack?.(); got([m]); });
   },
 });
+
+/** Where riders wait for my trip, each place once: { key, ids, stopId, name, lat, lng, n }. `name`: of the stop, null on the road. */
+export function useSpots(line) {
+  const spots = useLive((s) => s.spots), trip = useLive((s) => s.mine?.trip?.id);
+  return useMemo(() => {
+    const at = new Map();
+    for (const s of trip == null ? [] : spots) {
+      const stop = s.stopId == null ? null : line?.stops.find((x) => x.id === s.stopId);
+      if (s.tripId !== trip && !stop) continue; // at a stop of mine somebody waits for me too, whichever trip they pressed
+      const key = s.stopId == null ? `at${s.id}` : `stop${s.stopId}`, had = at.get(key);
+      at.set(key, had ? { ...had, n: had.n + s.n, ids: [...had.ids, s.id] } : { key, ids: [s.id], stopId: s.stopId, name: stop?.name ?? null, lat: s.lat, lng: s.lng, n: s.n });
+    }
+    return [...at.values()];
+  }, [spots, trip, line]);
+}
 
 export function useLines() {
   const routes = useGet('/routes'), board = useGet('/board', { on: useLive((s) => s.mine?.trip?.id) });

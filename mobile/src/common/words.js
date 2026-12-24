@@ -67,6 +67,13 @@ const W = {
 
   // riders
   waitingHere: ['জন দাঁড়িয়ে আছে', 'waiting', 'लोग खड़े हैं'],
+  onRoad: ['রাস্তায়, দুই স্টপের মাঝে', 'On the road, between two stops', 'सड़क पर, दो स्टॉप के बीच'],
+
+  // the way of a trip
+  stood: ['দাঁড়িয়ে ছিল', 'stood', 'रुकी थी'],
+  wasHere: ['তখন গাড়ি এখানে ছিল', 'It was here at this time', 'तब गाड़ी यहाँ थी'],
+  tapWay: ['লাইনের যেকোনো জায়গায় চাপুন, কখন ছিল দেখাবে।', 'Press the line anywhere to see the time there.', 'लाइन पर कहीं भी दबाएँ, वहाँ का समय दिखेगा।'],
+  noWay: ['এই ট্রিপের কোনো লোকেশন আসেনি।', 'No position of this trip came.', 'इस ट्रिप की कोई लोकेशन नहीं आई।'],
   free: ['সিট খালি', 'Seats free', 'सीट ख़ाली'],
   front: ['সামনে', 'Front', 'आगे'],
   seat: ['সিট', 'Seat', 'सीट'],

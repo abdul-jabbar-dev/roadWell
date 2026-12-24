@@ -14,7 +14,7 @@ import { plainDigits, troubleOf } from './words.js';
 
 const ID = /^[A-Z0-9-]{4,20}$/;
 export default function Me() {
-  const t = useWords(), c = useColors(), me = useLive((s) => s.me), { data: p, error, reload } = useGet('/me/profile'), pull = usePull(reload, () => reloadMe().catch(() => {})), [open, setOpen] = useState(null);
+  const t = useWords(), c = useColors(), me = useLive((s) => s.me), { data: p, error, reload } = useGet('/me/profile'), pull = usePull(), [open, setOpen] = useState(null);
   const alert = usePref('alert') ?? false, here = useHere((s) => s.state), [denied, setDenied] = useState(false), change = (has) => <T size={15} w={600} c="accent">{has ? t.change : t.add}</T>;
   useEffect(() => { const look = () => mayTell().then((ok) => setDenied(!ok)); look(); const s = AppState.addEventListener('change', (n) => n === 'active' && look()); return () => s.remove(); }, []);
   const done = () => { reload(); reloadMe().catch(() => {}); setOpen(null); }, phone = p?.phone ?? me?.phone, id = p?.memberId ?? me?.memberId;
@@ -51,7 +51,7 @@ function Id({ now, onClose, onDone }) {
   return <Sheet title={t.id} lead={t.idWhy} busy={busy} onClose={onClose} foot={<Foot error={error} onBack={onClose} busy={busy} disabled={!text.trim()} label={t.save} onPress={save} />}><Input accessibilityLabel={t.id} autoCapitalize="characters" autoCorrect={false} autoFocus maxLength={20} value={text} onChangeText={(x) => { setError(''); setText(x); }} style={{ fontSize: 24 }} /></Sheet>;
 }
 function Logout({ onClose }) {
-  const t = useWords(), [busy, setBusy] = useState(false), waits = useWaiting((s) => s.stopId != null || !!s.ride);
+  const t = useWords(), [busy, setBusy] = useState(false), waits = useWaiting((s) => s.stopId != null || !!s.spot || !!s.ride);
   const go = async () => { setBusy(true); if (waits) await wait(null); await logout(); };
   return <Sheet title={t.logoutSure} busy={busy} onClose={onClose} foot={<Foot kind="stop" onBack={onClose} busy={busy} label={t.logout} onPress={go} />} />;
 }

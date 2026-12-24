@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { boxOf, labels, timeAt } from '../src/common/way.js';
 import assert from 'node:assert/strict';
 import { declutter } from '../src/common/declutter.js';
 import { detours, locate, measure, piece, stopsAt, motion } from '../src/common/line.js';
@@ -46,4 +47,17 @@ test('the drawn bus follows the bend of the road and turns the short way', () =>
   assert.ok(Math.abs(half.lat - 23.801) < 0.0002 && Math.abs(half.lng - 90.4) < 0.0002, 'it drives round the corner, not across it');
   assert.ok(Math.abs(way(1).lng - 90.4005) < 1e-6 && Math.abs(way(1).heading - 450) < 1, 'turns right, through north');
   assert.deepEqual(motion({ lat: 23.8, lng: 90.4, heading: 0 }, { lat: 23.9, lng: 90.4, heading: 0 }, line, cum)(0.1), { lat: 23.9, lng: 90.4, heading: 0 });
+});
+
+test('the way of a trip: the time at any point of it, and labels that do not cover each other', () => {
+  const points = [[23.8, 90.4, 0], [23.85, 90.4, 600_000], [23.9, 90.4, 1_800_000]];
+  const half = timeAt(points, { lat: 23.825, lng: 90.4004 }, 100); assert.ok(Math.abs(half.t - 300_000) < 1000 && Math.abs(half.lng - 90.4) < 1e-9);
+  assert.equal(timeAt(points, { lat: 23.825, lng: 90.41 }, 100), null);
+  assert.equal(timeAt([[1, 1, 5]], { lat: 1, lng: 1 }, 100), null, 'one position is no way');
+  assert.equal(timeAt([[1, 1, 5], [1, 1, 9]], { lat: 1, lng: 1 }, 100).t, 5, 'twice the same place');
+  const stays = [{ lat: 23.85, lng: 90.4, t: 600_000, to: 900_000 }], far = labels({ points, stays }, { zoom: 5 }), near = labels({ points, stays }, { zoom: 13 });
+  assert.ok(far.length >= 1 && far[0].to); assert.ok(near.length > far.length);
+  assert.equal(labels({ points, stays }, { zoom: 13 }, [90.3, 23.89, 90.5, 23.95]).length, 1, 'only what is on the screen');
+  assert.equal(labels({ points: [], stays: [] }, { zoom: 13 }).length, 0);
+  assert.deepEqual(boxOf(points), [90.4, 23.8, 90.4, 23.9]);
 });

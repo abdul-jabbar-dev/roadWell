@@ -13,8 +13,10 @@ const TICK_MS = 5000, QUIET_MS = 45_000; // QUIET: only "still here"
 const CLOSE_M = 600;                     // who waits: from here on it must be noticed
 const AWAY_MS = 40_000;                  // no bus beside me for so long: nothing to find out any more
 const NOT_ON_MS = 5 * 60_000;            // as long as the server leaves that bus out
-/** `stopId`: where I wait. `ride`: { busId, busName, tripId, sure } when I am on a bus. */
-const store = createStore({ stopId: null, ride: null, busy: false, error: '' });
+/** Where I wait for `tripId`: at a stop, or at `spot` { lat, lng } on the road. `ride`: { busId, busName, tripId, sure } when I am on a bus. */
+const NOWHERE = { stopId: null, spot: null, tripId: null };
+const store = createStore({ ...NOWHERE, ride: null, busy: false, error: '' });
+const waits = () => { const { stopId, spot } = store.get(); return stopId != null || !!spot; };
 export const useWaiting = store.use;
 export const riding = () => !!store.get().ride;
 /** The trip I was on: nobody has to hurry for that one again. */
@@ -25,11 +27,12 @@ const placed = () => { const { at } = hereNow(); return at && !at.manual && fres
 const body = (at) => ({ lat: at.lat, lng: at.lng, accuracy: Math.round(at.accuracy) });
 const running = () => [...liveNow().buses.values()].filter((b) => b.trip && !b.waiting && b.lat != null && usual(b) && !(not && not.busId === b.busId && Date.now() < not.until));
 const forget = () => { if (known) { known = false; api('/here', { method: 'DELETE' }).catch(() => {}); } };
+const placeOf = (o) => ({ stopId: o?.stopId ?? null, spot: o?.spot ?? null, tripId: o?.tripId ?? null });
 const rideOf = (out) => ({ busId: out.busId, busName: out.busName, tripId: out.tripId, sure: out.sure });
 
 async function tick() {
   if (!isAwake()) { seen = 0; return; }
-  const { stopId, ride } = store.get(), at = placed(), buses = running(), now = Date.now();
+  const { ride } = store.get(), at = placed(), buses = running(), now = Date.now();
   if (ride) {
     const bus = liveNow().linked && liveNow().buses.get(ride.busId);
     if (bus && bus.trip?.id !== ride.tripId) { store.set({ ride: null }); forget(); return; } // its trip is over
@@ -39,33 +42,35 @@ async function tick() {
   if (seen > 1) beside = now; // a bus that only drives past costs nothing
   if (!at) return;
   const looking = now - beside < AWAY_MS;
-  if (stopId == null && !ride && !looking) return forget();
+  if (!waits() && !ride && !looking) return forget();
   const mine = ride && buses.find((b) => b.busId === ride.busId), often = ride ? !ride.sure || (mine && metres(at, mine) > 100) : looking || buses.some((b) => metres(at, b) < CLOSE_M);
   if (now - sentAt < (often ? TICK_MS : QUIET_MS) - 500) return;
   sentAt = now;
   const mark = ++asked;
   try {
-    const out = await api('/here', { method: 'POST', body: { ...body(at), waiting: stopId != null } });
+    const out = await api('/here', { method: 'POST', body: { ...body(at), waiting: waits() } });
     if (mark !== asked) return; // something was pressed meanwhile
     known = true;
-    if (out.state === 'onboard') { rode = out.tripId; store.set({ ride: rideOf(out), stopId: null }); }
-    else if (ride) { if (!ride.sure) rode = null; store.set({ ride: null, stopId: out.stopId ?? null }); } // got off, or the bus left without me: then I still wait
+    if (out.state === 'onboard') { rode = out.tripId; store.set({ ride: rideOf(out), ...NOWHERE }); }
+    else if (ride) { if (!ride.sure) rode = null; store.set({ ride: null, ...placeOf(out) }); } // got off, or the bus left without me: then I still wait
   } catch { /* the next one tells it */ }
 }
 const run = () => { clock ??= setInterval(tick, TICK_MS); };
-const press = async (work) => { asked++; store.set({ busy: true, error: '' }); let ok = true; try { await work(); } catch (e) { ok = false; store.set({ error: e.status === 409 ? 'notThere' : troubleOf(e) }); } store.set({ busy: false }); return ok; };
+const press = async (work, wrong = { 409: 'notThere' }) => { asked++; store.set({ busy: true, error: '' }); let ok = true; try { await work(); } catch (e) { ok = false; store.set({ error: wrong[e.status] ?? troubleOf(e) }); } store.set({ busy: false }); return ok; };
 
-export const wait = (stopId) => press(async () => {
-  await api('/waiting', { method: 'POST', body: { stopId } });
-  store.set({ stopId, ride: null });
+/** `place`: { tripId, stopId } or { tripId, lat, lng }, from waitPoint() or tripTo(). Null: I do not wait any more. */
+export const wait = (place) => press(async () => {
+  const spot = place && place.stopId == null ? { lat: place.lat, lng: place.lng } : null;
+  const { tripId } = await api('/waiting', { method: 'POST', body: !place ? { stopId: null } : { tripId: place.tripId, ...(spot ? { spot } : { stopId: place.stopId }) } });
+  store.set({ ...placeOf(place && { stopId: place.stopId, spot, tripId }), ride: null });
   sentAt = 0;
-  if (stopId != null) { find().catch(() => {}); tick(); } else forget();
-});
+  if (place) { find().catch(() => {}); tick(); } else forget();
+}, { 404: 'noTripNow', 409: 'offRoad' });
 /** "I am on this bus", by hand. Works without the location too. */
 export const board = (bus) => press(async () => {
   const at = placed(), out = await api('/here/board', { method: 'POST', body: { busId: bus.busId, ...(at && body(at)) } });
   not = null; rode = out.tripId; known = true; sentAt = Date.now();
-  store.set({ ride: rideOf(out), stopId: null });
+  store.set({ ride: rideOf(out), ...NOWHERE });
 });
 /** Counted on a bus I am not on, or got off it. The server does not count me on it again for five minutes. */
 export const notOn = () => press(async () => {
@@ -76,14 +81,16 @@ export const notOn = () => press(async () => {
 });
 export const calm = () => store.set({ error: '' });
 /** The server counts nobody at my stop any more: a bus has been there, so I do not wait any longer either. */
-export function counted(waiting) { const { stopId } = store.get(); if (stopId != null && !waiting[stopId]) store.set({ stopId: null }); }
+export function counted(waiting) { const { stopId } = store.get(); if (stopId != null && !waiting[stopId]) store.set(NOWHERE); }
+/** The server says so itself: the bus has been where I stood, or its trip is over. */
+export const waited = () => store.set(NOWHERE);
 /** After the app was closed: does the server still count me? */
 export async function rememberWaiting() {
   run();
   try {
-    const mark = asked, [{ stopId }, here] = await Promise.all([api('/waiting'), api('/here')]);
+    const mark = asked, [mine, here] = await Promise.all([api('/waiting'), api('/here')]);
     if (mark !== asked) return;
-    if (here.state === 'onboard') { known = true; store.set({ ride: rideOf(here), stopId: null }); } else if (stopId != null) store.set({ stopId });
+    if (here.state === 'onboard') { known = true; store.set({ ride: rideOf(here), ...NOWHERE }); } else store.set(placeOf(mine));
   } catch { /* later */ }
 }
-export function forgetWaiting() { clearInterval(clock); clock = null; asked++; known = false; beside = 0; not = null; rode = null; store.set({ stopId: null, ride: null, error: '' }); }
+export function forgetWaiting() { clearInterval(clock); clock = null; asked++; known = false; beside = 0; not = null; rode = null; store.set({ ...NOWHERE, ride: null, error: '' }); }

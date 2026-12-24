@@ -8,10 +8,10 @@ import { setPref, usePref } from '../common/prefs.js';
 import { metres } from '../common/line.js';
 import { useShown } from '../common/Shell.jsx';
 import { Dot, Notice } from '../common/trips.jsx';
-import { reloadMe, useLive } from '../common/live.js';
+import { useLive } from '../common/live.js';
 import { troubleOf } from './words.js';
 import { alertOff, alertOn, mayTell } from './alerts.js';
-import { advice, walkMinutes, WALKED_M } from './pick.js';
+import { advice, tripTo, waitPoint, walkMinutes, WALKED_M } from './pick.js';
 import { find, forgetHere, hereNow, useHere } from './here.js';
 import { chooseRoute, goTo, nav, useLook } from './live.js';
 import { board, calm, notOn, useWaiting, wait } from './waiting.js';
@@ -20,7 +20,7 @@ import Picker from './Picker.jsx';
 
 const NEAR = 3, WALKS = [0, 2, 5, 10, 15, 20];
 export default function Home() {
-  const t = useWords(), v = useLook(), pull = usePull(v.reload, () => reloadMe().catch(() => {}), () => find()), [sheet, setSheet] = useState(null), [all, setAll] = useState(false), shown = useShown(), [, tick] = useState(0);
+  const t = useWords(), v = useLook(), pull = usePull(find), [sheet, setSheet] = useState(null), [all, setAll] = useState(false), shown = useShown(), [, tick] = useState(0);
   const linked = useLive((s) => s.linked), online = useLive((s) => s.online), expired = useLive((s) => s.expired), here = useHere(), ride = useWaiting((s) => s.ride);
   useEvery(20_000, () => shown && tick((n) => n + 1)); // the times of the timetable and "no signal"
   const trips = v.list.filter((b) => b.trip), idle = v.list.filter((b) => !b.trip && b.online), notice = v.notices?.find((n) => !n.route_id || !v.route || n.route_id === v.route), near = all ? v.near : v.near.slice(0, NEAR);
@@ -67,7 +67,9 @@ const locate = (here) => { const denied = here.state === 'denied'; find(true).th
 function StopCard({ v, onChange, onWalk }) {
   const t = useWords(), c = useColors(), { stop, own, bus, after, planned, known, walk, tooFar } = v;
   const waiting = useLive((s) => s.waiting), w = useWaiting(), alert = usePref('alert') ?? false, [mute, setMute] = useState(false);
-  const count = [...v.ids].reduce((n, id) => n + (waiting[id] ?? 0), 0), waits = w.stopId != null && v.ids.has(w.stopId);
+  const count = [...v.ids].reduce((n, id) => n + (waiting[id] ?? 0), 0), waits = w.stopId != null || !!w.spot;
+  // At the stop it is the stop. On the road of a trip, between two stops, that very place is offered first.
+  const comes = tripTo(v.ids, v.lines, v.every), beside = v.here && !v.here.manual && metres(v.here, stop) > 100 ? waitPoint(v.here, v.lines, v.every, 80) : null;
   useEffect(() => { if (alert) mayTell().then((ok) => setMute(!ok)); }, [alert]);
   const a = bus && !tooFar ? advice(bus.eta.seconds, walk) : null, tone = !a ? 'plan' : a.say === 'later' ? 'ok' : 'warn';
   const words = !bus ? null : tooFar ? t.sayFar : { later: t.leaveIn.replace('#', t.span((a?.minutes ?? 0) * 60_000)), now: t.sayNow, run: t.sayRun, there: t.sayThere, soon: t.saySoon }[a.say];
@@ -96,8 +98,12 @@ function StopCard({ v, onChange, onWalk }) {
         <Row first icon="walk" title={known != null ? (known ? `${t.n(known)} ${t.minute} ${t.walkThere}` : t.atStop) : `${t.walkNeed}: ${walk ? `${t.n(walk)} ${t.minute}` : t.walkNone}`} onPress={known == null ? onWalk : undefined} />
         <Row icon={alert ? 'bell-ring' : 'bell-outline'} title={t.alert} sub={alert ? (mute ? t.alertDenied : t.alertMore) : null} onPress={alert && mute ? openSettings : undefined} chevron={false} right={<Switch accessibilityLabel={t.alert} value={alert} onValueChange={flip} trackColor={{ true: c.brand, false: c.line }} thumbColor="#fff" />} />
       </View>
-      {waits ? <View style={{ gap: 8 }}><View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, justifyContent: 'center' }}><Icon name="check-circle" c="okFg" /><T w={600} c="okFg">{t.waitOn}</T></View><Btn small kind="plain" busy={w.busy} label={t.waitOff} onPress={() => wait(null)} /></View>
-        : !w.ride && <Btn icon="hand-back-left-outline" busy={w.busy} label={t.waitHere} onPress={() => wait(stop.id)} />}
+      {waits ? <View style={{ gap: 8 }}><View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, justifyContent: 'center' }}><Icon name="check-circle" c="okFg" /><T w={600} c="okFg" style={{ flexShrink: 1 }}>{t.waitOn}{w.spot ? ` (${t.onRoad})` : ''}</T></View><Btn small kind="plain" busy={w.busy} label={t.waitOff} onPress={() => wait(null)} /></View>
+        : !w.ride && <View style={{ gap: 8 }}>
+          {beside && <Btn icon="hand-back-left-outline" busy={w.busy} label={t.waitHere} sub={beside.name ?? t.onRoad} onPress={() => wait(beside)} />}
+          {comes ? <Btn icon={beside ? undefined : 'hand-back-left-outline'} small={!!beside} kind={beside ? 'plain' : 'go'} busy={w.busy} label={beside ? `${stop.name}: ${t.waitAt}` : t.waitHere} sub={beside ? undefined : stop.name} onPress={() => wait(comes)} /> : !beside && <Hint size={14} center>{t.waitNoTrip}</Hint>}
+          {(comes || beside) && <Hint size={14} center>{t.waitTap}</Hint>}
+        </View>}
       <Trouble text={w.error} />
       {count > 0 && <Hint center>{t.n(count)} {t.waitingHere}</Hint>}
     </Card>

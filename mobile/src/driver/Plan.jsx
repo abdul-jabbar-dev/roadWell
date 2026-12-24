@@ -8,7 +8,7 @@ import { useGet, useLive } from './live.js';
 import { troubleOf } from './words.js';
 
 export default function Plan() {
-  const t = useWords(), [view, setView] = useState('mine'), mine = useGet('/driver/next?days=7'), board = useGet('/board'), pull = usePull(mine.reload, board.reload);
+  const t = useWords(), [view, setView] = useState('mine'), mine = useGet('/driver/next?days=7'), board = useGet('/board'), pull = usePull();
   const notices = board.data?.notices ?? [];
   return (
     <Page title={t.tabPlan} refresh={pull}>

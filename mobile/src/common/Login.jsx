@@ -3,7 +3,8 @@ import { Image, KeyboardAvoidingView, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Btn, Choice, Field, Hint, Input, T, Trouble, useWords } from './ui.jsx';
 import { useColors } from './look.js';
-import { forgotPassword, login, register } from './api.js';
+import { forgotPassword, login, register, wake } from './api.js';
+import { usePull } from './person.jsx';
 import { LANGS, troubleOf } from './words.js';
 import { setPref, usePref } from './prefs.js';
 
@@ -14,6 +15,7 @@ export default function Login({ logo, mayJoin }) {
   const t = useWords(), c = useColors(), inset = useSafeAreaInsets(), lang = usePref('lang'), [fresh, setFresh] = useState(false);
   const [name, setName] = useState(''), [email, setEmail] = useState(''), [password, setPassword] = useState(''), [seen, setSeen] = useState(false), [busy, setBusy] = useState(false), [slow, setSlow] = useState(false), [error, setError] = useState(''), [said, setSaid] = useState('');
   const run = async (work) => { setBusy(true); setError(''); setSaid(''); const clock = setTimeout(() => setSlow(true), SLOW_MS); try { await work(); } catch (e) { setError(troubleOf(e)); } clearTimeout(clock); setSlow(false); setBusy(false); };
+  const pull = usePull(() => { setError(''); setSaid(''); return wake(); }); // the free server sleeps: this wakes it
   const mail = email.trim().toLowerCase();
   const join = () => {
     const wrong = name.trim().length < 2 ? 'noName' : !EMAIL.test(mail) ? 'badEmail' : password.length < 8 ? 'weakPassword' : '';
@@ -23,7 +25,7 @@ export default function Login({ logo, mayJoin }) {
   const forgot = () => (mail ? run(async () => { await forgotPassword(mail); setSaid(t.forgotSent); }) : setError('forgotFirst'));
   return (
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: c.bg }}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, paddingTop: inset.top + 20, paddingBottom: inset.bottom + 20, paddingHorizontal: 20, gap: 16 }}>
+      <ScrollView refreshControl={pull} keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, paddingTop: inset.top + 20, paddingBottom: inset.bottom + 20, paddingHorizontal: 20, gap: 16 }}>
         <Choice options={LANGS} value={lang} onChange={(k) => setPref({ lang: k })} />
         <View style={{ gap: 6, marginTop: 24, marginBottom: 6 }}><Image source={logo} style={{ width: 68, height: 68, borderRadius: 16, marginBottom: 8 }} /><T size={28} w={800} accessibilityRole="header">{fresh ? t.helloNew : t.hello}</T><Hint size={16}>{fresh ? t.helloNewMore : t.helloMore}</Hint></View>
         {fresh && <Field label={t.name}><Input accessibilityLabel={t.name} autoCapitalize="words" autoComplete="name" maxLength={80} value={name} onChangeText={setName} returnKeyType="next" /></Field>}

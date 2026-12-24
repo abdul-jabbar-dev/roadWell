@@ -7,11 +7,12 @@ import { useKeepAwake } from 'expo-keep-awake';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { along, darker, locate, measure, pathOf, piece } from '../common/line.js';
 import { declutter, nameWidth } from '../common/declutter.js';
-import { DARK, LIGHT, Line, line_, Tool, useAwakeScreen, Vehicle, wide } from '../common/mapbits.jsx';
+import { DARK, LIGHT, Line, line_, PullZone, Tool, useAwakeScreen, Vehicle, WaitMark, wide } from '../common/mapbits.jsx';
 import { Icon, T, useWords } from '../common/ui.jsx';
 import { useColors } from '../common/look.js';
 import { useDrive } from './drive.js';
-import { useLines, useLive, usual } from './live.js';
+import { useLines, useLive, useSpots, usual } from './live.js';
+import Waiters from './Waiters.jsx';
 import { tester, useTester } from './tester.js';
 
 const OFF_M = 60, FOLLOW_ZOOM = 16;
@@ -29,7 +30,8 @@ function TheMap() {
   const [follow, setFollow] = useState(sharing), [seen, setSeen] = useState({ zoom: 12, bearing: 0, pitch: 0 }), [state, setState] = useState('loading'); // loading, ready, failed
   const pen = useTester((s) => s.drawing && s.on), points = useTester((s) => s.drawn.points);
 
-  const route = lineOf(mine), road = useMemo(() => { const line = pathOf(route); return { line, cum: measure(line) }; }, [route]), { line, cum } = road;
+  const [asked, setAsked] = useState(null); // the key of the place whose riders are looked at
+  const route = lineOf(mine), spots = useSpots(route), at = spots.find((s) => s.key === asked), road = useMemo(() => { const line = pathOf(route); return { line, cum: measure(line) }; }, [route]), { line, cum } = road;
   const spot = sharing && fix ? fix : usual(mine) && mine.lat != null ? mine : null, lat = spot?.lat, lng = spot?.lng;
   const near = useRef(null);
   const here = useMemo(() => { const h = lat != null && line.length > 1 ? locate(line, cum, [lat, lng], { near: near.current }) : null; near.current = h && h.off < OFF_M * 3 ? h.at : null; return h; }, [line, cum, lat, lng]);
@@ -91,9 +93,12 @@ function TheMap() {
         ) : null; })}
         {others.map((b) => <Vehicle key={b.busId} id={`bus-${b.busId}`} lat={b.lat} lng={b.lng} heading={b.heading} bearing={seen.bearing} color="#7a7f8f" name={room.has(`b${b.busId}`) ? b.name : null} />)}
         {lat != null && <Vehicle id="mine" mine lat={lat} lng={lng} heading={heading} bearing={seen.bearing} color={c.brand} line={line} cum={cum} />}
+        {spots.map((s) => <WaitMark key={`${s.key}-${s.n}`} id={`wait-${s.key}`} lat={s.lat} lng={s.lng} text={t.n(s.n)} label={`${t.n(s.n)} ${t.waitingHere}`} onPress={() => setAsked(s.key)} />)}
       </MapView>
+      <PullZone top={inset.top} />
+      {at && <Waiters at={at} onClose={() => setAsked(null)} />}
       {state !== 'ready' && <View pointerEvents="none" style={{ position: 'absolute', left: 24, right: 24, top: '42%', alignItems: 'center', gap: 8 }}>{state === 'loading' ? <ActivityIndicator size="large" color={c.accent} /> : <T center w={600}>{t.noMap}</T>}</View>}
-      {(next || off || !linked) && <View style={{ position: 'absolute', top: inset.top + 8, left: 12, right: 12, backgroundColor: off ? c.warn : c.card, borderRadius: 14, borderWidth: 1, borderColor: c.line, paddingHorizontal: 14, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+      {(next || off || !linked) && <View pointerEvents="none" style={{ position: 'absolute', top: inset.top + 8, left: 12, right: 12, backgroundColor: off ? c.warn : c.card, borderRadius: 14, borderWidth: 1, borderColor: c.line, paddingHorizontal: 14, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
         <View style={{ flex: 1 }}><T size={14} c={off ? 'onWarn' : 'muted'}>{off ? t.offRoute : next ? t.next : t.noNet}</T>{next ? <T size={18} w={800} c={off ? 'onWarn' : 'text'} numberOfLines={1}>{next.name}</T> : null}</View>
         {next && <T size={18} w={800} c={off ? 'onWarn' : 'text'}>{next.seconds == null ? t.far(next.meters) : next.seconds < 60 ? t.nearly : t.span(next.seconds * 1000)}</T>}
       </View>}

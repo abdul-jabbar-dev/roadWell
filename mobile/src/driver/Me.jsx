@@ -1,4 +1,5 @@
 // The driver about themselves: picture, phone, what the office knows, their past days, and how this phone is set.
+import Way from '../common/Way.jsx';
 import { useCallback, useEffect, useState } from 'react';
 import { AppState, BackHandler, Platform, Switch, View } from 'react-native';
 import * as Battery from 'expo-battery';
@@ -18,7 +19,7 @@ const SOON = 30 * 86_400_000;
 export default function Me() { const [past, setPast] = useState(false); return past ? <History onBack={() => setPast(false)} /> : <Mine onHistory={() => setPast(true)} />; }
 
 function Mine({ onHistory }) {
-  const t = useWords(), me = useLive((s) => s.me), { data: p, error, reload } = useGet('/me/profile'), pull = usePull(reload), [open, setOpen] = useState(null);
+  const t = useWords(), me = useLive((s) => s.me), { data: p, error, reload } = useGet('/me/profile'), pull = usePull(), [open, setOpen] = useState(null);
   const m = p?.month, now = Date.now(), kind = { permanent: t.permanent, contract: t.contractKind, temporary: t.temporary }[p?.driverType];
   const facts = p ? [[t.email, p.email], [t.id, p.memberId], [t.branch, p.branch], [t.vendor, p.vendor], [t.contract, kind], [t.vehicle, p.vehicle && [p.vehicle.name, p.vehicle.plate].filter(Boolean).join(', ')], [t.until, p.until && t.date(p.until - 1)]].filter(([, v]) => v) : [];
   return (
@@ -78,8 +79,10 @@ function Logout({ onClose }) {
 const dayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 function History({ onBack }) {
   const t = useWords(), [back, setBack] = useState(0), day = new Date(); day.setHours(12, 0, 0, 0); day.setDate(day.getDate() - back);
-  const { data, error, asked, reload } = useGet(`/history?date=${dayKey(day)}`, { lasting: false }), pull = usePull(reload);
+  const { data, error, asked, reload } = useGet(`/history?date=${dayKey(day)}`, { lasting: false }), pull = usePull();
   useEffect(() => { const s = BackHandler.addEventListener('hardwareBackPress', () => { onBack(); return true; }); return () => s.remove(); }, [onBack]);
+  const [way, setWay] = useState(null);
+  if (way) return <Way title={way.route_name ?? t.noFixed} lead={[way.bus_name, t.dayOf(way.started)].filter(Boolean).join(', ')} path={`/driver/trips/${way.trip_id}/path`} every={way.ended ? undefined : 20_000} onBack={() => setWay(null)} />;
   return (
     <Page title={t.history} onBack={onBack} refresh={pull}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Btn small kind="plain" icon="arrow-left" accessibilityLabel={t.yesterday} onPress={() => setBack(back + 1)} /><T size={18} w={800} center style={{ flex: 1 }}>{t.dayOf(day.getTime())}</T><Btn small kind="plain" icon="chevron-right" accessibilityLabel={t.tomorrow} disabled={!back} onPress={() => setBack(back - 1)} /></View>
@@ -95,6 +98,7 @@ function History({ onBack }) {
           {x.spent > 0 && <T><T w={800}>{t.taka(x.spent)}</T> {t.spent}</T>}
           {x.topSpeed > 0 && <Hint>{t.topSpeed}: {t.n(Math.round(x.topSpeed * 3.6))} {t.kmh}</Hint>}
           {x.no_gps ? <Hint>{t.noGpsCame}</Hint> : null}
+          {x.trip_id && !x.went_on && !x.no_gps ? <Btn small kind="plain" icon="map-marker-path" label={t.whereWhen} onPress={() => setWay(x)} /> : null}
         </Card>;
       })}
     </Page>

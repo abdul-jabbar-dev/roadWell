@@ -7,7 +7,8 @@ import { useColors } from '../common/look.js';
 import { api, logout } from '../common/api.js';
 import { troubleOf } from './words.js';
 import { callForHelp, end, sayReport, sayStatus, start, useDrive } from './drive.js';
-import { reloadMe, useGet, useLines, useLive } from './live.js';
+import { reloadMe, useGet, useLines, useLive, useSpots } from './live.js';
+import { usePull } from '../common/person.jsx';
 import { planReminders } from './alerts.js';
 import { useParcels } from './parcels.js';
 import Riders from './Riders.jsx';
@@ -20,6 +21,7 @@ const NONE = [];
 export default function Trip() {
   const t = useWords(), c = useColors(), inset = useSafeAreaInsets(), { lineOf } = useLines();
   const me = useLive((s) => s.me), mine = useLive((s) => s.mine), waiting = useLive((s) => s.waiting), linked = useLive((s) => s.linked), online = useLive((s) => s.online), ended = useLive((s) => s.expired), d = useDrive(), expired = ended || d.expired, made = useTester((s) => s.on);
+  const pull = usePull(), spots = useSpots(lineOf(mine));
   const [tab, setTab] = useState(null), [asking, setAsking] = useState(false), [own, setOwn] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState('');
 
   // The trip ended here counts, also while the server does not know it yet.
@@ -44,7 +46,7 @@ export default function Trip() {
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <State d={d} expired={expired} trip={trip} me={me} online={online} linked={linked} top={inset.top} />
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 14, paddingBottom: 28, gap: 14 }}>
+      <ScrollView refreshControl={pull} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 14, paddingBottom: 28, gap: 14 }}>
         {expired && <Btn icon="lock-outline" label={t.login} onPress={logout} />}
         {me?.developer && <Tester line={line} stops={stops} tripId={trip?.id} />}
         {trip && <Card>
@@ -73,7 +75,7 @@ export default function Trip() {
         </>}
 
         {parts.length > 1 && <Choice options={parts.map(([k, label, count]) => [k, label, count ? t.n(count) : null])} value={shown} onChange={setTab} />}
-        {trip && shown === 'people' && <Riders key={trip.id} bus={mine} status={status} stops={stops} waiting={waiting} onSpace={(v) => sayStatus(trip.id, v)} />}
+        {trip && shown === 'people' && <Riders key={trip.id} bus={mine} status={status} stops={stops} waiting={waiting} spots={spots} onSpace={(v) => sayStatus(trip.id, v)} />}
         {shown === 'parcels' && <Parcels mine={parcels} stops={stops} next={next} />}
         {shown === 'costs' && <Costs trip={trip?.id ?? null} />}
         {trip && <Next after />}

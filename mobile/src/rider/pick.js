@@ -72,6 +72,29 @@ export function around(me, lines, buses, now = Date.now()) {
     .sort((a, b) => a.walk - b.walk || (a.atStop?.seconds ?? 1e9) - (b.atStop?.seconds ?? 1e9));
 }
 
+// ---------- where to wait ----------
+/** The stops that this trip has not been through. */
+export const stopsLeft = (line, bus) => line.stops.filter((s) => bus.waiting || !bus.passed?.includes(s.id));
+const busOf = (l, buses) => (l.tripId ? buses.find((b) => b.trip?.id === l.tripId) : null);
+/** Where one can wait near `at`: { tripId, line, stopId, name, lat, lng }, a stop that a running trip still comes to, else the point of its road. Null when no trip passes within `reach` metres. */
+export function waitPoint(at, lines, buses, reach) {
+  let best = null;
+  for (const l of lines) {
+    const bus = busOf(l, buses), { path, cum } = bus ? roadOf(l) : {};
+    if (!bus || path.length < 2) continue;
+    const road = locate(path, cum, [at.lat, at.lng]);
+    if (road.off > reach || (best && best.off <= road.off)) continue;
+    const stop = stopsLeft(l, bus).map((s) => [metres(s, at), s]).filter(([m]) => m <= Math.max(SAME_M, reach)).sort((a, b) => a[0] - b[0])[0]?.[1];
+    best = { off: road.off, tripId: l.tripId, line: l.name, stopId: stop?.id ?? null, name: stop?.name ?? null, lat: stop?.lat ?? road.point[0], lng: stop?.lng ?? road.point[1] };
+  }
+  return best;
+}
+/** The running trip that comes to one of these stops first: { tripId, stopId }, or null. */
+export function tripTo(ids, lines, buses) {
+  const all = lines.flatMap((l) => { const bus = busOf(l, buses), stop = bus && stopsLeft(l, bus).find((s) => ids.has(s.id)); return stop ? [{ tripId: l.tripId, stopId: stop.id, seconds: bus.etas?.find((e) => e.stopId === stop.id)?.seconds ?? 1e9 }] : []; });
+  return all.sort((a, b) => a.seconds - b.seconds)[0] ?? null;
+}
+
 // ---------- the rider's stop ----------
 /** One place, like the base, is a stop of several routes. The ids of all of them. */
 export const samePlace = (stop, lines) => new Set(stop ? [stop.id, ...lines.flatMap((l) => l.stops).filter((s) => metres(s, stop) <= SAME_M).map((s) => s.id)] : []);

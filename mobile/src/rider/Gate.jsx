@@ -8,7 +8,7 @@ import { usePull } from '../common/person.jsx';
 import { plainDigits, troubleOf } from './words.js';
 
 export default function Gate({ blocked }) {
-  const t = useWords(), me = useLive((s) => s.me), pull = usePull(() => reloadMe().catch(() => {})), [other, setOther] = useState(false), [code, setCode] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const t = useWords(), me = useLive((s) => s.me), pull = usePull(), [other, setOther] = useState(false), [code, setCode] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState('');
   const join = async () => {
     setBusy(true); setError('');
     try { await api('/join', { method: 'POST', body: { code } }); await reloadMe(); setOther(false); } catch (e) { setError(e.status === 404 ? 'codeBad' : e.status === 429 ? 'tooOften' : troubleOf(e)); }

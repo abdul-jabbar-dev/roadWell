@@ -6,15 +6,15 @@ import { Camera, GeoJSONSource, Layer, Map as MapView, Marker } from '@maplibre/
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { darker, metres, pathOf } from '../common/line.js';
 import { declutter, nameWidth } from '../common/declutter.js';
-import { DARK, LIGHT, Line, line_, Tool, useAwakeScreen, Vehicle, wide } from '../common/mapbits.jsx';
-import { Btn, Hint, Icon, Pill, T, useWords } from '../common/ui.jsx';
+import { DARK, LIGHT, Line, line_, PullZone, Tool, useAwakeScreen, Vehicle, WaitMark, wide } from '../common/mapbits.jsx';
+import { Btn, Hint, Icon, Pill, T, Trouble, useWords } from '../common/ui.jsx';
 import { useColors } from '../common/look.js';
 import { useLive, usual } from '../common/live.js';
 import { going, until } from './BusCard.jsx';
 import { find, standAt, useHere } from './here.js';
 import { chooseStop, goTo, nav, useLook } from './live.js';
-import { samePlace } from './pick.js';
-import { useWaiting } from './waiting.js';
+import { samePlace, tripTo, waitPoint } from './pick.js';
+import { useWaiting, wait } from './waiting.js';
 
 const TAP_PX = 30, MANY = 25, STOPS_ZOOM = 12.5;
 const geo = (points, props) => ({ type: 'Feature', properties: props, geometry: { type: 'LineString', coordinates: points.map(([a, b]) => [b, a]) } });
@@ -25,7 +25,7 @@ export default function MapPage() { const c = useColors(), on = useAwakeScreen()
 function TheMap() {
   const t = useWords(), c = useColors(), inset = useSafeAreaInsets(), camera = useRef(null), v = useLook(), here = useHere();
   const ride = useWaiting((s) => !!s.ride), base = useLive((s) => s.me?.org?.base), linked = useLive((s) => s.linked), focus = nav.use((s) => s.focus), picking = nav.use((s) => s.picking);
-  const [seen, setSeen] = useState({ zoom: 13, bearing: 0, pitch: 0, box: null }), [state, setState] = useState('loading'), [tapped, setTapped] = useState(null); // tapped: { stop } or { bus: id }
+  const [seen, setSeen] = useState({ zoom: 13, bearing: 0, pitch: 0, box: null }), [state, setState] = useState('loading'), [tapped, setTapped] = useState(null); // tapped: { stop }, { bus: id }, { road: a point where one can wait } or { mine: true }
 
   // The one that matters: what was asked for, else the chosen route, else the one of my stop, else the nearest.
   const { lines } = v, wanted = focus ? null : v.route ?? (v.own ? lines.find((l) => l.stops.some((s) => s.id === v.own.id))?.id : v.chosen?.routeId);
@@ -35,6 +35,7 @@ function TheMap() {
   const dots = useMemo(() => all_(others.flatMap((l) => l.stops).map((s) => ({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [s.lng, s.lat] } }))), [others]);
   const walk = useMemo(() => line_(v.here && v.walkTo && !ride && metres(v.here, v.walkTo) < 3000 ? [[v.here.lat, v.here.lng], [v.walkTo.lat, v.walkTo.lng]] : null), [v.here, v.walkTo?.lat, v.walkTo?.lng, ride]); // eslint-disable-line
 
+  const spot = useWaiting((s) => s.spot), stopId = useWaiting((s) => s.stopId), waitsAt = spot ?? (stopId != null ? lines.flatMap((l) => l.stops).find((s) => s.id === stopId) : null);
   const inBox = (p) => !seen.box || (p.lng >= seen.box[0] && p.lng <= seen.box[2] && p.lat >= seen.box[1] && p.lat <= seen.box[3]);
   const buses = v.list.filter((b) => b.lat != null && !b.waiting && (usual(b) || b.trip) && inBox(b));
   const mainStops = [...new Map(main.flatMap((l) => l.stops).map((s) => [`${s.lat.toFixed(4)},${s.lng.toFixed(4)}`, s])).values()], own = v.stop, first = own && [own, ...mainStops.filter((s) => !v.ids.has(s.id))];
@@ -67,7 +68,8 @@ function TheMap() {
     if (picking) { standAt(lat, lng); goTo('home', { picking: false }); return; }
     const reach = (TAP_PX * 78_271.5 * Math.cos((lat * Math.PI) / 180)) / 2 ** seen.zoom, close = (list) => list.map((x) => [metres(x, { lat, lng }), x]).filter(([d]) => d < reach).sort((a, b) => a[0] - b[0])[0]?.[1];
     const bus = close(buses), stop = !bus && close([...stops, ...(seen.zoom >= STOPS_ZOOM ? others.flatMap((l) => l.stops) : [])]);
-    setTapped(bus ? { bus: bus.busId } : stop ? { stop } : null);
+    const road = !bus && !stop && !ride ? waitPoint({ lat, lng }, lines, v.every, Math.min(300, Math.max(40, reach))) : null;
+    setTapped(bus ? { bus: bus.busId } : stop ? { stop } : road ? { road } : null);
   };
   const onMove = (e) => { const n = e.nativeEvent, [w, s, x, y] = n.bounds ?? []; const px = ((x - w) || 0) * 0.2, py = ((y - s) || 0) * 0.2; setSeen({ zoom: Math.round(n.zoom * 4) / 4, bearing: Math.round(n.bearing / 5) * 5, pitch: Math.round((n.pitch ?? 0) / 10) * 10, box: n.bounds ? [w - px, s - py, x + px, y + py] : null }); };
   const begin = target ?? v.here ?? own ?? main[0]?.stops[0] ?? base ?? { lat: 23.8, lng: 90.4 }, color = main[0]?.color ?? c.brand;
@@ -91,9 +93,12 @@ function TheMap() {
         ) : null; })}
         {v.here && <Marker id="me" lngLat={[v.here.lng, v.here.lat]}><View collapsable={false} style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: '#ffffff', alignItems: 'center', justifyContent: 'center', elevation: 3 }}><View style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: '#2f6fe0' }} /></View></Marker>}
         {buses.map((b) => <Vehicle key={b.busId} id={`bus-${b.busId}`} lat={b.lat} lng={b.lng} heading={b.heading} bearing={seen.bearing} still={buses.length > MANY} faded={!usual(b)} color={v.lineOf(b)?.color ?? '#7a7f8f'} mine={tapped?.bus === b.busId} name={room.has(`b${b.busId}`) ? b.name : null} onPress={picking ? undefined : () => setTapped({ bus: b.busId })} />)}
+        {tapped?.road && <Marker key={`tap${tapped.road.lat},${tapped.road.lng}`} id="road-spot" lngLat={[tapped.road.lng, tapped.road.lat]}><View collapsable={false} style={{ width: 24, height: 24, borderRadius: 12, borderWidth: 5, borderColor: c.go, backgroundColor: '#fff', elevation: 5 }} /></Marker>}
+        {waitsAt && <WaitMark key={`mine${waitsAt.lat},${waitsAt.lng}`} own id="my-wait" lat={waitsAt.lat} lng={waitsAt.lng} text={t.you} label={t.waitOn} onPress={() => setTapped({ mine: true })} />}
       </MapView>
+      {!picking && <PullZone top={inset.top} more={find} />}
       {state !== 'ready' && <View pointerEvents="none" style={{ position: 'absolute', left: 24, right: 24, top: '42%', alignItems: 'center', gap: 8 }}>{state === 'loading' ? <ActivityIndicator size="large" color={c.accent} /> : <T center w={600}>{t.noMap}</T>}</View>}
-      {(picking || !linked) && <View style={{ position: 'absolute', top: inset.top + 8, left: 12, right: 12, backgroundColor: picking ? c.go : c.card, borderRadius: 14, borderWidth: 1, borderColor: c.line, paddingLeft: 14, paddingVertical: 6, minHeight: 48, flexDirection: 'row', alignItems: 'center' }}>
+      {(picking || !linked) && <View pointerEvents={picking ? 'auto' : 'none'} style={{ position: 'absolute', top: inset.top + 8, left: 12, right: 12, backgroundColor: picking ? c.go : c.card, borderRadius: 14, borderWidth: 1, borderColor: c.line, paddingLeft: 14, paddingVertical: 6, minHeight: 48, flexDirection: 'row', alignItems: 'center' }}>
         <T w={800} c={picking ? 'onGo' : 'text'} style={{ flex: 1 }}>{picking ? t.tapHere : t.noNet}</T>{picking && <Btn small kind="quiet" accessibilityLabel={t.close} icon="close" onPress={() => goTo('home', { picking: false })} />}
       </View>}
       <View style={{ position: 'absolute', right: 12, bottom: tapped ? undefined : 16, top: tapped ? inset.top + 70 : undefined, gap: 10 }}>
@@ -107,9 +112,19 @@ function TheMap() {
 }
 /** What was pressed, in one card at the bottom. */
 function Tapped({ at, v, onClose }) {
-  const t = useWords(), c = useColors(), b = at.bus != null ? v.list.find((x) => x.busId === at.bus) : null;
+  const t = useWords(), c = useColors(), b = at.bus != null ? v.list.find((x) => x.busId === at.bus) : null, w = useWaiting(), waits = w.stopId != null || !!w.spot;
+  useEffect(() => { if (at.mine && !waits) onClose(); }, [at.mine, waits]); // eslint-disable-line
+  if (at.mine || at.road) return (
+    <View style={{ position: 'absolute', left: 12, right: 12, bottom: 14, backgroundColor: c.card, borderRadius: 16, borderWidth: 1, borderColor: c.line, padding: 14, gap: 8, elevation: 6 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Icon name="human-greeting-variant" /><T size={18} w={800} style={{ flex: 1 }}>{at.mine ? t.waitOn : at.road.name ?? t.onRoad}</T><Btn small kind="quiet" icon="close" accessibilityLabel={t.close} onPress={onClose} /></View>
+      {at.road?.line ? <Hint>{at.road.line}</Hint> : null}
+      <Trouble text={w.error} />
+      {at.mine ? <Btn small kind="plain" busy={w.busy} label={t.waitOff} onPress={() => wait(null)} /> : <Btn icon="hand-back-left-outline" busy={w.busy} label={t.waitHere} onPress={async () => { if (await wait(at.road)) onClose(); }} />}
+    </View>
+  );
   if (at.bus != null && !b) return null;
   const ids = at.stop && samePlace(at.stop, v.lines), coming = ids ? v.list.map((x) => ({ x, e: x.online && !x.waiting && x.etas?.find((e) => ids.has(e.stopId)) })).filter(({ e }) => e?.seconds != null).sort((p, q) => p.e.seconds - q.e.seconds).slice(0, 3) : [];
+  const comes = ids && tripTo(ids, v.lines, v.every);
   const next = b?.waiting ? null : b?.etas?.[0], say = b && b.trip ? going(t, b) : null;
   return (
     <View style={{ position: 'absolute', left: 12, right: 12, bottom: 14, backgroundColor: c.card, borderRadius: 16, borderWidth: 1, borderColor: c.line, padding: 14, gap: 8, elevation: 6 }}>
@@ -125,6 +140,7 @@ function Tapped({ at, v, onClose }) {
         <>
           {coming.map(({ x, e }) => <View key={x.busId} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 10 }}><T style={{ flex: 1 }} numberOfLines={1}>{x.name}</T><T w={800}>{until(t, e.seconds)}</T></View>)}
           {!coming.length && <Hint>{t.noBus}</Hint>}
+          {comes && !w.ride && !(w.stopId != null && ids.has(w.stopId)) && <><Trouble text={w.error} /><Btn icon="hand-back-left-outline" busy={w.busy} label={t.waitHere} onPress={async () => { if (await wait(comes)) onClose(); }} /></>}
           {v.own?.id === at.stop.id ? <View style={{ flexDirection: 'row', gap: 6 }}><Icon name="check" c="okFg" /><T w={600} c="okFg">{t.myStop}</T></View> : <Btn small label={t.myStopSet} onPress={() => { chooseStop(at.stop.id, v.routes); onClose(); }} />}
         </>
       )}

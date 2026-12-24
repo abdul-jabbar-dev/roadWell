@@ -1,7 +1,7 @@
 // The rider's side: what is near, which bus, and when to go. All without a phone.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { advice, around, besideBus, look, plannedAt, remindAt, samePlace, walkMinutes } from '../src/rider/pick.js';
+import { advice, around, besideBus, look, plannedAt, remindAt, samePlace, stopsLeft, tripTo, waitPoint, walkMinutes } from '../src/rider/pick.js';
 import { linesOf } from '../src/common/line.js';
 import { allWords, LANGS } from '../src/rider/words.js';
 
@@ -65,4 +65,20 @@ test('a trip that has ended since the timetable came is not the next one', async
 test('the phone only tells the server its place beside a bus: wide for a fast one, never from a rough place', () => {
   const me = { ...at(23.8), accuracy: 10 }, b = (m, speed) => ({ lat: 23.8 + m / 111_320, lng: 90.4, speed });
   assert.ok(besideBus(me, [b(50)])); assert.ok(!besideBus(me, [b(90)])); assert.ok(besideBus(me, [b(110, 15)])); assert.ok(!besideBus({ ...me, accuracy: 100 }, [b(5)])); assert.ok(!besideBus(me, []));
+});
+
+test('where to wait: a stop when it is near, else the very point of the road, and only for a trip that runs', () => {
+  const lines = linesOf([north, west], [trip()]).lines;
+  const road = waitPoint(at(23.83, 90.4005), lines, [bus()], 80);
+  assert.equal(road.stopId, null); assert.equal(road.tripId, 50); assert.ok(Math.abs(road.lat - 23.83) < 1e-4 && Math.abs(road.lng - 90.4) < 1e-6);
+  const stop = waitPoint(at(23.8503, 90.4001), lines, [bus()], 80); assert.equal(stop.stopId, 2); assert.equal(stop.name, 'Airport'); assert.equal(stop.lat, 23.85);
+  assert.equal(waitPoint(at(23.83, 90.41), lines, [bus()], 80), null, 'a kilometre beside the road');
+  assert.equal(waitPoint(at(23.83), lines, [], 80), null, 'no trip'); assert.equal(waitPoint(at(23.83), lines, [bus({ trip: null })], 80), null);
+  assert.equal(waitPoint(at(23.8503), lines, [bus({ passed: [1, 2] })], 80).stopId, null, 'that stop is behind the bus');
+});
+test('the trip that comes to my stop first; none after the bus has been there', () => {
+  const lines = linesOf([north, west], [trip()]).lines, line = lines.find((l) => l.tripId === 50);
+  assert.deepEqual(tripTo(new Set([2]), lines, [bus()]), { tripId: 50, stopId: 2, seconds: 600 });
+  assert.equal(tripTo(new Set([2]), lines, [bus({ passed: [1, 2] })]), null); assert.equal(tripTo(new Set([11]), lines, [bus()]), null);
+  assert.equal(stopsLeft(line, bus({ waiting: true, passed: [1] })).length, 3);
 });

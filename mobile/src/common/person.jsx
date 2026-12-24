@@ -6,11 +6,16 @@ import { useColors } from './look.js';
 import { api, sendPicture, setPassword } from './api.js';
 import { LANGS, plainDigits, troubleOf } from './words.js';
 import { setPref, usePref } from './prefs.js';
-import { reloadMe } from './live.js';
+import { refreshAll, reloadMe } from './live.js';
 import { pick, ServerPicture } from './photo.jsx';
 
-/** Pulling the list down asks again. */
-export function usePull(...reloads) { const c = useColors(), [on, setOn] = useState(false); return <RefreshControl refreshing={on} colors={[c.accent]} progressBackgroundColor={c.card} onRefresh={() => { setOn(true); reloads.forEach((r) => r()); setTimeout(() => setOn(false), 900); }} />; }
+/** Everything on the screen anew, and `more`. Says when it is done: not before it can be seen, and not longer than a slow network takes. */
+export const useRefresh = (...more) => {
+  const [on, setOn] = useState(false), rest = (ms) => new Promise((done) => setTimeout(done, ms));
+  return [on, async () => { setOn(true); more.forEach((f) => { Promise.resolve(f()).catch(() => {}); }); await Promise.race([Promise.all([refreshAll().catch(() => {}), rest(700)]), rest(6000)]); setOn(false); }];
+};
+/** Pulling a page down asks again, on every page. */
+export function usePull(...more) { const c = useColors(), [on, pull] = useRefresh(...more); return <RefreshControl refreshing={on} colors={[c.accent]} progressBackgroundColor={c.card} onRefresh={pull} />; }
 export const openSettings = () => Linking.openSettings().catch(() => {});
 
 export function Face({ me }) {

@@ -1,12 +1,13 @@
 // What the maps of both apps are made of: the streets, lines, a vehicle that drives to its new place, and the round buttons.
 import { memo, useEffect, useRef, useState } from 'react';
-import { AppState, Pressable, View } from 'react-native';
+import { ActivityIndicator, Animated, AppState, PanResponder, Pressable, View } from 'react-native';
 import { GeoJSONSource, Layer, Marker, OfflineManager } from '@maplibre/maplibre-react-native';
 import { motion } from './line.js';
 import STREETS from './streets.json';
 import DARK from './streets-dark.json';
 import { Icon, T } from './ui.jsx';
 import { useColors } from './look.js';
+import { useRefresh } from './person.jsx';
 
 /** Houses lie flat: standing ones hide the road and are a lot of drawing for a cheap phone. */
 export const LIGHT = { ...STREETS, layers: STREETS.layers.filter((l) => l.type !== 'fill-extrusion').map((l) => { if (l.id !== 'building') return l; const { maxzoom, ...flat } = l; return flat; }) };
@@ -57,6 +58,37 @@ export const Vehicle = memo(function Vehicle({ id, lat, lng, heading, mine, colo
 
 /** False while the app is in the background: then the map is not there at all. */
 export const useAwakeScreen = () => { const [on, setOn] = useState(AppState.currentState !== 'background'); useEffect(() => { const s = AppState.addEventListener('change', (n) => setOn(n !== 'background')); return () => s.remove(); }, []); return on; };
+
+const PULL = 70, ROOM = 64; // how far down it must be pulled, and how much of the top of a map listens to it
+/** A map moves when it is dragged, so pulling it down to ask again begins at its upper edge. `top`: under the status bar. */
+export function PullZone({ top = 0, more }) {
+  const c = useColors(), [on, pull] = useRefresh(...(more ? [more] : [])), y = useRef(new Animated.Value(0)).current, now = useRef(pull);
+  now.current = pull;
+  const pan = useRef(PanResponder.create({
+    onMoveShouldSetPanResponder: (_, g) => g.dy > 8 && g.dy > Math.abs(g.dx),
+    onPanResponderMove: (_, g) => y.setValue(Math.max(0, Math.min(PULL * 1.3, g.dy))),
+    onPanResponderRelease: (_, g) => { if (g.dy >= PULL) now.current(); Animated.timing(y, { toValue: 0, duration: 200, useNativeDriver: true }).start(); },
+    onPanResponderTerminate: () => y.setValue(0),
+  })).current;
+  const ball = { width: 42, height: 42, borderRadius: 21, backgroundColor: c.card, elevation: 5, alignItems: 'center', justifyContent: 'center' };
+  return (
+    <>
+      <View {...pan.panHandlers} collapsable={false} style={{ position: 'absolute', top: 0, left: 0, right: 0, height: top + ROOM }} />
+      <Animated.View pointerEvents="none" style={{ position: 'absolute', top: top - 50, left: 0, right: 0, alignItems: 'center', opacity: y.interpolate({ inputRange: [0, 20], outputRange: [0, 1], extrapolate: 'clamp' }), transform: [{ translateY: y }] }}><View style={ball}><Icon name="refresh" c="accent" /></View></Animated.View>
+      {on && <View pointerEvents="none" style={{ position: 'absolute', top: top + 14, left: 0, right: 0, alignItems: 'center' }}><View style={ball}><ActivityIndicator color={c.accent} /></View></View>}
+    </>
+  );
+}
+
+/** Somebody waits here: beside the stop or the point, so that both can still be seen. `text`: how many, or "you". */
+export function WaitMark({ id, lat, lng, text, own, label, onPress }) {
+  const c = useColors(), [bg, fg] = own ? [c.go, c.onGo] : ['#f0b429', '#1a1a1a'];
+  return (
+    <Marker id={id} lngLat={[lng, lat]} anchor="left" offset={[10, 0]} onPress={onPress}>
+      <View collapsable={false} accessibilityRole="button" accessibilityLabel={label} style={{ flexDirection: 'row', alignItems: 'center', gap: 3, height: 34, borderRadius: 17, paddingLeft: 6, paddingRight: 11, backgroundColor: bg, borderWidth: 2, borderColor: '#fff', elevation: 6 }}><Icon name="human-greeting-variant" size={20} c={fg} /><T size={15} w={800} c={fg}>{text}</T></View>
+    </Marker>
+  );
+}
 
 export function Tool({ icon, label, on, onPress }) {
   const c = useColors();

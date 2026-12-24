@@ -178,8 +178,17 @@ function entryOf(path) {
   return memory.get(path);
 }
 export const kept = (path) => entryOf(path)?.data ?? null;
+const asking = new Map(), SAME_MS = 50; // two pages that ask for the same at the same moment share one answer
 /** `lasting: false`: only in memory, for what is looked at once, like an old day. */
-export async function fresh(path, { lasting: onDisk = true, ...options } = {}) {
+export function fresh(path, options) {
+  const had = asking.get(path), who = session?.user.id;
+  if (had && had.who === who && Date.now() - had.at < SAME_MS) return had.answer;
+  const mine = { at: Date.now(), who, answer: load(path, options) }, done = () => { if (asking.get(path) === mine) asking.delete(path); };
+  asking.set(path, mine);
+  mine.answer.then(done, done);
+  return mine.answer;
+}
+async function load(path, { lasting: onDisk = true, ...options } = {}) {
   const old = entryOf(path), who = session?.user.id;
   const r = await api(path, { ...options, full: true, headers: old?.etag ? { 'if-none-match': old.etag } : undefined });
   if (r.status === 304 && old) return old.data;
@@ -190,3 +199,5 @@ export async function fresh(path, { lasting: onDisk = true, ...options } = {}) {
   return r.data;
 }
 function forgetKept() { memory.clear(); for (const f of filesLike('kept-')) dropFile(f); }
+/** Before anybody is signed in: is the server there? */
+export const wake = () => ask(`${SERVER}/readyz`, { ms: WORDS_MS }).catch(() => {});
