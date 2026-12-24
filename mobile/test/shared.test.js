@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { test } from 'node:test';
 import { boxOf, labels, timeAt } from '../src/common/way.js';
 import assert from 'node:assert/strict';
@@ -60,4 +61,9 @@ test('the way of a trip: the time at any point of it, and labels that do not cov
   assert.equal(labels({ points, stays }, { zoom: 13 }, [90.3, 23.89, 90.5, 23.95]).length, 1, 'only what is on the screen');
   assert.equal(labels({ points: [], stays: [] }, { zoom: 13 }).length, 0);
   assert.deepEqual(boxOf(points), [90.4, 23.8, 90.4, 23.9]);
+});
+
+test('the app and its small updates come from the same server', () => {
+  const at = (f) => fs.readFileSync(new URL(f, import.meta.url), 'utf8').match(/EXPO_PUBLIC_SERVER_URL \|\| '([^']+)'/)[1];
+  assert.equal(at('../app.config.js'), at('../src/common/api.js'));
 });

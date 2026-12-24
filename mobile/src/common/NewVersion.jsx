@@ -1,13 +1,11 @@
 // "A new version is here": one line above the bar, on every page.
-import { useEffect } from 'react';
 import { View } from 'react-native';
 import { Btn, Hint, T, useWords } from './ui.jsx';
 import { useColors } from './look.js';
-import { beginUpdate, install, later, useUpdate } from './update.js';
+import { install, later, useUpdate } from './update.js';
 
 export default function NewVersion() {
   const t = useWords(), c = useColors(), { next, part, ready, error } = useUpdate(), loading = part != null;
-  useEffect(beginUpdate, []);
   if (!next) return null;
   return (
     <View accessibilityLiveRegion="polite" style={{ backgroundColor: c.card, borderTopWidth: 1, borderColor: c.line }}>

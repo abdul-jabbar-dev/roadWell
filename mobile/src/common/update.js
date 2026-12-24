@@ -1,17 +1,20 @@
-// A new version of this app: our server says which one there is (server/src/apps.js), the app loads it by itself after a press,
-// and Android's own installer puts it in place. Android always asks the person once; no app can go round that.
-import { AppState } from 'react-native';
+// Two kinds of updates. Small ones (JavaScript, words, design: server/src/js-updates.js) come by themselves and need nothing.
+// A new APK is only for changes in the native part: our server says which one there is (server/src/apps.js), the app loads it after
+// a press, and Android's own installer puts it in place. Android always asks the person once; no app can go round that.
 import { File, Paths } from 'expo-file-system';
 import * as IntentLauncher from 'expo-intent-launcher';
+import * as Updates from 'expo-updates';
 import { RIDER } from './which.js';
-import { SERVER, api, report } from './api.js';
+import { SERVER, WAKE_MS, api, report } from './api.js';
 import { safe } from './disk.js';
 import { createStore } from './store.js';
 import { newer } from './version.js';
 import VERSIONS from '../../version.json';
 
-const APP = RIDER ? 'rider' : 'driver', LATER = 'updateLater', AGAIN_MS = 6 * 3_600_000, LATER_MS = 24 * 3_600_000, READ = 1; // FLAG_GRANT_READ_URI_PERMISSION
-export const VERSION = VERSIONS[APP].version;
+const APP = RIDER ? 'rider' : 'driver', LATER = 'updateLater', LATER_MS = 24 * 3_600_000, READ = 1; // FLAG_GRANT_READ_URI_PERMISSION
+const VERSION = VERSIONS[APP].version, small = Updates.isEmbeddedLaunch ? null : Updates.manifest?.metadata?.number;
+/** What "Me" shows: 1.0.3, or 1.0.3-2 with the second small update in it. */
+export const SHOWN = small ? `${VERSION}-${small}` : VERSION;
 
 const FIRST = { next: null, part: null, ready: false, error: false }; // next: { version, size }; part: 0 to 1 while it comes in
 const update = createStore(FIRST);
@@ -19,22 +22,20 @@ export const useUpdate = update.use;
 const file = () => new File(Paths.cache, 'update.apk');
 const drop = () => { try { const f = file(); if (f.exists) f.delete(); } catch { /* the phone clears this folder by itself too */ } };
 
-let askedAt = 0;
-async function look() {
-  if (Date.now() - askedAt < AGAIN_MS || update.get().part != null) return;
-  askedAt = Date.now();
-  let next;
-  try { next = await api(`/app/${APP}`); } catch { askedAt = Date.now() - AGAIN_MS + 600_000; return; } // no internet: again in ten minutes at the earliest
-  if (!next?.version || !newer(next.version, VERSION)) { drop(); update.set(FIRST); return; }
-  if (next.version === update.get().next?.version) return;
-  const said = safe.get(LATER);
-  drop();
-  update.set({ ...FIRST, next: said?.version === next.version && Date.now() - said.at < LATER_MS ? null : next });
+/** New JavaScript, words and design: loaded quietly, and there the next time the app is opened. */
+async function loadSmall() {
+  if (!Updates.isEnabled) return;
+  try { if ((await Updates.checkForUpdateAsync()).isAvailable) await Updates.fetchUpdateAsync(); } catch (e) { report(e?.message ?? 'Update', 'small update'); }
 }
-export function beginUpdate() {
-  look();
-  const s = AppState.addEventListener('change', (now) => { if (now === 'active') look(); });
-  return () => s.remove();
+/** Asked once, when the app starts, also before somebody has logged in: a fault on that page can be mended too. */
+export async function beginUpdate() {
+  let next = null;
+  try { next = await api(`/app/${APP}`, { ms: WAKE_MS }); } catch (e) { if (!e.status) return; } // no internet: the next time
+  if (next?.version && newer(next.version, VERSION)) {
+    const said = safe.get(LATER);
+    if (said?.version !== next.version || Date.now() - said.at > LATER_MS) update.set({ next });
+  } else drop();
+  await loadSmall(); // the server is awake now
 }
 export function later() { safe.set(LATER, { version: update.get().next?.version, at: Date.now() }); update.set({ next: null }); }
 

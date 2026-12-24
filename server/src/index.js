@@ -15,6 +15,7 @@ import { attach, toOrg, toUser, busUpdate, welcome, dropOrg } from './realtime.j
 import { filesIn } from './files.js';
 import { mediaApi, forgetLostFiles } from './media.js';
 import { appsApi } from './apps.js';
+import { jsUpdates } from './js-updates.js';
 import { expensesApi } from './expenses.js';
 import { profileApi } from './profile.js';
 import { branchApi } from './branches.js';
@@ -101,7 +102,7 @@ app.post('/api/driver/stop', requireAuth(['driver']), (req, res) => {
   res.json({ ok: true });
 });
 
-app.use('/api', appsApi); // for everybody, also without a login
+app.use('/api', jsUpdates, appsApi); // for everybody, also without a login
 app.use('/api/super', superApi);
 app.use('/api/admin', branchApi);
 app.use('/api', transportApi);

@@ -1,0 +1,38 @@
+// Small updates of the phone apps: new JavaScript, words and design, without a new APK. The app (expo-updates) asks once when it
+// starts, loads the files itself and shows them the next time it is opened.
+// `node scripts/ota.mjs rider` in mobile/ writes updates/<app>-<version of the APK>.json and the files; a deploy sends them out.
+// An APK only gets what was made for its own version, because the native part of another one can differ.
+import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import { pipeline } from 'node:stream';
+import express from 'express';
+
+const DIR = process.env.JS_UPDATES_DIR || path.join(import.meta.dirname, '../updates');
+const known = new Map(); // these files only change with a deploy
+function updateFor(app, version) {
+  if (!/^(rider|driver)$/.test(app) || !/^\d+\.\d+\.\d+$/.test(version ?? '')) return null;
+  const name = `${app}-${version}`;
+  if (known.has(name)) return known.get(name);
+  let manifest = null;
+  try { ({ manifest } = JSON.parse(fs.readFileSync(path.join(DIR, `${name}.json`), 'utf8'))); } catch (e) { if (e.code !== 'ENOENT') console.error('[updates]', name, e.message); else return null; }
+  known.set(name, manifest);
+  return manifest;
+}
+
+export const jsUpdates = express.Router();
+jsUpdates.get('/app/:app/js', (req, res) => {
+  const m = updateFor(req.params.app, req.get('expo-runtime-version'));
+  res.set({ 'expo-protocol-version': '1', 'expo-sfv-version': '0', 'cache-control': 'private, max-age=0' });
+  if (!m || m.id === req.get('expo-current-update-id')?.toLowerCase()) return res.status(204).end(); // nothing new
+  res.type('application/expo+json').send(JSON.stringify(m));
+});
+/** A file never changes: its name is the hash of what is in it. It lies there zipped, so sending it costs no work. */
+jsUpdates.get('/app/js/:file', (req, res) => {
+  const { file } = req.params, from = path.join(DIR, 'files', `${file}.br`);
+  if (!/^[0-9a-f]{64}$/.test(file) || !fs.existsSync(from)) return res.status(404).json({ error: 'Not found' });
+  res.set({ 'content-type': 'application/octet-stream', 'cache-control': 'public, max-age=31536000, immutable', vary: 'Accept-Encoding' });
+  const zipped = /\bbr\b/.test(req.get('accept-encoding') ?? '');
+  if (zipped) res.set({ 'content-encoding': 'br', 'content-length': fs.statSync(from).size });
+  pipeline(...[fs.createReadStream(from), ...(zipped ? [] : [zlib.createBrotliDecompress()]), res], () => {});
+});

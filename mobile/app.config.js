@@ -4,12 +4,16 @@ const { name, slug, own, colour } = rider
   ? { name: 'Routewell', slug: 'routewell', own: './assets/rider', colour: '#f5b31b' }
   : { name: 'Routewell Driver', slug: 'routewell-driver', own: './assets/driver', colour: '#5666b0' };
 // Plain http is only allowed in the app when it is built for a server on your own network.
-const lanServer = (process.env.EXPO_PUBLIC_SERVER_URL ?? '').startsWith('http://');
+const server = (process.env.EXPO_PUBLIC_SERVER_URL || 'https://routewell-7h8z.onrender.com').trim().replace(/\/+$/, ''), lanServer = server.startsWith('http://'); // the same as in src/common/api.js
 
 export default {
   name,
   slug,
   version, // raise both numbers in version.json for every release: phones only update to a higher one
+  // New JavaScript, words and design come without a new APK (scripts/ota.mjs), only to the APK they were made for.
+  // The app asks for them itself, once, when the server is awake (src/common/update.js). By itself the library only looks when the app crashes.
+  runtimeVersion: version,
+  updates: { url: `${server}/api/app/${rider ? 'rider' : 'driver'}/js`, checkAutomatically: 'ON_ERROR_RECOVERY', fallbackToCacheTimeout: 0 },
   platforms: ['android'],
   orientation: 'portrait',
   icon: `${own}/icon.png`,

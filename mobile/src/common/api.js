@@ -4,7 +4,8 @@ import { RIDER } from './which.js';
 import { safe, readJson, writeJson, dropFile, filesLike } from './disk.js';
 
 export const SERVER = (process.env.EXPO_PUBLIC_SERVER_URL || 'https://routewell-7h8z.onrender.com').trim().replace(/\/+$/, '');
-const SMALL_MS = 15_000, WORDS_MS = 30_000, WAKE_MS = 75_000, PICTURE_MS = 120_000; // a server that slept needs up to a minute
+const SMALL_MS = 15_000, WORDS_MS = 30_000, PICTURE_MS = 120_000;
+export const WAKE_MS = 75_000; // a server that slept needs up to a minute
 
 /** `status` 0: no answer. `late`: it was sent, but nobody knows if it arrived. `key`: one of our own words. */
 export class ApiError extends Error {
