@@ -162,11 +162,17 @@ addWords({
   before: ['আগের দিন', 'Day before', 'पिछला दिन'],
   after: ['পরের দিন', 'Day after', 'अगला दिन'],
   noTrips: ['এই দিনে কোনো ট্রিপ নেই।', 'No trips on this day.', 'इस दिन कोई ट्रिप नहीं।'],
+  chooseDay: ['দিন বেছে নিন', 'Choose a day', 'दिन चुनें'],
+  backToday: ['আজকের দিনে ফিরুন', 'Back to today', 'आज पर लौटें'],
+  viewOnly: ['শুধু দেখার জন্য। লাইভ বাস আর অপেক্ষা শুধু আজকের।', 'Only to look at. Live buses and waiting are for today.', 'सिर्फ़ देखने के लिए। लाइव बस और इंतज़ार सिर्फ़ आज के लिए।'],
+  leaves: ['ছাড়ে', 'leaves', 'चलेगी'],
   nRunning: ['চলছে', 'running', 'चल रही'],
   nLater: ['বাকি', 'to come', 'बाक़ी'],
   nOver: ['শেষ', 'over', 'ख़त्म'],
 
   // me
+  personal: ['ব্যক্তিগত', 'Personal', 'निजी'],
+  appSettings: ['অ্যাপের সেটিংস', 'App settings', 'ऐप की सेटिंग'],
   phoneWhy: ['দরকার হলে অফিস এই নম্বরে ফোন করবে।', 'The office calls you on it when needed.', 'ज़रूरत पर ऑफ़िस इसी नंबर पर फ़ोन करेगा।'],
   idWhy: ['প্রতিষ্ঠানের দেওয়া আইডি নম্বর।', 'The ID number your organization gave you.', 'संस्थान का दिया आईडी नंबर।'],
   badId: ['আইডি ঠিক নেই। ইংরেজি অক্ষর ও সংখ্যা, ৪ থেকে ২০টি।', 'The ID is not right. 4 to 20 letters and numbers.', 'आईडी सही नहीं। 4 से 20 अक्षर और अंक।'],

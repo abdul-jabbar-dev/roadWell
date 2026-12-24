@@ -205,6 +205,8 @@ function BusFacts({ bus, f, vendors, save }) {
   );
 }
 
+const FIXED = "A driver's fixed number cannot be changed";
+
 function People({ d, run }) {
   const place = usePlace();
   const [role, setRole] = useState('');
@@ -238,13 +240,15 @@ function People({ d, run }) {
       )}
       {media && <MediaModal title={media.name} kind="avatar" paper={media.role === 'driver' ? 'person_paper' : null} owner={media.id} id={faces.of(media.id)} onChange={faces.reload} onClose={() => setMedia(null)} />}
       <Table rows={role ? members.filter((u) => u.role === role) : members} rowKey={(u) => u.id} search="Search name, ID, email or phone" empty="Nobody yet."
-        phone={{ title: 'name', end: 'role', line: [(u) => u.email], pic: (u) => <Face name={u.name} id={faces.of(u.id)} />,
+        phone={{ title: 'name', end: 'role', line: [(u) => u.email, (u) => u.role === 'driver' && u.phone && `${u.phone} (fixed)${u.tripPhone ? ` · for trips ${u.tripPhone}` : ''}`], pic: (u) => <Face name={u.name} id={faces.of(u.id)} />,
           acts: (u) => <><To kind="person" id={u.id} className="button-link">Connections</To><button type="button" className="ghost small" onClick={() => setMedia(u)}>{u.role === 'driver' ? 'Picture and papers' : 'Picture'}</button></> }}
         tools={<div className="seg" role="group" aria-label="Role">{[['', 'All'], ['rider', 'Riders'], ['driver', 'Drivers']].map(([k, t]) => <button key={k} className={role === k ? 'on' : ''} aria-pressed={role === k} onClick={() => setRole(k)}>{t}</button>)}</div>}
         columns={[
           { key: 'name', label: 'Name', wide: true, short: (u) => u.name, value: (u) => `${u.name} ${u.email}`, cell: (u) => <span className="person"><button type="button" className="face-button" aria-label={u.role === 'driver' ? `Picture and papers of ${u.name}` : `Picture of ${u.name}`} onClick={() => setMedia(u)}><Face name={u.name} id={faces.of(u.id)} /></button><span><To kind="person" id={u.id}><strong>{u.name}</strong></To><small className="block muted">{u.email}</small>{u.role === 'driver' && <button type="button" className="link small" onClick={() => setMedia(u)}>Papers</button>}</span></span> },
           { key: 'memberId', label: 'ID' },
-          { key: 'phone', label: 'Phone', cell: (u) => <Cell key={u.phone} type="tel" placeholder="Add number" value={u.phone} label={`Phone of ${u.name}`} save={(phone) => patch(u, { phone })} /> },
+          { key: 'phone', label: 'Phone', value: (u) => [u.phone, u.tripPhone].filter(Boolean).join(' '), cell: (u) => u.role === 'driver' && u.phone
+            ? <span className="phones"><span title={FIXED}>{u.phone} <small className="muted">fixed</small></span><small className="block muted">For trips: {u.tripPhone ?? 'the same'}</small></span>
+            : <Cell key={u.phone} type="tel" placeholder="Add number" value={u.phone} label={`Phone of ${u.name}`} save={(phone) => (u.role === 'driver' && phone ? patch(u, { phone }, `Make ${phone} the fixed number of ${u.name}? ${FIXED}.`) : patch(u, { phone }))} /> },
           { key: 'role', label: 'Role', short: (u) => (u.role === 'driver' ? 'Driver' : u.priority ? 'Priority rider' : 'Rider'), cell: (u) => (
             <select aria-label={`Role of ${u.name}`} value={u.role} onChange={(e) => { const next = e.target.value; if (next === 'admin') setPromote(u); else patch(u, { role: next }, `Make ${u.email} a ${next}?`); /* the list shows the old role again before the answer */ }}>
               <option value="rider">Rider</option><option value="driver">Driver</option>{place.company && <option value="admin">Take into the team…</option>}
@@ -261,6 +265,7 @@ function People({ d, run }) {
           ...(branches.length ? [{ key: 'branch', label: 'Branch', value: (u) => branchName(place, u.branchId), cell: (u) => <BranchSelect bare label={`Branch of ${u.name}`} value={u.branchId} onChange={(b) => patch(u, { branch_id: b })} /> }] : []),
           { key: 'x', label: '', cell: (u) => <button className="ghost small" aria-label={`Delete ${u.name}`} onClick={run(() => api(`/admin/users/${u.id}`, { method: 'DELETE' }), `Delete ${u.email}?`, { kind: 'person', id: u.id })}>✕</button> },
         ]} />
+      <p className="muted small">A driver has two numbers. The fixed one belongs to their account: once it is written, nobody can change it, you neither. The number for trips is the one riders and the office call; the driver changes it on their phone, and it is the fixed one until then.</p>
       <p className="muted small">A rider with the type “Priority” (an officer, teacher or manager, for example) is picked up first.{place.company && ' People with admin rights are under Team.'}</p>
       {adding && <AddDriver vendors={d.vendors} onClose={() => setAdding(false)} onDone={(text) => { setAdding(false); setDone(text); d.load(); }} />}
       {promote && <AccessForm promote person={{ ...promote, level: undefined, branchIds: promote.branchId ? [promote.branchId] : undefined }} onClose={() => setPromote(null)} onDone={() => { setDone(`${promote.name} is in the team now.`); setPromote(null); d.load(); }} />}
@@ -285,7 +290,7 @@ function AddDriver({ vendors, onClose, onDone }) {
       <Form onSave={save} submit="Add driver" saving="Adding…">
         <p className="help">Do they have an account already? Then let them join with the code, and change their role in the list.</p>
         <Field label="Name"><input value={f.name} onChange={set('name')} required minLength={2} /></Field>
-        <Field label="Phone" hint="The office calls this number."><input {...PHONE} value={f.phone} onChange={set('phone')} required /></Field>
+        <Field label="Fixed phone number" hint={`${FIXED}. The driver can add another number for trips on their phone.`}><input {...PHONE} value={f.phone} onChange={set('phone')} required /></Field>
         <Part title="Login">
           <p className="help">Give both to the driver: they log in with them.</p>
           <Field label="Email"><input type="email" value={f.email} onChange={set('email')} placeholder="e.g. karim@example.com" required autoComplete="off" /></Field>
