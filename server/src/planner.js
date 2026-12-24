@@ -238,7 +238,8 @@ plannerApi.get('/driver/next', requireAuth(['driver']), async (req, res) => {
   if (!d) return;
   const now = Date.now(), list = (await planned(req.user.orgId, now, now + d.days * DAY)).filter((r) => r.driverId === req.user.id && r.from > now - LATE_MS).slice(0, 40);
   const names = new Map((await all('SELECT id, name FROM buses WHERE org_id = ?', req.user.orgId)).map((b) => [b.id, b.name]));
-  res.json(list.map((r) => ({ name: r.name, routeId: r.routeId, direction: r.direction, busName: names.get(r.busId) ?? null, from: r.from, to: r.to })));
+  // Every one comes from a schedule: which days it runs and who made it, so that the driver knows it is no one-off.
+  res.json(list.map((r) => ({ name: r.name, routeId: r.routeId, direction: r.direction, busName: names.get(r.busId) ?? null, from: r.from, to: r.to, scheduled: true, days: r.days, by: r.by })));
 });
 const done = async (req, res, status = 200, data = { ok: true }) => { await tick(); toOrg(req.user.orgId, 'config:changed'); res.status(status).json(data); };
 
@@ -256,7 +257,7 @@ plannerApi.post('/admin/plans', need('trips'), async (req, res) => {
   const d = parse(z.object({ ...f, direction: f.direction.default('incoming'), bus_id: f.bus_id.default(null), driver_id: f.driver_id.default(null), from_date: f.from_date.default(null), until_date: f.until_date.default(null), skip_holidays: f.skip_holidays.default(true), status: f.status.default('active') }), req.body, res);
   const p = d && (await checkPlan(req, res, d));
   if (!p) return;
-  const { made, warning } = await savePlan(req, p, () => get(`INSERT INTO trip_plans (org_id,branch_id,created_at,${COLUMNS.join(',')}) VALUES (?,?,?,${COLUMNS.map(() => '?').join(',')}) RETURNING id`, req.user.orgId, p.branch_id, Date.now(), ...COLUMNS.map((c) => p[c])));
+  const { made, warning } = await savePlan(req, p, () => get(`INSERT INTO trip_plans (org_id,branch_id,created_at,created_by,${COLUMNS.join(',')}) VALUES (?,?,?,?,${COLUMNS.map(() => '?').join(',')}) RETURNING id`, req.user.orgId, p.branch_id, Date.now(), req.user.id, ...COLUMNS.map((c) => p[c])));
   if (!made) return res.status(409).json({ error: warning });
   await note(req.user, p.branch_id, `Added the schedule ${p.name}, ${p.departure}${warning ? `. Warning: ${warning}` : ''}`, ['plan', made.id, p.name], ...(await parts(p)));
   await done(req, res, 201, { id: made.id, warning });

@@ -50,7 +50,7 @@ export const gapOf = (orgId) => { const { level, value } = rulesOf(orgId).overla
 
 // ---------- two schedules ----------
 /** A plan with the driver it will have: a vendor's vehicle comes with the one that the vendor chose. */
-const PLANS = 'SELECT p.*, b.name AS bus_name, b.vendor_id, b.default_driver_id FROM trip_plans p LEFT JOIN buses b ON b.id = p.bus_id WHERE p.org_id = ?';
+const PLANS = 'SELECT p.*, b.name AS bus_name, b.vendor_id, b.default_driver_id, u.name AS by_name FROM trip_plans p LEFT JOIN buses b ON b.id = p.bus_id LEFT JOIN users u ON u.id = p.created_by WHERE p.org_id = ?';
 export const driverOf = (p) => p.driver_id ?? (p.vendor_id ? p.default_driver_id : null) ?? null;
 const minutes = (hhmm) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3));
 const latest = (...dates) => dates.filter(Boolean).sort().at(-1), earliest = (...dates) => dates.filter(Boolean).sort()[0];
@@ -111,7 +111,7 @@ export async function planned(orgId, from, to, { states = ['waiting'] } = {}) {
   const byId = new Map(plans.map((p) => [p.id, p])), made = new Set(runs.map((r) => `${r.plan_id} ${r.date}`)), out = [];
   const add = (p, at, rest) => {
     const until = at + lengthOf(orgId, p.route_id, p.direction);
-    if (at < to && until > from) out.push({ planId: p.id, name: p.name, branchId: p.branch_id ?? null, routeId: p.route_id, direction: p.direction, from: at, to: until, ...rest });
+    if (at < to && until > from) out.push({ planId: p.id, name: p.name, branchId: p.branch_id ?? null, routeId: p.route_id, direction: p.direction, from: at, to: until, days: p.days, by: p.by_name ?? null, ...rest });
   };
   for (const r of runs) if (byId.has(r.plan_id) && states.includes(r.state)) add(byId.get(r.plan_id), r.start_at, { runId: r.id, busId: r.bus_id, driverId: r.driver_id, state: r.state, note: r.note, tripId: r.trip_id });
   const now = Date.now();

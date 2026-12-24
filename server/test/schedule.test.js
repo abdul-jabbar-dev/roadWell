@@ -229,6 +229,13 @@ test('the page of a day: trips and plans together, the week, and what a driver d
   assert.equal(day.days[3].trips, 2);
   assert.ok(day.days.some((d) => d.problems), 'the open one of today');
   assert.deepEqual((await ok('GET', '/driver/next', T.driver1)).map((x) => [x.name, x.busName]), [['Evening', 'Bus one']]);
+  // It says that it comes from a schedule, who made it and on which days it runs.
+  const [next] = await ok('GET', '/driver/next', T.driver1), boss = (await ok('GET', '/me', T.boss)).name;
+  assert.deepEqual([next.scheduled, next.by, typeof next.days], [true, boss, 'string']);
+  // A day ahead shows what the schedules have for it, before any trip is made of it.
+  const ahead = await ok('GET', `/board?date=${at(2 * 24 * HOUR).date}`, T.boss);
+  assert.deepEqual(ahead.planned.filter((x) => x.name === 'Evening').map((x) => [x.busName, x.by]), [['Bus one', boss]]);
+  assert.deepEqual(ahead.trips, []);
   assert.deepEqual(await ok('GET', '/driver/next', T.driver2), []);
   // The next one can be behind a day off: a page that asks for a week sees it too.
   const week = await ok('GET', '/driver/next?days=7', T.driver1);

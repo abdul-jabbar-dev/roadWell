@@ -70,6 +70,9 @@ async function sqlite() {
   for (const table of ['users', 'buses']) add(table, 'guest', 'INTEGER NOT NULL DEFAULT 0');
   for (const table of ['fuel_logs', 'trip_costs']) for (const [column, of] of [['trip_id', 'dispatches'], ['file_id', 'files']]) add(table, column, `INTEGER REFERENCES ${of}(id) ON DELETE SET NULL`);
   add('stops', 'back', 'TEXT');
+  add('trip_plans', 'created_by', 'INTEGER REFERENCES users(id) ON DELETE SET NULL');
+  add('users', 'trip_phone', 'TEXT');
+  for (const table of ['fuel_logs', 'trip_costs']) add(table, 'changed_at', 'INTEGER');
   const schema = fs.readFileSync(path.join(dir, 'schema.sqlite.sql'), 'utf8');
   // SQLite cannot take NOT NULL off a column or change a CHECK, so a table from before is copied into a new one:
   // trips without a route, traffic cases, pictures of receipts. The new one gets the name last, because renaming the old one

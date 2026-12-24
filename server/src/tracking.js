@@ -64,7 +64,7 @@ export async function reload() {
     all('SELECT route_id, departure FROM schedules'),
     all('SELECT bus_id, route_id, stop_id, trip, ts FROM stop_passes WHERE ts > ?', Date.now() - 30 * 86_400_000),
     all('SELECT * FROM last_locations'),
-    all("SELECT id, name, phone FROM users WHERE role = 'driver'"),
+    all("SELECT id, name, COALESCE(trip_phone, phone) AS phone FROM users WHERE role = 'driver'"), // the number for trips
     all('SELECT id, name, org_id, branch_id, rules FROM routes'),
     all('SELECT * FROM dispatches WHERE ended_at IS NULL'),
     all('SELECT * FROM transport_types'),

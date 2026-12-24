@@ -11,8 +11,11 @@ import { busForDriver, activeTrip, parsePlan } from './tracking.js';
 import { may, inScope } from './scope.js';
 import { rawPicture, addFile, dropFiles } from './media.js';
 import { note } from './activity.js';
+import { toOffice } from './realtime.js';
+import { snapshot } from './tracking.js';
 
 const DAY = 86_400_000;
+const LATER = 7 * DAY;     // a trip of the last week can still get what was forgotten, and one's own entry can still be changed
 const TWICE_MS = 120_000; // the same amount for the same thing again this soon is the same one, sent twice on a bad connection
 const NAMES = { fuel: 'fuel', toll: 'a toll', case: 'a traffic case', maintenance: 'a repair', other: 'another cost' };
 const taka = z.number().int().max(10_000_000);
@@ -27,10 +30,10 @@ const TABLE = { fuel: 'fuel_logs', cost: 'trip_costs' };
 
 /** The trips that this driver can write for: the one now, and those that ended in the last day. The latest first. */
 function tripsOf(req, id = req.instant?.trip_id) {
-  const day = Date.now() - DAY, late = !req.instant && ['d.start_at > ? AND (d.ended_at IS NULL OR d.ended_at > ?)', day - 3 * DAY, day]; // a driver with a link writes until the link ends
+  const since = Date.now() - LATER, late = !req.instant && ['d.start_at > ? AND (d.ended_at IS NULL OR d.ended_at > ?)', since - DAY, since]; // a driver with a link writes until the link ends
   const which = [['d.org_id = ? AND d.driver_id = ?', req.user.orgId, req.user.id], late, id && ['d.id = ?', id]].filter(Boolean);
   return all(`SELECT d.id, d.bus_id, d.start_at, d.ended_at, d.plan, r.name AS route_name, b.name AS bus_name FROM dispatches d JOIN buses b ON b.id = d.bus_id LEFT JOIN routes r ON r.id = d.route_id
-    WHERE ${which.map(([sql]) => sql).join(' AND ')} ORDER BY d.start_at DESC, d.id DESC LIMIT 8`, ...which.flatMap(([, ...args]) => args));
+    WHERE ${which.map(([sql]) => sql).join(' AND ')} ORDER BY d.start_at DESC, d.id DESC LIMIT ${id ? 1 : 8}`, ...which.flatMap(([, ...args]) => args));
 }
 /** The vehicle and trip that this driver pays for, or null. `trip`: the one they chose; undefined: the one now. */
 async function paysFor(req, trip) {
@@ -42,7 +45,7 @@ async function paysFor(req, trip) {
 /** Their own entry with this key, while it is new enough to be changed. */
 async function mine(req) {
   const [, kind, id] = /^(fuel|cost)-(\d{1,15})$/.exec(req.params.key) ?? [];
-  const row = kind && (await get(`SELECT * FROM ${TABLE[kind]} WHERE id = ? AND org_id = ? AND created_by = ? AND created_at > ?`, Number(id), req.user.orgId, req.user.id, Date.now() - DAY));
+  const row = kind && (await get(`SELECT * FROM ${TABLE[kind]} WHERE id = ? AND org_id = ? AND created_by = ? AND created_at > ?`, Number(id), req.user.orgId, req.user.id, Date.now() - LATER));
   return row && { ...row, table: TABLE[kind], kind: kind === 'fuel' ? 'fuel' : row.kind };
 }
 const missing = no(404, 'No such entry');
@@ -50,11 +53,18 @@ const told = (req, x, what) => get('SELECT name, branch_id FROM buses WHERE id =
 
 /** What was paid, with the words of a bill. `which`: SQL about the table x. */
 async function linesOf(which, ...args) {
-  const of = (table, own) => all(`SELECT x.id, x.trip_id, ${own}, x.at, x.file_id, x.created_by, x.created_at, u.name AS by_name FROM ${table} x LEFT JOIN users u ON u.id = x.created_by WHERE ${which}`, ...args);
+  const of = (table, own) => all(`SELECT x.id, x.trip_id, ${own}, x.at, x.file_id, x.created_by, x.created_at, x.changed_at, u.name AS by_name FROM ${table} x LEFT JOIN users u ON u.id = x.created_by WHERE ${which}`, ...args);
   const [fuel, costs] = await Promise.all([of('fuel_logs', "'fuel' AS kind, x.cost AS amount, x.litres, '' AS note"), of('trip_costs', 'x.kind, x.amount, NULL AS litres, x.note')]);
   return [...fuel.map((x) => ({ ...x, key: `fuel-${x.id}` })), ...costs.map((x) => ({ ...x, key: `cost-${x.id}` }))].sort((a, b) => a.created_at - b.created_at || a.id - b.id);
 }
 const total = (lines) => lines.reduce((n, x) => n + x.amount, 0);
+/** One line of a driver's bill. `mine`: their own, still new enough to be changed or taken back. */
+const shown = (req) => (x) => ({ key: x.key, kind: x.kind, amount: x.amount, litres: x.litres, note: x.note, at: x.created_at, changedAt: x.changed_at ?? null, photo: x.file_id != null, mine: x.created_by === req.user.id && x.created_at > Date.now() - LATER });
+/** The office hears it at once, with the amount: a running trip shows what it costs so far. */
+async function tellOffice(req, x, what) {
+  const b = await get('SELECT name, branch_id FROM buses WHERE id = ?', x.bus_id);
+  toOffice(req.user.orgId, 'cost', [{ what, tripId: x.trip_id ?? null, busId: x.bus_id, branchId: b?.branch_id ?? null, bus: b?.name ?? null, driver: req.user.name, kind: x.kind, amount: x.amount, at: Date.now() }]);
+}
 
 // Sent twice on a bad connection: the second one gets the answer of the first. Two bridges with the same toll are two entries.
 const seen = new Map();
@@ -77,7 +87,7 @@ export const driverCosts = {
       ids.length ? linesOf(`x.org_id = ? AND x.trip_id IN (${ids.map(() => '?').join(',')})`, req.user.orgId, ...ids) : [],
       linesOf('x.org_id = ? AND x.created_by = ? AND x.created_at > ? AND x.trip_id IS NULL', req.user.orgId, req.user.id, day),
     ]);
-    const show = (x) => ({ key: x.key, kind: x.kind, amount: x.amount, litres: x.litres, note: x.note, at: x.created_at, photo: x.file_id != null, mine: x.created_by === req.user.id && x.created_at > day });
+    const show = shown(req);
     res.json({
       trips: trips.map((t) => { const lines = paid.filter((x) => x.trip_id === t.id); return { id: t.id, name: t.route_name ?? parsePlan(t.plan)?.title ?? null, bus: t.bus_name, startAt: t.start_at, endedAt: t.ended_at ?? null, total: total(lines), lines: lines.map(show) }; }),
       loose: loose.map(show), vehicle: !req.instant && busForDriver(req.user.id)?.org_id === req.user.orgId,
@@ -99,6 +109,7 @@ export const driverCosts = {
         : get('INSERT INTO trip_costs (org_id,bus_id,trip_id,kind,amount,note,at,created_by,created_at) VALUES (?,?,?,?,?,?,?,?,?) RETURNING id', req.user.orgId, to.busId, to.tripId, d.kind, d.amount, d.note, at, req.user.id, now));
       if (once) remember(once, key(id));
       await told(req, { kind: d.kind, bus_id: to.busId, trip_id: to.tripId }, 'Wrote down');
+      await tellOffice(req, { kind: d.kind, bus_id: to.busId, trip_id: to.tripId, amount: d.amount }, 'added');
       return { status: 201, data: { key: key(id) } };
     }));
   }),
@@ -110,12 +121,34 @@ export const driverCosts = {
     await dropFiles([x.file_id]);
     answer(res, { status: 201, data: { ok: true } });
   }],
+  /** One's own entry, changed afterwards: the amount, the litres or the note. The time of the change is kept beside the first one. */
+  change: on(async (req, res) => {
+    const x = await mine(req);
+    if (!x) return answer(res, missing);
+    const fuel = x.kind === 'fuel', d = parse(z.object({ amount: fuel ? taka.min(0) : taka.min(1), ...(fuel ? { litres: z.number().positive().max(2000).optional() } : { note: z.string().trim().max(200).optional() }) }), req.body, res);
+    if (!d) return;
+    const now = Date.now();
+    if (fuel) await run('UPDATE fuel_logs SET cost = ?, litres = ?, changed_at = ? WHERE id = ?', d.amount, d.litres ?? x.litres, now, x.id);
+    else await run('UPDATE trip_costs SET amount = ?, note = ?, changed_at = ? WHERE id = ?', d.amount, d.note ?? x.note, now, x.id);
+    await told(req, x, 'Changed');
+    await tellOffice(req, { ...x, amount: d.amount }, 'changed');
+    answer(res);
+  }),
+  /** The bill of one of their own trips, also an older one: every line with its time, and whether it can still be changed. */
+  trip: on(async (req, res) => {
+    const id = Number(req.params.id), d = Number.isSafeInteger(id) && (await get(`SELECT d.id, d.start_at, d.ended_at, d.plan, r.name AS route_name, b.name AS bus_name FROM dispatches d JOIN buses b ON b.id = d.bus_id LEFT JOIN routes r ON r.id = d.route_id
+      WHERE d.id = ? AND d.org_id = ? AND d.driver_id = ?`, id, req.user.orgId, req.user.id));
+    if (!d) return answer(res, no(404, 'No such trip'));
+    const lines = await linesOf('x.org_id = ? AND x.trip_id = ?', req.user.orgId, id);
+    res.json({ id, name: d.route_name ?? parsePlan(d.plan)?.title ?? null, bus: d.bus_name, startAt: d.start_at, endedAt: d.ended_at ?? null, total: total(lines), open: !d.ended_at || d.ended_at > Date.now() - LATER, lines: lines.map(shown(req)) });
+  }),
   remove: on(async (req, res) => {
     const x = await mine(req);
     if (!x) return answer(res, missing);
     await run(`DELETE FROM ${x.table} WHERE id = ?`, x.id);
     await dropFiles([x.file_id]);
     await told(req, x, 'Took back');
+    await tellOffice(req, { ...x, amount: 0 }, 'removed');
     answer(res);
   }),
 };
@@ -125,7 +158,17 @@ expensesApi.get('/driver/costs', driver, driverCosts.list); // for pages that we
 expensesApi.get('/driver/bills', driver, driverCosts.bills);
 expensesApi.post('/driver/costs', driver, driverCosts.add);
 expensesApi.post('/driver/costs/:key/photo', driver, driverCosts.photo);
+expensesApi.patch('/driver/costs/:key', driver, driverCosts.change);
 expensesApi.delete('/driver/costs/:key', driver, driverCosts.remove);
+expensesApi.get('/driver/trips/:id/bill', driver, driverCosts.trip);
+
+/** What each trip on the road has cost so far: { trip id: total }. For the list of running trips of the office. */
+expensesApi.get('/admin/costs/running', requireAuth(['admin']), on(async (req, res) => {
+  if (!may(req.user, 'buses')) return answer(res, no(403, 'Your role does not allow this'));
+  const ids = snapshot(req.user.orgId).filter((b) => b.trip && inScope(req.user, b.branchId)).map((b) => b.trip.id);
+  const spent = ids.length ? await spentOn(`(${ids.map(() => '?').join(',')})`, ...ids) : new Map();
+  res.json(Object.fromEntries(ids.map((id) => [id, spent.get(id)?.total ?? 0])));
+}));
 
 /** The small bill of one trip, for the office. */
 expensesApi.get('/admin/trips/:id/bill', requireAuth(['admin']), on(async (req, res) => {

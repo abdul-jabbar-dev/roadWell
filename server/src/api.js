@@ -28,6 +28,8 @@ import { note, diff } from './activity.js';
 import { dutyNow, dutyOf, dutySchema, openDuties } from './duty.js';
 import { pickBranch, accessSchema, badAccess, giveAccess } from './branches.js';
 import { SITE } from './site.js';
+import { planned } from './schedule.js';
+import { fixedTaken } from './profile.js';
 
 export const api = express.Router();
 // Without more, an admin route is for the company admin. can('…') also lets in the branch roles that may do this (scope.js);
@@ -297,7 +299,7 @@ async function boardOf(req, q, day, driver) {
   const from = day.getTime(), to = new Date(day).setDate(day.getDate() + 1);
   const [tripScope, ...tripArgs] = scopeSql(req.user, 'd.branch_id');
   const [rows, notices] = await Promise.all([
-    all(`SELECT d.*, u.name AS driver_name, u.phone AS driver_phone, b.name AS bus_name, b.plate, r.name AS route_name, r.color
+    all(`SELECT d.*, u.name AS driver_name, COALESCE(u.trip_phone, u.phone) AS driver_phone, b.name AS bus_name, b.plate, r.name AS route_name, r.color
       FROM dispatches d JOIN users u ON u.id = d.driver_id JOIN buses b ON b.id = d.bus_id LEFT JOIN routes r ON r.id = d.route_id
       WHERE d.org_id = ? AND (${q.date ? 'd.start_at >= ? AND d.start_at < ?' : 'd.start_at >= ? OR d.ended_at IS NULL'})${tripScope} ORDER BY d.start_at`, req.user.orgId, ...(q.date ? [from, to] : [from]), ...tripArgs),
     all('SELECT n.id, n.text, n.route_id, n.branch_id, n.created_at, r.name AS route_name FROM notices n LEFT JOIN routes r ON r.id = n.route_id WHERE n.org_id = ? ORDER BY n.created_at DESC LIMIT 200', req.user.orgId),
@@ -320,7 +322,12 @@ async function boardOf(req, q, day, driver) {
       path: usual ? null : path,
     };
   }));
-  return { trips, notices: notices.filter((n) => !isRider(req.user) || n.route_id == null || seesRoute(req.user, n.route_id)).filter((n) => (n.branch_id == null && req.user.level !== 'vendor') || inScope(req.user, n.branch_id)).slice(0, 20) };
+  // What the schedules still have for this day and has not become a trip yet: for a day ahead, and for the rest of today.
+  const ahead = Math.max(from, Date.now()), routeRows = ahead < to ? await all('SELECT id, name, color, branch_id FROM routes WHERE org_id = ?', req.user.orgId) : [], routeOf = new Map(routeRows.map((r) => [r.id, r]));
+  const busRows = ahead < to ? await all('SELECT id, name FROM buses WHERE org_id = ?', req.user.orgId) : [], busName = new Map(busRows.map((b) => [b.id, b.name]));
+  const later = ahead < to ? (await planned(req.user.orgId, ahead, to)).filter((r) => r.from >= ahead && routeOf.has(r.routeId) && (isRider(req.user) ? seesRoute(req.user, r.routeId) : canSee(req.user, r.branchId ?? routeOf.get(r.routeId).branch_id))) : [];
+  const plannedTrips = later.map((r) => ({ key: `${r.planId}-${r.from}`, routeId: r.routeId, direction: r.direction, routeName: routeOf.get(r.routeId).name, color: routeOf.get(r.routeId).color ?? NO_ROUTE_COLOR, busName: busName.get(r.busId) ?? null, name: r.name, startAt: r.from, expectedEnd: r.to, days: r.days, by: r.by }));
+  return { trips, planned: plannedTrips, notices: notices.filter((n) => !isRider(req.user) || n.route_id == null || seesRoute(req.user, n.route_id)).filter((n) => (n.branch_id == null && req.user.level !== 'vendor') || inScope(req.user, n.branch_id)).slice(0, 20) };
 }
 
 api.post('/admin/notices', can('trips'), async (req, res) => {
@@ -396,7 +403,7 @@ const roleSchema = z.enum(['driver', 'admin', 'rider']);
 api.get('/admin/users', can('view'), async (req, res) => {
   const [scope, ...args] = scopeSql(req.user, 'branch_id');
   const rows = await all(`SELECT * FROM users WHERE org_id = ? AND guest = FALSE${scope}${isScoped(req.user) ? " AND role <> 'admin'" : ''} ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END, id`, req.user.orgId, ...args);
-  res.json(rows.map((u) => ({ id: u.id, name: u.name, email: u.email, role: u.role, status: u.status, phone: u.phone, priority: !!u.priority, memberId: u.member_id ?? null, branchId: u.branch_id ?? null, driverType: u.driver_type, accessUntil: u.access_until ?? null, vendorId: u.vendor_id ?? null })));
+  res.json(rows.map((u) => ({ id: u.id, name: u.name, email: u.email, role: u.role, status: u.status, phone: u.phone, tripPhone: u.trip_phone ?? null, priority: !!u.priority, memberId: u.member_id ?? null, branchId: u.branch_id ?? null, driverType: u.driver_type, accessUntil: u.access_until ?? null, vendorId: u.vendor_id ?? null })));
 });
 
 // What the admin gives to riders, and what the customer pays for.
@@ -474,6 +481,7 @@ api.post('/admin/users', can('people'), async (req, res) => {
   if (branch === undefined) return;
   const why = d.role === 'admin' && d.access && (await badAccess(d.access, req.user.orgId));
   if (why) return res.status(400).json({ error: why });
+  if (d.role === 'driver' && d.phone && (await fixedTaken(d.phone))) return res.status(409).json({ error: 'Another driver has this number', code: 'phone_taken' });
   // A new team member starts without any branch, so stopping halfway cannot leave a company admin behind.
   const level = d.role === 'admin' && d.access ? 'dispatcher' : 'company';
   const id = await addAccount(req.user.orgId, d, d.role, branch, level);
@@ -502,6 +510,11 @@ api.patch('/admin/users/:id', can('approve'), async (req, res) => {
   if (why) return res.status(400).json({ error: why });
   const branch = d.branch_id === undefined ? undefined : await pickBranch(d.branch_id, req, res);
   if (d.branch_id !== undefined && branch === undefined) return;
+  // A driver's fixed number belongs to the account: once written, the office cannot change it either.
+  if ((d.role ?? person.role) === 'driver' && d.phone !== undefined && (d.phone || null) !== person.phone) {
+    if (person.phone) return res.status(409).json({ error: 'The fixed number of a driver cannot be changed. The driver changes their number for trips on their phone.', code: 'phone_fixed' });
+    if (d.phone && (await fixedTaken(d.phone, id))) return res.status(409).json({ error: 'Another driver has this number', code: 'phone_taken' });
+  }
   if (d.status) await run('UPDATE users SET status = ? WHERE id = ?', d.status, id);
   if (branch !== undefined && person.role !== 'admin') await run('UPDATE users SET branch_id = ? WHERE id = ?', branch, id);
   if (d.role && d.role !== person.role) { // rights of an earlier role never come back by themselves
