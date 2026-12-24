@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadPg, pgOptions } from './db.pgutil.js';
+import { loadPg, patiently, pgOptions } from './db.pgutil.js';
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const url = process.env.DIRECT_URL || process.env.DATABASE_URL;
@@ -22,8 +22,10 @@ const BUSY = ['55P03', '40P01']; // lock not available, deadlock detected
 
 const schema = fs.readFileSync(path.join(dir, 'schema.pg.sql'), 'utf8');
 const pg = await loadPg();
-const client = new pg.Client(pgOptions(url));
-await client.connect();
+const client = await patiently(async () => { // a client can connect only once, so each try has its own
+  const c = new pg.Client(pgOptions(url));
+  try { await c.connect(); return c; } catch (e) { await c.end().catch(() => {}); throw e; }
+});
 const until = Date.now() + TRY_FOR_MS;
 try {
   for (let tries = 1; ; tries++) {

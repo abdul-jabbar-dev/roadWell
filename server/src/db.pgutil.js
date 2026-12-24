@@ -14,3 +14,19 @@ export async function loadPg() {
   return pg;
 }
 
+/** Wrong password, no such database, a table that is missing: waiting does not help. */
+const FINAL = /^(28|3D|42)/;
+/**
+ * The first question to the database. During a deploy the old version still holds its connections, and the pooler refuses more
+ * than it has; or the network hiccups. One such moment must not be a failed deploy, so it asks again for a while.
+ */
+export async function patiently(ask, forMs = 40_000) {
+  const until = Date.now() + forMs;
+  for (let wait = 500; ; wait = Math.min(wait * 2, 4000)) {
+    try { return await ask(); } catch (e) {
+      if (FINAL.test(e.code ?? '') || Date.now() + wait > until) throw e;
+      console.error(`[db] ${e.message}. Trying again.`);
+      await new Promise((next) => setTimeout(next, wait));
+    }
+  }
+}
