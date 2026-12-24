@@ -2,6 +2,7 @@
 import { useMemo, useRef } from 'react';
 import { kept } from '../common/api.js';
 import { linesOf } from '../common/line.js';
+import { withEnded } from '../common/ended.js';
 import { liveNow, useGet, useLive } from '../common/live.js';
 import { getPrefs, setPref, usePref } from '../common/prefs.js';
 import { useShown } from '../common/Shell.jsx';
@@ -16,13 +17,13 @@ export const nav = createStore({ tab: 'home', focus: null, picking: false, picke
 export const goTo = (tab, more = {}) => nav.set({ tab, ...more });
 
 let last = {}; // the same answers give the same lines, so that nothing is worked out twice
-function linesFor(routes, trips) {
-  if (last.routes !== routes || last.trips !== trips) last = { routes, trips, ...linesOf(routes, trips) };
+function linesFor(routes, listed, over) {
+  if (last.routes !== routes || last.listed !== listed || last.over !== over) { const trips = withEnded(listed, over); last = { routes, listed, over, trips, ...linesOf(routes, trips) }; }
   return last;
 }
 export function useLines() {
-  const routes = useGet('/routes'), board = useGet('/board');
-  return { ...linesFor(routes.data, board.data?.trips), notices: board.data?.notices, routes: routes.data, trips: board.data?.trips, asked: routes.asked && board.asked, error: routes.error ?? board.error, reload() { routes.reload(); board.reload(); } };
+  const routes = useGet('/routes'), board = useGet('/board'), over = useLive((s) => s.over);
+  return { ...linesFor(routes.data, board.data?.trips, over), notices: board.data?.notices, asked: routes.asked && board.asked, error: routes.error ?? board.error, reload() { routes.reload(); board.reload(); } };
 }
 /** While another page is open, those of before: a hidden page does no work. */
 function useBuses() {
@@ -36,7 +37,7 @@ export function useLook() {
 }
 /** The same, without a screen: for the alert. */
 export function lookNow() {
-  const routes = kept('/routes'), trips = kept('/board')?.trips, { route = null, stop: stopId = null, walk = 5 } = getPrefs(), { lines } = linesFor(routes, trips);
+  const routes = kept('/routes'), { route = null, stop: stopId = null, walk = 5 } = getPrefs(), { lines, trips } = linesFor(routes, kept('/board')?.trips, liveNow().over);
   return { trips, ...look({ lines, routes, trips, buses: [...liveNow().buses.values()], here: hereNow().at, route, stopId, picked: nav.get().picked, walk }) };
 }
 

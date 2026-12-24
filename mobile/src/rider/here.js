@@ -4,7 +4,6 @@ import { AppState } from 'react-native';
 import * as Location from 'expo-location';
 import { metres } from '../common/line.js';
 import { createStore, isAwake } from '../common/store.js';
-import { usePref } from '../common/prefs.js';
 
 const ROUGH_M = 150;       // a position worse than this says too little about which stop is near
 const OLD_MS = 30_000;     // but it is better than one of this age
@@ -57,4 +56,3 @@ export function standAt(lat, lng) { stop(); store.set({ at: { lat, lng, accuracy
 export const forgetHere = () => { stop(); store.set({ at: null, state: 'off' }); };
 
 AppState.addEventListener('change', (now) => { if (now === 'background') stop(); else if (now === 'active' && !watch && isAwake()) find().catch(() => {}); });
-export const useWalk = () => usePref('walk') ?? 5;

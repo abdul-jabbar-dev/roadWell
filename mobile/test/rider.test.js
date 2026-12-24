@@ -57,3 +57,8 @@ test('five hundred riders\' worth of drawing: many routes and vehicles are quick
   const one = () => look({ lines, routes, trips: [], buses, here: at(23.852), route: null, stopId: null, picked: null, walk: 5 }, 0);
   one(); const t0 = performance.now(); for (let i = 0; i < 10; i++) one(); const ms = (performance.now() - t0) / 10; assert.ok(ms < 60, `${ms} ms`);
 });
+test('a trip that has ended since the timetable came is not the next one', async () => {
+  const { withEnded } = await import('../src/common/ended.js');
+  const trips = [trip(), trip({ id: 51 })]; assert.equal(withEnded(trips, []), trips); assert.equal(withEnded(trips, [99]), trips); assert.equal(withEnded(undefined, [50]), undefined);
+  assert.equal(plannedAt(withEnded(trips, [50, 51]), new Set([2]), {}, 0), null); assert.equal(plannedAt(withEnded(trips, [50]), new Set([2]), {}, 0).at, 1_600_000);
+});

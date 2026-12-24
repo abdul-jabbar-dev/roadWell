@@ -7,6 +7,7 @@ import { usePull } from '../common/person.jsx';
 import { usePref } from '../common/prefs.js';
 import { useShown } from '../common/Shell.jsx';
 import { Dot, Notice, OneTrip, Routes } from '../common/trips.jsx';
+import { withEnded } from '../common/ended.js';
 import { useGet, useLive } from '../common/live.js';
 import { troubleOf } from './words.js';
 import { goTo, useLook } from './live.js';
@@ -17,11 +18,11 @@ const inDays = (n) => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate
 
 export default function Plan() {
   const t = useWords(), [view, setView] = useState('trips'), [day, setDay] = useState(0), [choosing, setChoosing] = useState(false), route = usePref('route') ?? null, v = useLook();
-  const date = inDays(day), board = useGet(day < 0 ? `/board?date=${keyOf(date)}` : '/board', { lasting: day >= 0 }), pull = usePull(v.reload, board.reload), here = useShown(), [, tick] = useState(0);
+  const date = inDays(day), board = useGet(day < 0 ? `/board?date=${keyOf(date)}` : '/board', { lasting: day >= 0 }), pull = usePull(v.reload, board.reload), here = useShown(), [, tick] = useState(0), over = useLive((s) => s.over);
   useEvery(30_000, () => here && tick((n) => n + 1));
   const from = inDays(day).setHours(0, 0, 0, 0), to = inDays(day + 1).setHours(0, 0, 0, 0);
   // Today has also what began before midnight and is still on its way.
-  const trips = (board.data?.trips ?? []).filter((x) => (!route || x.routeId === route) && x.startAt < to && (x.startAt >= from || (day === 0 && !x.endedAt)));
+  const trips = (withEnded(board.data?.trips, over) ?? []).filter((x) => (!route || x.routeId === route) && x.startAt < to && (x.startAt >= from || (day === 0 && !x.endedAt)));
   const notices = (board.data?.notices ?? []).filter((n) => !n.route_id || !route || n.route_id === route), name = route ? v.byId.get(route)?.name : null;
   return (
     <Page title={t.tabPlan} refresh={pull}>
