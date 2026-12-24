@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [rider, driver]
+        app: [rider, driver, admin]
     env:
       EXPO_PUBLIC_APP: ${{ matrix.app }}
       CI: 1
@@ -70,7 +70,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          for app in rider driver; do
-            tag=$app-$(jq -r ".$app" mobile/production.json)
+          for app in rider driver admin; do
+            v=$(jq -r ".$app // empty" mobile/production.json); [ -n "$v" ] || continue # not released to everybody yet
+            tag=$app-$v
             if [ "$(gh release view "$tag" --json isPrerelease -q .isPrerelease 2>/dev/null)" = true ]; then gh release edit "$tag" --prerelease=false --latest --notes "For everybody."; echo "$tag: to everybody"; fi
           done

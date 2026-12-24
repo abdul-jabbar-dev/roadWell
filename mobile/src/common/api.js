@@ -1,6 +1,6 @@
 // How the app talks to the server: signing in, asking, sending pictures, and what it keeps of the answers.
 import { File, UploadType } from 'expo-file-system';
-import { RIDER } from './which.js';
+import { APP, RIDER, ROLE } from './which.js';
 import { safe, readJson, writeJson, dropFile, filesLike } from './disk.js';
 
 export const SERVER = (process.env.EXPO_PUBLIC_SERVER_URL || 'https://routewell-7h8z.onrender.com').trim().replace(/\/+$/, '');
@@ -110,7 +110,7 @@ export async function register(name, email, password) {
 async function enter(pass) {
   const me = await ask(`${SERVER}/api/me`, { headers: { authorization: `Bearer ${pass.token}` } });
   if (me.status !== 200) throw new ApiError(me.data?.error ?? 'Refused', me.status || 0);
-  if (me.data.role !== (RIDER ? 'rider' : 'driver')) throw new ApiError('The other app', 403, { key: 'otherApp' });
+  if (me.data.role !== ROLE) throw new ApiError('The other app', 403, { key: 'otherApp' });
   const { id, name, avatar = null } = me.data;
   if (safe.get('last-user') !== id) forgetKept(); // somebody else's trips are not for these eyes
   safe.set('last-user', id);
@@ -164,7 +164,7 @@ export function report(message, route = '', detail = '') {
   const key = String(message).slice(0, 200), now = Date.now();
   if (told.size >= 20 || now - (told.get(key) ?? 0) < 600_000) return;
   told.set(key, now);
-  ask(`${SERVER}/api/logs`, { method: 'POST', body: { source: RIDER ? 'rider-app' : 'driver-app', level: 'error', message: String(message).slice(0, 500), detail: String(detail).slice(0, 2000), route: String(route).slice(0, 200) } }).catch(() => {});
+  ask(`${SERVER}/api/logs`, { method: 'POST', body: { source: `${APP}-app`, level: 'error', message: String(message).slice(0, 500), detail: String(detail).slice(0, 2000), route: String(route).slice(0, 200) } }).catch(() => {});
 }
 
 // ---------- answers that are kept ----------

@@ -12,7 +12,7 @@ import express from 'express';
 const DIR = process.env.JS_UPDATES_DIR || path.join(import.meta.dirname, '../updates');
 const known = new Map(); // these files only change with a deploy
 function updateFor(app, version, channel) {
-  if (!/^(rider|driver)$/.test(app) || !/^\d+\.\d+\.\d+$/.test(version ?? '')) return null;
+  if (!/^(rider|driver|admin)$/.test(app) || !/^\d+\.\d+\.\d+$/.test(version ?? '')) return null;
   const name = `${app}-${version}`;
   const of = (x) => (channel === 'development' && x?.development) || x?.manifest || null;
   if (known.has(name)) return of(known.get(name));

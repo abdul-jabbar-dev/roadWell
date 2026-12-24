@@ -10,8 +10,10 @@
     "android:expo": "expo run:android",
     "apk": "export EXPO_PUBLIC_APP=driver && expo prebuild --platform android --clean && cd android && ./gradlew assembleRelease",
     "apk:rider": "export EXPO_PUBLIC_APP=rider && expo prebuild --platform android --clean && cd android && ./gradlew assembleRelease",
+    "apk:admin": "export EXPO_PUBLIC_APP=admin && expo prebuild --platform android --clean && cd android && ./gradlew assembleRelease",
     "release": "node scripts/release.mjs",
-    "test": "node --test"
+    "test": "node --test",
+    "test:ui": "EXPO_PUBLIC_APP=admin jest --forceExit"
   },
   "dependencies": {
     "@maplibre/maplibre-react-native": "^11.5.2",
@@ -34,5 +36,10 @@
     "react-native": "0.88.2",
     "react-native-safe-area-context": "~5.11.1",
     "socket.io-client": "^4.8.4"
+  },
+  "devDependencies": {
+    "@testing-library/react-native": "^14.1.1",
+    "jest": "^30.5.2",
+    "jest-expo": "~58.0.18"
   }
 }
