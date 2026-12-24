@@ -19,7 +19,7 @@ export function Stops({ list, bus, mine }) {
 
 /** [word, tone] of a trip on the board. `bus`: its vehicle, when it runs now. */
 export function stateOf(t, x, bus, now = Date.now()) {
-  if (x.endedAt) return [x.endReason === 'idle' ? t.stNever : x.endReason === 'silent' ? t.stEarly : t.stOver, 'done'];
+  if (x.endedAt) return [x.endReason === 'idle' ? t.stNever : ['silent', 'parked'].includes(x.endReason) ? t.stEarly : t.stOver, 'done'];
   if (!x.active) return [x.startAt > now ? t.stLater : t.stWait, 'plan'];
   if (!bus || bus.waiting) return [t.stWait, 'warn'];
   if (bus.status === 'broken') return [t.broken, 'warn'];
