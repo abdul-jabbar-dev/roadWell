@@ -1,11 +1,12 @@
 // The newest version of the two phone apps. We release one by making a release on GitHub with the file in it, for example
-// Routewell-Rider-1.0.3.apk: the name says which app and which version. The app asks here and loads the file by itself.
+// Routewell-Rider-1.0.3.apk: the name says which app and which version. Some phones give a file another name (rider.bin):
+// then the version is the one in the tag of the release. The app asks here and loads the file by itself.
 // GitHub is asked only when an app asks, and at most every ten minutes; the files never go through this server.
 import express from 'express';
 
 const REPO = process.env.APP_REPO || 'abdul-jabbar-dev/roadWell';
 const FROM = process.env.APP_RELEASES_URL ?? `https://api.github.com/repos/${REPO}/releases?per_page=20`; // '' switches it off
-const FRESH_MS = 10 * 60_000, NAME = /(rider|driver)[-_ .]*v?(\d+\.\d+\.\d+)\.apk$/i;
+const FRESH_MS = 10 * 60_000, NAME = /(rider|driver).*\.(apk|bin)$/i, VERSION = /\d+\.\d+\.\d+/;
 
 const parts = (v) => v.split('.').map(Number);
 const newer = (a, b) => { const x = parts(a), y = parts(b), i = x.findIndex((n, k) => n !== y[k]); return i >= 0 && x[i] > y[i]; };
@@ -15,8 +16,8 @@ export function newestOf(releases) {
   for (const r of releases) {
     if (r.draft || r.prerelease) continue;
     for (const a of r.assets ?? []) {
-      const [, name, version] = a.name.match(NAME) ?? [], app = name?.toLowerCase();
-      if (app && a.state !== 'starter' && a.size > 0 && (!out[app] || newer(version, out[app].version))) out[app] = { version, size: a.size, url: a.browser_download_url };
+      const app = a.name.match(NAME)?.[1].toLowerCase(), [version] = a.name.match(VERSION) ?? r.tag_name?.match(VERSION) ?? [];
+      if (app && version && a.state !== 'starter' && a.size > 0 && (!out[app] || newer(version, out[app].version))) out[app] = { version, size: a.size, url: a.browser_download_url };
     }
   }
   return out;
