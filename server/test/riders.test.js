@@ -77,6 +77,7 @@ test('staying with the bus keeps the rider on it; far away for 30 seconds gets t
   ride();
   assert.equal(go(10, 35, still(5), still(2_000)).state, 'onboard', 'brief gap is ignored'); assert.equal(go(40, 40, still(5), still(2_000)).state, 'waiting');
   ride(); assert.equal(go(10, 90, still(5), still(2_000), { online: false }).state, 'onboard');
+  ride(); assert.equal(go(10, 90, still(900), still(0), { ts: T0 - 5_000 }).state, 'onboard', 'the bus was last heard of long ago');
 });
 test('when the trip ends the rider is no longer on the bus', () => {
   ride(); assert.equal(riders.prune([bus({ trip: null })], T0 + 11_000), true); assert.equal(riders.summary().onboard[1], undefined);

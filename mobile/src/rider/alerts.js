@@ -10,7 +10,7 @@ import { isAwake } from '../common/store.js';
 import { spanIn, timeIn, wordsOf } from './words.js';
 import { lookNow } from './live.js';
 import { advice, plannedAt, remindAt } from './pick.js';
-import { riding } from './waiting.js';
+import { riding, rodeOn } from './waiting.js';
 
 const ID = 'leave', LOOK_MS = 5000, BUZZ = [0, 400, 200, 400];
 Notifications.setNotificationHandler({ handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }) });
@@ -34,7 +34,7 @@ const saying = (bus, stop, at, title) => ({ title, body: `${stop.name}: ${bus ? 
 function check() {
   if (!getPrefs().alert || !isAwake() || !signedIn() || riding()) return; // who is on a bus need not leave for one
   const { bus, stop, walk, tooFar } = lookNow();
-  if (!bus || tooFar || !usual(bus) || !right(bus.trip?.direction)) return;
+  if (!bus || rodeOn(bus.trip?.id) || tooFar || !usual(bus) || !right(bus.trip?.direction)) return;
   const a = advice(bus.eta.seconds, walk), key = `${bus.trip?.id ?? bus.busId}-${stop.id}`;
   if (!a.go || safe.get('told') === key) return;
   safe.set('told', key);
@@ -56,7 +56,7 @@ function leave() {
   if (!stop || tooFar) return;
   let at = null, content;
   const key = bus && `${bus.trip?.id ?? bus.busId}-${stop.id}`;
-  if (bus && usual(bus) && right(bus.trip?.direction) && safe.get('told') !== key) {
+  if (bus && !rodeOn(bus.trip?.id) && usual(bus) && right(bus.trip?.direction) && safe.get('told') !== key) {
     at = remindAt(bus.eta.seconds, walk);
     content = saying(bus.name, stop, Date.now() + bus.eta.seconds * 1000, words().sayNow);
   }

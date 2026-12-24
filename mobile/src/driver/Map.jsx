@@ -81,8 +81,8 @@ function TheMap() {
         <Line id="route" data={whole_} paint={{ 'line-color': color, 'line-width': wide(6) }} />
         <Line id="done" data={done} paint={{ 'line-color': c.dark ? '#6b6b6b' : '#b9bfcc', 'line-width': wide(6) }} />
         <Line id="trail" data={driven} paint={{ 'line-color': c.go, 'line-width': wide(2.5), 'line-opacity': 0.9 }} />
-        <Line id="back" data={back} paint={{ 'line-color': c.sos, 'line-width': 4, 'line-dasharray': [1, 1.6] }} />
-        <Line id="drawn" data={drawnLine} paint={{ 'line-color': '#d946ef', 'line-width': wide(5), 'line-dasharray': [2, 1.5] }} />
+        <Line id="back" data={back} paint={{ 'line-color': c.sos, 'line-width': 4 }} />
+        <Line id="drawn" data={drawnLine} paint={{ 'line-color': '#d946ef', 'line-width': wide(5) }} />
         {stops.map((s, i) => room.has(`p${s.id}`) && (
           <Marker key={s.id} id={`stop-${s.id}`} lngLat={[s.lng, s.lat]}><View collapsable={false} accessibilityLabel={s.name} style={{ width: 24, height: 24, borderRadius: 12, borderWidth: 3, borderColor: s === goal ? c.go : passed.has(s.id) ? '#a5a5a5' : '#1a1a1a', backgroundColor: passed.has(s.id) ? '#dcdcdc' : '#fff', alignItems: 'center', justifyContent: 'center' }}>{passed.has(s.id) ? <Icon name="check" size={13} c="#5c5c5c" /> : <T size={11} w={800} c="#1a1a1a" maxFontSizeMultiplier={1}>{t.n(i + 1)}</T>}</View></Marker>
         ))}

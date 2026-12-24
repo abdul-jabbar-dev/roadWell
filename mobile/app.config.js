@@ -9,14 +9,14 @@ const lanServer = (process.env.EXPO_PUBLIC_SERVER_URL ?? '').startsWith('http://
 export default {
   name,
   slug,
-  version: '1.0.0',
+  version: rider ? '1.0.0' : '1.0.1',
   platforms: ['android'],
   orientation: 'portrait',
   icon: `${own}/icon.png`,
   userInterfaceStyle: 'automatic',
   android: {
     package: rider ? 'app.routewell.rider' : 'app.routewell.driver',
-    versionCode: 1,
+    versionCode: rider ? 1 : 2, // one more for every release: phones only update to a higher one
     allowBackup: false, // the login must not end up in cloud backups
     adaptiveIcon: { foregroundImage: `${own}/adaptive.png`, monochromeImage: `${own}/mono.png`, backgroundColor: colour },
     // "Time to leave" has to ring on the minute, also with the app closed.

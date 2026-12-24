@@ -16,6 +16,7 @@ OfflineManager.setMaximumAmbientCacheSize(30_000_000).catch(() => {}); // pieces
 const NONE = [], ROUND = { 'line-cap': 'round', 'line-join': 'round' };
 export const wide = (n) => ['interpolate', ['linear'], ['zoom'], 11, n * 0.6, 17, n * 1.5];
 export const line_ = (points) => ({ type: 'FeatureCollection', features: points?.length > 1 ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: points.map(([lat, lng]) => [lng, lat]) } }] : [] });
+/** Never with 'line-dasharray': the map library for Android does not draw such a line at all. */
 export const Line = ({ id, data, paint }) => <GeoJSONSource id={id} data={data} tolerance={0.1} maxzoom={20}><Layer id={`${id}-line`} type="line" layout={ROUND} paint={paint} /></GeoJSONSource>;
 
 /** Drives to each new position along the road, instead of jumping there. */

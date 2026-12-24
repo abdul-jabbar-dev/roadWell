@@ -89,7 +89,7 @@ function StopCard({ v, onChange, onWalk }) {
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><View style={{ flex: 1 }}>{after ? <Hint>{t.afterThat}: {after.name}, {until(t, after.eta.seconds)}</Hint> : null}</View><Btn small kind="quiet" icon="share-variant" label={t.share} onPress={share} style={{ paddingHorizontal: 4 }} /></View>
         </>
       ) : (
-        <View style={{ gap: 2 }}>{planned ? <><Hint>{t.noBus}. {t.planned}:</Hint><T size={30} w={800}>{t.at(planned.at)}</T>{planned.route ? <Hint>{planned.route}</Hint> : null}</> : <T w={600}>{t.noMore}</T>}</View>
+        <View style={{ gap: 2 }}>{planned ? <><Hint>{t.noBus}{t.stopMark} {t.planned}:</Hint><T size={30} w={800}>{t.at(planned.at)}</T>{planned.route ? <Hint>{planned.route}</Hint> : null}</> : <T w={600}>{t.noMore}</T>}</View>
       )}
 
       <View style={{ borderTopWidth: 1, borderColor: c.line, marginHorizontal: -14 }}>

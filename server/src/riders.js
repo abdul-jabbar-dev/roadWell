@@ -17,6 +17,7 @@ const MOVING_MS = 30_000, STILL_MS = 60_000;
 const READINGS = 4, GAP_MS = 20_000;   // so many places in that time, and no longer pause between them
 const LEAVE_M = 100, LEAVE_MS = 30_000; // so far from the bus for so long: got off
 const QUIET_MS = 3 * 60_000;           // no place for this long: the phone is off or the app closed
+const OLD_MS = 10_000;                 // a bus that was last heard of this long ago is somewhere else by now
 const RIDE_QUIET_MS = 60 * 60_000;     // on a bus the phone is often in a pocket: that is no reason to be off it
 const TOO_FAR_M = 700;                 // "I am on this bus" from here cannot be true
 export const MISSED_MS = 5 * 60_000;   // after "I am not on this bus", that bus does not count this person for this long
@@ -73,7 +74,7 @@ const off = (r, now, wants = false) => Object.assign(r, { state: 'waiting', busI
 function riding(r, fix, buses, now) {
   const bus = buses.find((b) => b.busId === r.busId);
   if (bus?.trip?.id !== r.tripId) return off(r, now); // the trip is over
-  if (!rideable(bus) || fix.accuracy > ROUGH_M) return r; // no signal of one of the two says nothing
+  if (!rideable(bus) || now - (bus.ts ?? now) > OLD_MS || fix.accuracy > ROUGH_M) return r; // no signal of one of the two says nothing
   const gone = haversine(fix, bus) > LEAVE_M + slack(bus, now), drove = haversine(r.from, bus) >= DRIVEN_M;
   if (!gone) { r.far = null; if (drove) r.sure = true; return r; }
   r.far ??= { since: now, n: 0 };

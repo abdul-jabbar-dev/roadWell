@@ -14,6 +14,7 @@ import { going, until } from './BusCard.jsx';
 import { find, standAt, useHere } from './here.js';
 import { chooseStop, goTo, nav, useLook } from './live.js';
 import { samePlace } from './pick.js';
+import { useWaiting } from './waiting.js';
 
 const TAP_PX = 30, MANY = 25, STOPS_ZOOM = 12.5;
 const geo = (points, props) => ({ type: 'Feature', properties: props, geometry: { type: 'LineString', coordinates: points.map(([a, b]) => [b, a]) } });
@@ -23,7 +24,7 @@ export default function MapPage() { const c = useColors(), on = useAwakeScreen()
 
 function TheMap() {
   const t = useWords(), c = useColors(), inset = useSafeAreaInsets(), camera = useRef(null), v = useLook(), here = useHere();
-  const base = useLive((s) => s.me?.org?.base), linked = useLive((s) => s.linked), focus = nav.use((s) => s.focus), picking = nav.use((s) => s.picking);
+  const ride = useWaiting((s) => !!s.ride), base = useLive((s) => s.me?.org?.base), linked = useLive((s) => s.linked), focus = nav.use((s) => s.focus), picking = nav.use((s) => s.picking);
   const [seen, setSeen] = useState({ zoom: 13, bearing: 0, pitch: 0, box: null }), [state, setState] = useState('loading'), [tapped, setTapped] = useState(null); // tapped: { stop } or { bus: id }
 
   // The one that matters: what was asked for, else the chosen route, else the one of my stop, else the nearest.
@@ -32,7 +33,7 @@ function TheMap() {
   const strong = useMemo(() => all_(main.map((l) => [l, pathOf(l)]).filter(([, p]) => p.length > 1).map(([l, p]) => geo(p, { color: l.color ?? '#5666b0', edge: darker(l.color ?? '#5666b0') }))), [main]);
   const weak = useMemo(() => all_(others.map((l) => [l, pathOf(l)]).filter(([, p]) => p.length > 1).map(([l, p]) => geo(p, { color: l.color ?? '#5666b0' }))), [others]);
   const dots = useMemo(() => all_(others.flatMap((l) => l.stops).map((s) => ({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [s.lng, s.lat] } }))), [others]);
-  const walk = useMemo(() => line_(v.here && v.walkTo && metres(v.here, v.walkTo) < 3000 ? [[v.here.lat, v.here.lng], [v.walkTo.lat, v.walkTo.lng]] : null), [v.here, v.walkTo?.lat, v.walkTo?.lng]); // eslint-disable-line
+  const walk = useMemo(() => line_(v.here && v.walkTo && !ride && metres(v.here, v.walkTo) < 3000 ? [[v.here.lat, v.here.lng], [v.walkTo.lat, v.walkTo.lng]] : null), [v.here, v.walkTo?.lat, v.walkTo?.lng, ride]); // eslint-disable-line
 
   const inBox = (p) => !seen.box || (p.lng >= seen.box[0] && p.lng <= seen.box[2] && p.lat >= seen.box[1] && p.lat <= seen.box[3]);
   const buses = v.list.filter((b) => b.lat != null && !b.waiting && (usual(b) || b.trip) && inBox(b));
@@ -81,7 +82,7 @@ function TheMap() {
         <GeoJSONSource id="dots" data={dots}><Layer id="dots-circle" type="circle" minzoom={STOPS_ZOOM} paint={{ 'circle-radius': 4, 'circle-color': c.dark ? '#262626' : '#ffffff', 'circle-stroke-width': 2, 'circle-stroke-color': c.dark ? '#8a8a8a' : '#6b6b6b' }} /></GeoJSONSource>
         <Line id="edge" data={strong} paint={{ 'line-color': c.dark ? '#00000080' : ['get', 'edge'], 'line-width': wide(9) }} />
         <Line id="strong" data={strong} paint={{ 'line-color': ['get', 'color'], 'line-width': wide(5.5) }} />
-        <Line id="walk" data={walk} paint={{ 'line-color': c.dark ? '#dcdcdc' : '#1a1a1a', 'line-width': 4, 'line-dasharray': [1, 2.2] }} />
+        <Line id="walk" data={walk} paint={{ 'line-color': '#2f6fe0', 'line-width': 4, 'line-opacity': 0.8 }} />
         {stops.map((s) => (s === own || room.has(`p${s.id}`)) && (
           <Marker key={s.id} id={`stop-${s.id}`} lngLat={[s.lng, s.lat]} onPress={() => !picking && setTapped({ stop: s })}><View collapsable={false} accessibilityLabel={s.name} style={{ width: s === own ? 28 : 18, height: s === own ? 28 : 18, borderRadius: 14, borderWidth: s === own ? 3 : 4, borderColor: s === own ? '#1a1a1a' : darker(color), backgroundColor: s === own ? '#f5b31b' : '#fff', alignItems: 'center', justifyContent: 'center' }}>{s === own && <Icon name="human-greeting-variant" size={16} c="#1a1a1a" />}</View></Marker>
         ))}

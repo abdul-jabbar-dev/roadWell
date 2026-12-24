@@ -13,7 +13,9 @@ const store = createStore({ state: 'off', at: null });
 export const useHere = store.use;
 export const hereNow = store.get;
 
-let watch = null, turn = 0;
+let watch = null, turn = 0, heard = 0;
+/** Is the place still being told? A phone that lies still says the same again and again; one without GPS says nothing. */
+export const fresh = () => Date.now() - heard < 15_000;
 /** Small jumps of a phone that lies still are left out, unless the new position is much surer. */
 export function better(old, now) {
   if (!old || old.manual) return true;
@@ -21,10 +23,11 @@ export function better(old, now) {
   if (now.ts - old.ts > OLD_MS * 4) return true;
   return metres(old, now) > Math.max(STEP_M, Math.min(now.accuracy, 40) / 2) || now.accuracy < old.accuracy * 0.6;
 }
-function take(p) {
+function take(p, last = false) {
   const { latitude: lat, longitude: lng, accuracy } = p?.coords ?? {};
   if (lat == null || (lat === 0 && lng === 0)) return;
   const now = { lat, lng, accuracy: accuracy ?? 999, ts: p.timestamp || Date.now() };
+  if (!last) heard = Date.now(); // not by the time of the reading: the clock of the phone may be wrong
   if (store.get().at?.manual) return;
   if (better(store.get().at, now)) store.set({ at: now, state: 'on' }); else store.set({ state: 'on' });
 }
@@ -45,8 +48,8 @@ export async function find(ask = false) {
   if (!on) { store.set({ state: 'closed', at: null }); return; }
   if (!store.get().at) store.set({ state: 'finding' });
   watch?.remove(); watch = null;
-  Location.getLastKnownPositionAsync({ maxAge: 10 * 60_000, requiredAccuracy: 200 }).then((p) => p && !gone() && !store.get().at && take(p), () => {}); // at once, until the right one is there
-  const w = await Location.watchPositionAsync({ accuracy: Location.Accuracy.High, distanceInterval: STEP_M, timeInterval: EVERY_MS }, take).catch(() => null);
+  Location.getLastKnownPositionAsync({ maxAge: 10 * 60_000, requiredAccuracy: 200 }).then((p) => p && !gone() && !store.get().at && take(p, true), () => {}); // at once, until the right one is there
+  const w = await Location.watchPositionAsync({ accuracy: Location.Accuracy.High, distanceInterval: 0, timeInterval: EVERY_MS }, (p) => take(p)).catch(() => null);
   if (gone()) { w?.remove(); return; }
   watch = w;
   if (!w) store.set({ state: 'closed' });

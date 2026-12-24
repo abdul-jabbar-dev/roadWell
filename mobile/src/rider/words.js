@@ -70,6 +70,7 @@ addWords({
   afterThat: ['এর পরে', 'After that', 'इसके बाद'],
   share: ['সময়টা জানান', 'Share the time', 'समय बताएँ'],
   shareText: ['পৌঁছাবে', 'arrives', 'पहुँचेगी'],
+  stopMark: ['।', '.', '।'],
   noBus: ['এখন কোনো বাস আসছে না', 'No bus on the way yet', 'अभी कोई बस नहीं आ रही'],
   planned: ['পরের বাস', 'Next planned', 'अगली बस'],
   noMore: ['আজ এই স্টপে আর বাস নেই।', 'No more buses to this stop today.', 'आज इस स्टॉप पर और बस नहीं।'],
