@@ -133,3 +133,20 @@ test('riders and parcels come in the order of the stops', () => {
   const p = sortParcels([{ id: 1, status: 'on_trip', dropoff: 'airport', tripId: 1 }, { id: 2, status: 'on_trip', dropoff: 'Tongi ', tripId: 1 }, { id: 3, status: 'delivered', tripId: 1, cashTaken: 50 }, { id: 4, status: 'failed', tripId: 1 }], stops);
   assert.deepEqual([p.left.map((x) => x.id), p.failed.length, p.done, p.cash], [[2, 1], 1, 1, 50]);
 });
+
+test('a speed no vehicle drives is not kept, so one GPS jump never becomes the top speed', () => {
+  const f = createFilter();
+  assert.equal(f.take(at({ speed: 45 })).fix.speed, null); // 162 km/h from the phone
+  assert.equal(f.take(at({ ts: 12_000, lat: 23.80018, speed: 12 })).fix.speed, 12);
+});
+test('a city jump that only the two error radii together could explain is a jump', () => {
+  const f = createFilter(); f.take(at({ accuracy: 45 }));
+  assert.equal(f.take(at({ ts: 12_000, lat: 23.8012, accuracy: 45 })).why, 'jump'); // 133 m in 2 s: 240 km/h
+});
+test('when the phone clock is set back, the trip goes on and positions are sent again', () => {
+  const f = createFilter(); const first = f.take(at({ ts: 3_600_000 })).fix;
+  const back = f.take(at({ ts: 10_000, lat: 23.8001 }));
+  assert.ok(back.fix && back.clock, 'not "old" for ever');
+  assert.ok(f.take(at({ ts: 12_000, lat: 23.8002 })).fix);
+  assert.equal(due(back.fix, first), true);
+});
