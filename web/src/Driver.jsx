@@ -40,7 +40,7 @@ const BackgroundGeolocation = native ? registerPlugin('BackgroundGeolocation') :
 function SkipStop({ t, stop, after, onSkip }) {
   const [asking, setAsking] = useState(false);
   return asking
-    ? <div className="go-sure" role="group" aria-label={t.skipSure}><strong>{t.skipSure}: {stop.name}</strong><p className="go-hint">{t.skipMore}: {after.name}</p><div><button className="go-button" onClick={onSkip}>{t.skipYes}</button><button className="go-button plain" autoFocus onClick={() => setAsking(false)}>{t.skipNo}</button></div></div>
+    ? <div className="go-sure" role="group" aria-label={t.skipSure}><strong>{t.skipSure}: {stop.name}</strong><p className="go-hint">{t.skipMore}: {after.name}</p><div><button className="go-button plain" autoFocus onClick={() => setAsking(false)}>{t.skipNo}</button><button className="go-button" onClick={onSkip}>{t.skipYes}</button></div></div>
     : <button className="go-button plain small" onClick={() => setAsking(true)}>⏭ {t.skip}: {stop.name}</button>;
 }
 
@@ -393,7 +393,7 @@ export default function Driver({ focus, covered }) {
         </div>
 
         {sharing && <div className="dr-end">{asking
-          ? <div className="go-sure" role="group" aria-label={t.sure}><strong>{t.sure}</strong>{toGive > 0 && <p className="go-hint">📦 {n(toGive)} {t.leftParcels}</p>}<div><button className="go-button stop" onClick={() => stop()}>{t.yes}</button><button className="go-button plain" autoFocus onClick={() => setAsking(false)}>{t.no}</button></div></div>
+          ? <div className="go-sure" role="group" aria-label={t.sure}><strong>{t.sure}</strong>{toGive > 0 && <p className="go-hint">📦 {n(toGive)} {t.leftParcels}</p>}<div><button className="go-button plain" autoFocus onClick={() => setAsking(false)}>{t.no}</button><button className="go-button stop" onClick={() => stop()}>{t.yes}</button></div></div>
           : <button className="go-button stop" onClick={() => setAsking(true)}>{t.end}</button>}</div>}
       </aside>
 

@@ -26,7 +26,8 @@ export const account = (path, options) => (options?.picture ? picture(`/driver/$
 /** `news(trip ids)`: something that changes when their parcels do. `connected`: it will be told. `send`: how this driver talks to the server; always the same function. */
 export function useParcels(tripId, stops, news, connected, send) {
   const [all, setAll] = useState([]);
-  const load = useCallback(() => send('parcels').then(setAll).catch(() => {}), [send]); // the next message or reconnect asks again
+  const [loaded, setLoaded] = useState(null); // null while the first answer is awaited, false when it failed, true once a list came
+  const load = useCallback(() => send('parcels').then((list) => { setAll(list); setLoaded(true); }).catch(() => setLoaded((was) => was || false)), [send]); // the next message or reconnect asks again
   const mine = news([...new Set([tripId, ...all.map((p) => p.tripId)])].filter(Boolean).sort());
   useEffect(() => { load(); }, [load, mine, tripId, connected]);
   // Shown at once. The server tells everybody that the parcel changed, and then the list is asked for; without that message we ask now.
@@ -34,11 +35,11 @@ export function useParcels(tripId, stops, news, connected, send) {
   const place = (p) => { const i = stops.findIndex((s) => same(s.name, p.dropoff)); return i < 0 ? stops.length : i; };
   const left = all.filter((p) => p.status === 'on_trip').sort((a, b) => place(a) - place(b) || a.id - b.id), failed = all.filter((p) => p.status === 'failed');
   const trips = new Set([...left, ...failed].map((p) => p.tripId)); // the count goes on after the trip, until its last parcel is gone
-  return { left, failed, done: all.filter((p) => p.status === 'delivered' && (p.now || trips.has(p.tripId))).length, cash: all.reduce((sum, p) => sum + (p.status === 'delivered' ? p.cashTaken ?? 0 : 0), 0), load, settle, send };
+  return { left, failed, done: all.filter((p) => p.status === 'delivered' && (p.now || trips.has(p.tripId))).length, cash: all.reduce((sum, p) => sum + (p.status === 'delivered' ? p.cashTaken ?? 0 : 0), 0), loaded, load, settle, send };
 }
 
 export default function DriverParcels({ mine, stops, next, t, lang }) {
-  const { left, failed, done, cash, load, settle, send } = mine;
+  const { left, failed, done, cash, loaded, load, settle, send } = mine;
   const [open, setOpen] = useState(null); // the card that is open; at first the one on top
   const [giving, setGiving] = useState(null);
   const [counting, setCounting] = useState(null);
@@ -49,7 +50,9 @@ export default function DriverParcels({ mine, stops, next, t, lang }) {
     <>
       {cash > 0 && <section className="dr-card dr-cash"><span>💵 {t.cash}<small>{t.cashMore}</small></span><strong>{takaIn(lang, cash)}</strong></section>}
       {total > 0 && <div className="dr-progress"><strong>{n(done)} / {n(total)}</strong> {t.delivered}<progress value={done} max={total} /></div>}
-      {!total && <section className="dr-card dr-empty"><strong>{t.noParcels}</strong><span>{t.noParcelsMore}</span></section>}
+      {!total && loaded === null && <section className="dr-card dr-empty"><strong>{t.parcelsLoading}</strong></section>}
+      {!total && loaded === false && <section className="dr-card dr-empty" role="alert"><strong>{t.parcelsFailed}</strong><span>{t.parcelsFailedMore}</span></section>}
+      {!total && loaded === true && <section className="dr-card dr-empty"><strong>{t.noParcels}</strong><span>{t.noParcelsMore}</span></section>}
       {total > 0 && !left.length && !failed.length && <section className="dr-card dr-empty good"><strong>✓ {t.allDone}</strong></section>}
       {left.map(card)}
       {failed.length > 0 && <h3 className="dr-head">✕ {t.failedOnes}</h3>}
