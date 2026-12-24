@@ -5,19 +5,18 @@ import { useFonts } from 'expo-font';
 import { SafeAreaProvider, SafeAreaView, initialWindowMetrics } from 'react-native-safe-area-context';
 import { savedUser, logout } from './api.js';
 import { installErrorReporting, reportError } from './errorLog.js';
-import { isRider } from './which.js';
 
 installErrorReporting();
 import { FONTS, Text } from './Text.jsx';
 import { Button } from './ui.jsx';
 import Login from './Login.jsx';
+import Rider from './rider/Rider.jsx';
 import { c, useTheme } from './theme.js';
 import { t } from './i18n.js';
-import { useLang } from './useLang.js';
 
-const Home = isRider ? require('./rider/Rider.jsx').default : require('./Driver.jsx').default;
+// The rider app. The driver app is in src/driver.
 
-/** One broken screen must not close the whole app. A driver's location sharing goes on in the meantime. */
+/** One broken screen must not close the whole app. */
 class Guard extends Component {
   state = { broken: false };
   static getDerivedStateFromError() { return { broken: true }; }
@@ -35,7 +34,6 @@ class Guard extends Component {
 }
 
 export default function App() {
-  useLang(); // the login page and the error page change with the language
   const { dark } = useTheme();
   const [user, setUser] = useState(savedUser);
   const [loaded, failed] = useFonts(FONTS);
@@ -45,7 +43,7 @@ export default function App() {
       <StatusBar style={dark ? 'light' : 'dark'} />
       <SafeAreaView style={{ flex: 1, backgroundColor: c.card }}>
         <Guard>
-          {user ? <Home user={user} onLogout={async () => { await logout(); setUser(null); }} /> : <View style={{ flex: 1, backgroundColor: c.bg }}><Login onDone={setUser} /></View>}
+          {user ? <Rider user={user} onLogout={async () => { await logout(); setUser(null); }} /> : <View style={{ flex: 1, backgroundColor: c.bg }}><Login onDone={setUser} /></View>}
         </Guard>
       </SafeAreaView>
     </SafeAreaProvider>

@@ -7,10 +7,8 @@ import { serverUrl } from './server.js';
 import { Button, Notice } from './ui.jsx';
 import { c, themed } from './theme.js';
 import { t } from './i18n.js';
-import { chooseLang, useLang } from './useLang.js';
 
 export default function Login({ onDone }) {
-  const lang = useLang();
   const [name, setName] = useState('');
   const [joining, setJoining] = useState(false); // making a new account
   const [email, setEmail] = useState('');
@@ -40,7 +38,6 @@ export default function Login({ onDone }) {
         </View>
         {!!error && <Notice>{t(error)}</Notice>}
         <Button title={joining ? t('Create account') : t('Log in')} onPress={submit} busy={busy} />
-        {!isRider && <Button kind="ghost" title={lang === 'bn' ? 'English' : 'বাংলা'} onPress={() => chooseLang(lang === 'bn' ? 'en' : 'bn')} />}
         {isRider && <Button kind="ghost" title={joining ? 'I have an account · Log in' : 'New here? Create an account'} onPress={() => { setJoining(!joining); setError(''); }} />}
       </ScrollView>
     </KeyboardAvoidingView>

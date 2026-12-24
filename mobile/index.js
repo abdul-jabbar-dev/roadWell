@@ -1,8 +1,6 @@
-import { registerRootComponent } from 'expo';
-import { isRider } from './src/which.js';
-
-// The driver app must define its background task before anything else. The rider app has none.
-if (!isRider) require('./src/tracking.js');
-const App = require('./src/App.jsx').default;
-
-registerRootComponent(App);
+// Two apps from one project: the driver app, and the rider app when it is built with EXPO_PUBLIC_APP=rider.
+// The name is written out here, so that only the code of one of them ends up in the bundle.
+if (process.env.EXPO_PUBLIC_APP === 'rider') {
+  const { registerRootComponent } = require('expo');
+  registerRootComponent(require('./src/App.jsx').default);
+} else require('./src/driver/start.js');

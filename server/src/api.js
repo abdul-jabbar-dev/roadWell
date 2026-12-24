@@ -11,6 +11,7 @@ import { snapshot, busForDriver, busFor, reload, estimate, activeTrip, resetBus,
 import { setWaiting, waitingAt } from './waiting.js';
 import * as riders from './riders.js';
 import { sync, live, MAX_ITEMS } from './sync.js';
+import { exchange } from './contact.js';
 import { roadPath, roadSoon, isCurrent, withVia, waypoints, cachedRoad } from './roads.js';
 import { haversine } from './geo.js';
 import { addLog } from './logs.js';
@@ -831,11 +832,11 @@ api.get('/riders', anyUser, (req, res) => {
 });
 
 api.post('/driver/sync', requireAuth(['driver']), async (req, res) => {
-  const d = parse(z.object({ sentAt: z.number(), items: z.array(z.any()).max(MAX_ITEMS) }), req.body, res);
+  const d = parse(z.object({ sentAt: z.number(), items: z.array(z.any()).max(MAX_ITEMS), seen: z.array(z.number()).max(50).optional() }), req.body, res);
   if (!d) return;
   const { views, trip } = await sync(req.user.id, d.items, d.sentAt);
   views.forEach(busUpdate);
-  res.json({ ok: true, trip });
+  res.json({ ok: true, trip, ...(d.seen && { messages: exchange(req.user.id, d.seen) }) }); // the app has no socket while its screen is off
 });
 
 api.post('/driver/live', requireAuth(['driver']), rateLimit({ windowMs: 1000, limit: 3, keyGenerator: (r) => String(r.user?.id ?? r.ip) }), async (req, res) => {

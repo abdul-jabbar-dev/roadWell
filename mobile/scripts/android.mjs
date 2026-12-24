@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Build, install and open one UniBus app on one phone.
+// Build, install and open one app on one phone.
 //
 //   npm run android -- -dr                 driver app, the only connected phone
 //   npm run android -- -st                 student app, the only connected phone
@@ -16,7 +16,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const androidDir = join(here, '..', 'android');
 
 const APPS = {
-  dr: { name: 'driver', pkg: 'bd.unibus.driver', gradleArgs: [] },
+  dr: { name: 'driver', pkg: 'app.routewell.driver', gradleArgs: [] },
   st: { name: 'student', pkg: 'bd.unibus.student', gradleArgs: ['-PunibusApp=student'] },
 };
 

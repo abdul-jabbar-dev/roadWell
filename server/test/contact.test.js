@@ -166,6 +166,20 @@ test('message to a phone without internet waits for it, and only the newest poke
   assert.equal((await ok('GET', `/admin/trips/${S.trip1}/messages`, T.desk)).filter((m) => m.seenAt).length, 1, 'only the driver it is for confirms');
 });
 
+test('the app of a driver, with its screen off, gets them with the answer to its positions', async () => {
+  S.d1.s.close();
+  await ok('POST', `/admin/trips/${S.trip1}/messages`, T.desk, { text: 'Take the other road' });
+  const sync = (more) => ok('POST', '/driver/sync', T.driver1, { sentAt: Date.now(), items: [], ...more });
+  assert.equal((await sync()).messages, undefined, 'an older app did not ask');
+  const got = (await sync({ seen: [] })).messages, m = got.find((x) => x.text === 'Take the other road');
+  assert.ok(m);
+  assert.ok((await sync({ seen: [] })).messages.some((x) => x.id === m.id), 'not confirmed yet, so it comes again');
+  assert.ok(!(await sync({ seen: got.map((x) => x.id) })).messages.some((x) => x.id === m.id));
+  assert.ok((await ok('GET', `/admin/trips/${S.trip1}/messages`, T.desk)).find((x) => x.id === m.id).seenAt);
+  assert.equal((await call('POST', '/driver/sync', T.driver1, { sentAt: Date.now(), items: [], seen: ['x'] })).status, 400);
+  S.d1 = await listen(T.driver1); // the tests after this one drive on
+});
+
 test('who may not: other branches, other organizations, riders and drivers', async () => {
   const p = `/admin/trips/${S.trip1}/messages`;
   for (const who of ['southdesk', 'watcher', 'other']) for (const method of ['POST', 'GET']) await no(404, method, p, T[who], method === 'POST' ? { text: 'Hi' } : undefined);
