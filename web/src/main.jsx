@@ -28,11 +28,23 @@ const sendWebLog = (message, detail) => {
 window.addEventListener('error', (e) => sendWebLog(e.message, e.error?.stack || `${e.filename}:${e.lineno}`));
 window.addEventListener('unhandledrejection', (e) => sendWebLog(e.reason?.message || String(e.reason), e.reason?.stack || ''));
 
+// A tab that was open while a new version went live asks for files of the old one, which are gone: it loads the new version
+// once by itself instead of showing an error. Once in a minute at most, so a real fault cannot make it reload for ever.
+const OLD_FILES = /dynamically imported module|Importing a module script failed|error loading dynamically imported module|Unable to preload CSS/i;
+const RELOADED = 'routewell.reloadedAt';
+function freshVersion() {
+  if (Date.now() - Number(sessionStorage.getItem(RELOADED) || 0) < 60_000) return false;
+  sessionStorage.setItem(RELOADED, String(Date.now()));
+  window.location.reload();
+  return true;
+}
+window.addEventListener('vite:preloadError', (e) => { if (freshVersion()) e.preventDefault(); });
+
 /** A mistake in one screen shows this instead of an empty page. React reports the error itself, so it still reaches the log. */
 class Safe extends React.Component {
   state = { broken: false };
   static getDerivedStateFromError() { return { broken: true }; }
-  componentDidCatch(e) { sendWebLog(e?.message, e?.stack); }
+  componentDidCatch(e) { if (OLD_FILES.test(e?.message ?? '') && freshVersion()) return; sendWebLog(e?.message, e?.stack); }
   render() {
     return this.state.broken
       ? <div className="login"><div className="card"><strong>Something went wrong on this screen.</strong><p className="muted">We have been told about it. Your trips keep running.</p><button onClick={() => { if (!token) window.location.hash = ''; window.location.reload(); }}>Start again</button></div></div>

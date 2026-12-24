@@ -702,3 +702,9 @@ END $$;
 
 -- A customer from before there was billing gets its trial now.
 UPDATE organizations SET trial_until = (EXTRACT(EPOCH FROM now()) * 1000)::BIGINT + 2592000000 WHERE trial_until = 0;
+
+-- Dec 2026: who made a schedule; a driver's own number for trips beside the fixed one; when a cost was changed afterwards.
+ALTER TABLE trip_plans ADD COLUMN IF NOT EXISTS created_by BIGINT REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS trip_phone TEXT;
+ALTER TABLE fuel_logs ADD COLUMN IF NOT EXISTS changed_at BIGINT;
+ALTER TABLE trip_costs ADD COLUMN IF NOT EXISTS changed_at BIGINT;

@@ -20,6 +20,7 @@ export function declutter(items, view) {
   const free = (b) => taken.every((t) => Math.abs(t.x - b.x) * 2 >= t.w + b.w || Math.abs(t.y - b.y) * 2 >= t.h + b.h);
   for (const it of items) {
     const [x, y] = place(it, view);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) continue; // a stop without a place, or no view yet: it would block every other
     const spots = it.gap ? [['below', y + it.gap + it.h / 2], ['above', y - it.gap - it.h / 2]] : [['on', y]];
     const spot = spots.find(([, sy]) => it.must || free({ x, y: sy, w: it.w, h: it.h }));
     if (!spot) continue;
@@ -28,4 +29,4 @@ export function declutter(items, view) {
   }
   return shown;
 }
-export const nameWidth = (text) => Math.min(170, text.length * 7 + 20);
+export const nameWidth = (text) => Math.min(170, (text?.length ?? 0) * 7 + 20); // a stop or vehicle without a name still gets its place

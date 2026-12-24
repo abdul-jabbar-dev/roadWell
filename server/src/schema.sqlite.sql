@@ -51,6 +51,7 @@ CREATE TABLE IF NOT EXISTS vendors (
 -- org_id NULL: signed up but joined nobody yet, or the superadmin (us).
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
+  trip_phone TEXT,                          -- a driver's number for trips; NULL: the fixed one
   org_id INTEGER REFERENCES organizations(id) ON DELETE CASCADE,
   status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','pending')), -- pending: an admin has not let them in yet
   name TEXT NOT NULL,
@@ -414,6 +415,7 @@ CREATE INDEX IF NOT EXISTS idx_notices_org ON notices(org_id, created_at);
 -- a trip keeps its bus and driver busy, a planned run does not.
 CREATE TABLE IF NOT EXISTS trip_plans (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
+  created_by INTEGER REFERENCES users(id) ON DELETE SET NULL, -- who made it
   org_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
   branch_id INTEGER REFERENCES branches(id) ON DELETE SET NULL,
   route_id INTEGER NOT NULL REFERENCES routes(id) ON DELETE CASCADE,
@@ -464,6 +466,7 @@ CREATE INDEX IF NOT EXISTS idx_shifts_org ON shifts(org_id);
 
 CREATE TABLE IF NOT EXISTS fuel_logs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
+  changed_at INTEGER,
   org_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
   bus_id INTEGER NOT NULL REFERENCES buses(id) ON DELETE CASCADE,
   litres REAL NOT NULL CHECK (litres > 0),
@@ -479,6 +482,7 @@ CREATE INDEX IF NOT EXISTS idx_fuel_logs_org ON fuel_logs(org_id, at);
 CREATE INDEX IF NOT EXISTS idx_fuel_logs_bus ON fuel_logs(bus_id, at);
 CREATE TABLE IF NOT EXISTS trip_costs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
+  changed_at INTEGER,
   org_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
   bus_id INTEGER NOT NULL REFERENCES buses(id) ON DELETE CASCADE,
   kind TEXT NOT NULL CHECK (kind IN ('allowance','toll','case','maintenance','other')),

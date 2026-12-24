@@ -52,6 +52,18 @@ function etaAt(line, cum, stops, along, bus, at) {
 }
 const soonest = (list) => list.filter((x) => x.seconds != null).sort((a, b) => a.seconds - b.seconds)[0] ?? null;
 
+/** The key of a line in what is around: one for each route and direction. */
+export const keyOf = (l) => `${l.id ?? `trip${l.tripId}`}-${l.direction ?? 'incoming'}`;
+/** Where `at` is on one line: { routeId, tripId, key, stop: its nearest stop, point: the nearest point of its road, off: metres from it }. */
+export function lineHit(l, at) {
+  const r = roadOf(l);
+  if (r.path.length < 2 || !l.stops.length) return null;
+  const road = locate(r.path, r.cum, [at.lat, at.lng]), stop = l.stops.reduce((a, b) => (metres(at, b) < metres(at, a) ? b : a));
+  return { routeId: l.id ?? null, tripId: l.tripId ?? null, key: keyOf(l), stop, point: { lat: road.point[0], lng: road.point[1] }, off: road.off };
+}
+/** The line whose road passes nearest to `at`, not farther than `reach` metres; null when none does. */
+export const lineAt = (at, lines, reach) => lines.map((l) => lineHit(l, at)).filter((h) => h && h.off <= reach).sort((a, b) => a.off - b.off)[0] ?? null;
+
 /** `lines`: routes and running trips as drawn. Nearest first; one entry for each route and direction. */
 export function around(me, lines, buses, now = Date.now()) {
   const found = new Map();
@@ -59,7 +71,7 @@ export function around(me, lines, buses, now = Date.now()) {
     const on = l.stops.length ? placeOn(l, me) : null;
     if (!on) continue;
     const { path, cum, along, stop, road, walk } = on;
-    const key = `${l.id ?? `trip${l.tripId}`}-${l.direction ?? 'incoming'}`;
+    const key = keyOf(l);
     const entry = found.get(key) ?? {
       key, routeId: l.id, name: l.name, color: l.color, outgoing: l.direction === 'outgoing', stop, walk, roadWalk: Math.round(road.off), point: { lat: road.point[0], lng: road.point[1] },
       stopBuses: [], roadBuses: [], planned: null,
@@ -91,7 +103,7 @@ export function waitPoint(at, lines, buses, reach) {
     const road = locate(path, cum, [at.lat, at.lng]);
     if (road.off > reach || (best && best.off <= road.off)) continue;
     const stop = stopsLeft(l, bus).map((s) => [metres(s, at), s]).filter(([m]) => m <= Math.max(SAME_M, reach)).sort((a, b) => a[0] - b[0])[0]?.[1];
-    best = { off: road.off, tripId: l.tripId, line: l.name, stopId: stop?.id ?? null, name: stop?.name ?? null, lat: stop?.lat ?? road.point[0], lng: stop?.lng ?? road.point[1] };
+    best = { off: road.off, tripId: l.tripId, routeId: l.id ?? null, key: keyOf(l), line: l.name, stopId: stop?.id ?? null, name: stop?.name ?? null, lat: stop?.lat ?? road.point[0], lng: stop?.lng ?? road.point[1] };
   }
   return best;
 }
@@ -173,3 +185,33 @@ export function remindAt(eta, walk, now = Date.now()) {
 
 /** Is a running bus so near that I may be getting on it? Wide on purpose: the server is the one that decides. */
 export const besideBus = (at, buses) => at.accuracy <= 60 && buses.some((b) => metres(at, b) < 60 + Math.min(b.speed ?? 0, 30) * 4);
+
+// ---------- one day on the map ----------
+/** 2026-12-24, by the clock of the phone. */
+export const dayKey = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+/** Noon of the day `n` days from now: the same day whatever the clock says. */
+export const inDays = (n, now = Date.now()) => { const d = new Date(now); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + n); return d.getTime(); };
+/** The routes that run on a day, by its board: its trips and what its schedules still have. Null while there is no board. */
+export const routesOn = (board) => (board ? new Set([...(board.trips ?? []), ...(board.planned ?? [])].map((x) => x.routeId).filter((id) => id != null)) : null);
+/**
+ * The lines of a day. Today: the lines of now, without the routes that have nothing today (a running trip is always there).
+ * Another day: the routes of its trips and schedules, and the trips that go their own way. Nothing while its board is not there.
+ */
+export function linesOn(board, { lines, byId }, today) {
+  const runs = routesOn(board);
+  if (today) return runs ? lines.filter((l) => l.tripId || runs.has(l.id)) : lines;
+  if (!board) return [];
+  const found = new Map();
+  for (const x of board.trips ?? []) {
+    const r = !x.custom && byId?.get(x.routeId);
+    if (r) found.set(r.key, r); else if (x.stops?.length) found.set(`trip-${x.id}`, { key: `trip-${x.id}`, id: x.routeId, tripId: x.id, name: x.routeName, color: x.color, direction: x.direction, stops: x.stops, path: x.path ?? null });
+  }
+  for (const x of board.planned ?? []) { const r = byId?.get(x.routeId); if (r) found.set(r.key, r); }
+  return [...found.values()];
+}
+/** What comes to one place on a day: [{ key, name, bus, at, starts }], by time. `starts`: a schedule that has no trip yet, at its departure. */
+export function timesAt(board, ids, byId) {
+  const trips = (board?.trips ?? []).flatMap((x) => { const s = x.stops?.find((p) => ids.has(p.id)); return s ? [{ key: `t${x.id}`, name: x.routeName, bus: x.busName, at: s.at, starts: false }] : []; });
+  const later = (board?.planned ?? []).filter((x) => byId?.get(x.routeId)?.stops.some((s) => ids.has(s.id))).map((x) => ({ key: `p${x.key}`, name: x.routeName, bus: x.busName, at: x.startAt, starts: true }));
+  return [...trips, ...later].sort((a, b) => a.at - b.at);
+}

@@ -36,9 +36,19 @@ function clockOf(driverId, sentAt) {
   if (!Number.isFinite(sentAt)) return 0;
   const now = Date.now() - sentAt, best = clocks.get(driverId);
   if (best != null && now >= best && now - best < CLOCK_SET_MS) return best;
+  if (best != null && Math.abs(now - best) >= CLOCK_SET_MS) clockWasSet(driverId);
   if (clocks.size > 5000) clocks.clear();
   clocks.set(driverId, now);
   return now;
+}
+
+/**
+ * The phone's clock was set (back or forward). Its times before and after say nothing about each other any more: what was
+ * newest by the old clock is forgotten, so that the later positions are not all thrown away as 'older'.
+ */
+function clockWasSet(driverId) {
+  for (const [busId, s] of shown) if (s.driver === driverId) shown.delete(busId);
+  for (const t of trips.values()) if (t.driver === driverId) t.seen = 0;
 }
 
 const memoryOf = (trip) => trips.get(trip) ?? { seen: 0, kept: null, top: 0 };

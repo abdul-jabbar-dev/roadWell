@@ -9,6 +9,7 @@ import { pickBranch } from './branches.js';
 import { orgOf } from './orgs.js';
 import { billingOf } from './billing.js';
 import { activeTrip, tripOfDriver, onClosed, closeTrip, silentTrips, snapshot } from './tracking.js';
+import { overWhy } from './stale.js';
 import { rulesOf } from './rules.js';
 import { toOrg, dropUser, busUpdate } from './realtime.js';
 import { startTrip } from './api.js';
@@ -98,18 +99,20 @@ async function startRuns(now, told) {
 
 /**
  * A trip that nobody ended, or never began, keeps its bus and driver busy, and nothing planned for them can start. So it ends by
- * itself: soon when the next run waits for it, else after hours, because a phone without internet may still be on the road.
+ * itself once checks show that it is over: soon when the next run waits for it, else after one or two hours past its time.
  */
 async function endSilent(now) {
-  const quiet = silentTrips(now).filter((t) => t.over > (t.begun ? HOUR : HOUR / 2) && t.silent > (t.begun ? HOUR : 0));
-  if (!quiet.length) return;
+  const late = silentTrips(now).filter((t) => overWhy(t, true));
+  if (!late.length) return;
   const next = await all("SELECT bus_id, driver_id FROM planned_runs WHERE state = 'waiting' AND start_at <= ?", now + 5 * MIN);
-  for (const t of quiet) {
-    const long = t.over > (t.begun ? 6 * HOUR : 2 * HOUR) && t.silent > (t.begun ? 3 * HOUR : 0);
-    if (!long && !next.some((r) => r.bus_id === t.busId || r.driver_id === t.driverId)) continue;
-    busUpdate(closeTrip(t.busId, t.begun ? 'silent' : 'idle', now - t.silent));
+  for (const t of late) {
+    const why = overWhy(t, next.some((r) => r.bus_id === t.busId || r.driver_id === t.driverId));
+    if (!why) continue;
+    const at = now - (why === 'parked' ? t.stood : t.silent);
+    busUpdate(closeTrip(t.busId, why, at));
     toOrg(t.orgId, 'config:changed');
-    await note(officeOf(t.orgId).user, t.branchId, t.begun ? `Ended the trip of ${t.name} that nobody ended: nothing heard since ${clock(now - t.silent)}` : `Ended a trip of ${t.name} that never began`, ['trip', t.id, `Trip ${t.id}`], ['bus', t.busId, t.name], ['person', t.driverId, t.driver]);
+    const text = { idle: `Ended a trip of ${t.name} that never began`, silent: `Ended the trip of ${t.name} that nobody ended: nothing heard since ${clock(at)}`, parked: `Ended the trip of ${t.name} that nobody ended: it was past its time and has stood in one place since ${clock(at)}` }[why];
+    await note(officeOf(t.orgId).user, t.branchId, text, ['trip', t.id, `Trip ${t.id}`], ['bus', t.busId, t.name], ['person', t.driverId, t.driver]);
   }
 }
 
@@ -235,7 +238,8 @@ plannerApi.get('/driver/next', requireAuth(['driver']), async (req, res) => {
   if (!d) return;
   const now = Date.now(), list = (await planned(req.user.orgId, now, now + d.days * DAY)).filter((r) => r.driverId === req.user.id && r.from > now - LATE_MS).slice(0, 40);
   const names = new Map((await all('SELECT id, name FROM buses WHERE org_id = ?', req.user.orgId)).map((b) => [b.id, b.name]));
-  res.json(list.map((r) => ({ name: r.name, routeId: r.routeId, direction: r.direction, busName: names.get(r.busId) ?? null, from: r.from, to: r.to })));
+  // Every one comes from a schedule: which days it runs and who made it, so that the driver knows it is no one-off.
+  res.json(list.map((r) => ({ name: r.name, routeId: r.routeId, direction: r.direction, busName: names.get(r.busId) ?? null, from: r.from, to: r.to, scheduled: true, days: r.days, by: r.by })));
 });
 const done = async (req, res, status = 200, data = { ok: true }) => { await tick(); toOrg(req.user.orgId, 'config:changed'); res.status(status).json(data); };
 
@@ -253,7 +257,7 @@ plannerApi.post('/admin/plans', need('trips'), async (req, res) => {
   const d = parse(z.object({ ...f, direction: f.direction.default('incoming'), bus_id: f.bus_id.default(null), driver_id: f.driver_id.default(null), from_date: f.from_date.default(null), until_date: f.until_date.default(null), skip_holidays: f.skip_holidays.default(true), status: f.status.default('active') }), req.body, res);
   const p = d && (await checkPlan(req, res, d));
   if (!p) return;
-  const { made, warning } = await savePlan(req, p, () => get(`INSERT INTO trip_plans (org_id,branch_id,created_at,${COLUMNS.join(',')}) VALUES (?,?,?,${COLUMNS.map(() => '?').join(',')}) RETURNING id`, req.user.orgId, p.branch_id, Date.now(), ...COLUMNS.map((c) => p[c])));
+  const { made, warning } = await savePlan(req, p, () => get(`INSERT INTO trip_plans (org_id,branch_id,created_at,created_by,${COLUMNS.join(',')}) VALUES (?,?,?,?,${COLUMNS.map(() => '?').join(',')}) RETURNING id`, req.user.orgId, p.branch_id, Date.now(), req.user.id, ...COLUMNS.map((c) => p[c])));
   if (!made) return res.status(409).json({ error: warning });
   await note(req.user, p.branch_id, `Added the schedule ${p.name}, ${p.departure}${warning ? `. Warning: ${warning}` : ''}`, ['plan', made.id, p.name], ...(await parts(p)));
   await done(req, res, 201, { id: made.id, warning });

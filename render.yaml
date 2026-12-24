@@ -19,6 +19,9 @@ services:
         value: https://dkxnifilsncpudzmyzyn.supabase.co
       - key: SUPABASE_PUBLISHABLE_KEY
         value: sb_publishable_W5_Ae05gEB8KEVKkJQRIQQ_zFe5YWVz
+      # Where links in emails lead. Without it, Render's own address (RENDER_EXTERNAL_URL) is used. Set it for your own domain.
+      # - key: PUBLIC_URL
+      #   value: https://routewell.example.com
       - key: DATABASE_URL
         sync: false
       - key: SUPABASE_SECRET_KEY

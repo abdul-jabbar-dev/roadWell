@@ -7,7 +7,7 @@ export const SLOW = 1.5;        // m/s: walking pace
 
 /** Is this position worth sending after `sent`? Often while driving, now and then while standing. */
 export function due(fix, sent) {
-  if (!sent) return true;
+  if (!sent || fix.ts < sent.ts) return true; // the clock of the phone was set back
   const ms = fix.ts - sent.ts;
   if (ms >= PARKED_MS - 500) return true;
   return ms >= EVERY_MS - 300 && ((fix.speed ?? 0) > SLOW || metres(sent, fix) > Math.max(8, fix.accuracy / 2));

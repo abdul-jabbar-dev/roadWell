@@ -13,7 +13,7 @@ import { troubleOf } from './words.js';
 import { alertOff, alertOn, mayTell } from './alerts.js';
 import { advice, tripTo, waitPoint, walkMinutes, WALKED_M } from './pick.js';
 import { find, forgetHere, hereNow, useHere } from './here.js';
-import { chooseRoute, goTo, nav, useLook } from './live.js';
+import { adopt, chooseRoute, goTo, nav, useLook } from './live.js';
 import { board, calm, notOn, useWaiting, wait } from './waiting.js';
 import BusCard, { REPORT, until } from './BusCard.jsx';
 import Picker from './Picker.jsx';
@@ -72,6 +72,8 @@ function StopCard({ v, onChange, onWalk }) {
   const passes = !own && chosen?.roadWalk < chosen?.walk - 150 && chosen.roadWalk <= WALKED_M;
   const waiting = useLive((s) => s.waiting), w = useWaiting(), alert = usePref('alert') ?? false, [mute, setMute] = useState(false);
   const count = [...v.ids].reduce((n, id) => n + (waiting[id] ?? 0), 0), waits = w.stopId != null || !!w.spot;
+  // The timetable alone may say there is nothing more today while a trip on a route of this stop runs: it never says both.
+  const ids = new Set(v.ids), running = !bus && v.list.some((b) => b.trip && v.lineOf(b)?.stops?.some((s) => ids.has(s.id)));
   // At the stop it is the stop. On the road of a trip, between two stops, that very place is offered first.
   const comes = tripTo(v.ids, v.lines, v.every), beside = v.here && !v.here.manual && metres(v.here, stop) > 100 ? waitPoint(v.here, v.lines, v.every, 80) : null;
   useEffect(() => { if (alert) mayTell().then((ok) => setMute(!ok)); }, [alert]);
@@ -96,7 +98,7 @@ function StopCard({ v, onChange, onWalk }) {
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><View style={{ flex: 1 }}>{after ? <Hint>{t.afterThat}: {after.name}, {until(t, after.eta.seconds)}</Hint> : null}</View><Btn small kind="quiet" icon="share-variant" label={t.share} onPress={share} style={{ paddingHorizontal: 4 }} /></View>
         </>
       ) : (
-        <View style={{ gap: 2 }}>{planned ? <><Hint>{t.noBus}{t.stopMark} {t.planned}:</Hint><T size={30} w={800}>{t.at(planned.at)}</T>{planned.route ? <Hint>{planned.route}</Hint> : null}</> : <T w={600}>{t.noMore}</T>}</View>
+        <View style={{ gap: 2 }}>{running ? <T w={600}>{t.runsNoTime}</T> : null}{planned ? <><Hint>{t.noBus}{t.stopMark} {t.planned}:</Hint><T size={30} w={800}>{t.at(planned.at)}</T>{planned.route ? <Hint>{planned.route}</Hint> : null}</> : running ? null : <T w={600}>{t.noMore}</T>}</View>
       )}
 
       <View style={{ borderTopWidth: 1, borderColor: c.line, marginHorizontal: -14 }}>
@@ -105,7 +107,7 @@ function StopCard({ v, onChange, onWalk }) {
       </View>
       {waits ? <View style={{ gap: 8 }}><View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, justifyContent: 'center' }}><Icon name="check-circle" c="okFg" /><T w={600} c="okFg" style={{ flexShrink: 1 }}>{t.waitOn}{w.spot ? ` (${t.onRoad})` : ''}</T></View><Btn small kind="plain" busy={w.busy} label={t.waitOff} onPress={() => wait(null)} /></View>
         : <View style={{ gap: 8 }}>
-          {beside && <Btn icon="hand-back-left-outline" busy={w.busy} label={t.waitHere} sub={beside.name ?? t.onRoad} onPress={() => wait(beside)} />}
+          {beside && <Btn icon="hand-back-left-outline" busy={w.busy} label={t.waitHere} sub={beside.name ?? t.onRoad} onPress={() => wait(beside).then((ok) => ok && adopt(beside, v.routes))} />}
           {comes ? <Btn icon={beside ? undefined : 'hand-back-left-outline'} small={!!beside} kind={beside ? 'plain' : 'go'} busy={w.busy} label={beside ? `${stop.name}: ${t.waitAt}` : t.waitHere} sub={beside ? undefined : stop.name} onPress={() => wait(comes)} /> : !beside && <Hint size={14} center>{t.waitNoTrip}</Hint>}
           {(comes || beside) && <Hint size={14} center>{t.waitTap}</Hint>}
         </View>}

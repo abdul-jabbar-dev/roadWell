@@ -188,7 +188,13 @@ export async function end() {
   await uplink().flush({ soon: true });
 }
 /** Before somebody logs out. */
-export async function leave() { if (drive.get().sharing) await end(); link = null; drive.set(FIRST); trail.clear(); }
+export async function leave() {
+  if (drive.get().sharing) await end(); else await uplink().flush({ soon: true }).catch(() => {});
+  uplink().keep(); // what could not go stays on the storage of this phone, under this login, and goes after the next login
+  link = null; drive.set(FIRST); trail.clear();
+}
+/** The login ended: what waits goes to the storage first, so that nothing is lost while the driver logs in again. */
+export const keepWaiting = () => { if (link) link.keep(); };
 
 /** After the app was opened: a trip that was running goes on. */
 export async function wake() {
@@ -209,12 +215,13 @@ export function sayStatus(trip, value) {
 /** This stop is left out: the next one is on. It also works without internet. */
 export function skipStop(trip, id) {
   const { skipped } = drive.get();
-  drive.set({ skipped: { trip, ids: [...(skipped?.trip === trip ? skipped.ids : []), id] } });
+  drive.set({ skipped: { trip, ids: [...(skipped && skipped.trip === trip ? skipped.ids : []), id] } });
   uplink().put([{ k: 'skip', trip, ts: Date.now(), value: id }], true);
   return uplink().flush({ soon: true });
 }
 /** What is still ahead of a trip. */
-export const aheadOf = (trip, etas, skipped) => (skipped?.trip === trip ? (etas ?? []).filter((e) => !skipped.ids.includes(e.stopId)) : etas ?? []);
+// Without a trip, `skipped` is null and the trip undefined: `skipped?.trip === trip` would then be true and break the map page.
+export const aheadOf = (trip, etas, skipped) => (skipped && skipped.trip === trip ? (etas ?? []).filter((e) => !skipped.ids.includes(e.stopId)) : etas ?? []);
 /** 'jam', 'accident' or null. */
 export function sayReport(kind) { drive.set({ report: kind }); return sendReport(kind); }
 let telling = false;

@@ -78,3 +78,45 @@ test('every picture that a screen names is in the font of the app', () => {
   }
   assert.deepEqual(missing, []);
 });
+
+test('a route with stops that have no place, or no stops at all, still gives a line that can be drawn', async () => {
+  const { pathOf, isPlace, angle, darker } = await import('../src/common/line.js');
+  assert.deepEqual(pathOf(null), []);
+  assert.deepEqual(pathOf({ id: 1 }), [], 'no path and no stops');
+  assert.deepEqual(pathOf({ stops: [{ lat: 1, lng: 2 }, { lat: null, lng: 3 }, { lat: 4, lng: 5, via: [[9, NaN]] }] }), [[1, 2], [4, 5]]);
+  assert.deepEqual(pathOf({ path: [[1, 2], [NaN, 3], null, [4, 5]] }), [[1, 2], [4, 5]]);
+  assert.deepEqual(pathOf({ path: [], stops: [{ lat: 1, lng: 2, via: [[1.5, 2.5]] }, { lat: 3, lng: 4 }] }), [[1, 2], [1.5, 2.5], [3, 4]], 'an empty road: the stops');
+  assert.equal(isPlace({ lat: 1, lng: undefined }), false); assert.equal(isPlace({ lat: 0, lng: 0 }), true);
+  assert.equal(angle(NaN), 0); assert.equal(angle(-1), -1);
+  assert.equal(darker('#ffffff'), '#9e9e9e'); assert.equal(darker('red'), '#333333'); assert.equal(darker(null), '#333333');
+});
+
+test('a vehicle without a usable place or direction does not break the drawing', () => {
+  const line = [[23.8, 90.4], [23.801, 90.4]], cum = measure(line);
+  assert.deepEqual(motion({ lat: NaN, lng: 90.4, heading: 0 }, { lat: 23.8, lng: 90.4, heading: 0 }, line, cum)(0.5), { lat: 23.8, lng: 90.4, heading: 0 });
+  assert.deepEqual(motion({ lat: 23.8, lng: 90.4, heading: 10 }, { lat: undefined, lng: 90.4, heading: 0 }, line, cum)(0.5), { lat: 23.8, lng: 90.4, heading: 10 });
+  const p = motion({ lat: 23.8, lng: 90.4, heading: 0 }, { lat: 23.8005, lng: 90.4, heading: NaN }, line, cum)(1);
+  assert.ok(Number.isFinite(p.heading) && Number.isFinite(p.lat));
+  assert.equal(locate([[NaN, 1], [NaN, 2]], [0, NaN], [1, 1]), null);
+  const odd = [[1, 1], [NaN, 1], [2, 2]]; // a line with a hole: no throw
+  assert.doesNotThrow(() => motion({ lat: 1, lng: 1, heading: 0 }, { lat: 1.0001, lng: 1, heading: 0 }, odd, measure(odd))(0.5));
+});
+
+test('the box of a long way, and pins without a place take no room', async () => {
+  const { boxOf } = await import('../src/common/way.js');
+  const long = Array.from({ length: 300_000 }, (_, i) => [23 + i / 1e6, 90 + i / 1e6]);
+  assert.deepEqual(boxOf([[23.8, 90.4], [NaN, 1], [23.9, 90.3]]), [90.3, 23.8, 90.4, 23.9]);
+  assert.doesNotThrow(() => boxOf(long));
+  const out = declutter([{ id: 'none', lat: undefined, lng: 90, w: 30, h: 30, must: true }, { id: 'a', lat: 23.8, lng: 90.4, w: 30, h: 30 }], { zoom: 14 });
+  assert.deepEqual([...out.keys()], ['a']);
+});
+
+test('the days of a schedule, short and in each language', async () => {
+  const { weekdaysIn } = await import('../src/common/words.js');
+  assert.equal(weekdaysIn('en', '0123456'), 'Every day');
+  assert.equal(weekdaysIn('en', '120'), 'Sun, Mon, Tue');
+  assert.equal(weekdaysIn('en', [5, 6]), 'Fri, Sat');
+  assert.equal(weekdaysIn('bn', '5'), 'শুক্র');
+  assert.equal(weekdaysIn('en', null), '');
+  assert.equal(weekdaysIn('hi', '06543210'), 'हर दिन');
+});

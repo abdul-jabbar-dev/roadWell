@@ -156,6 +156,22 @@ const W = {
   passwordSaved: ['নতুন পাসওয়ার্ড সেভ হয়েছে।', 'Your new password is saved.', 'नया पासवर्ड सेव हो गया।'],
   logout: ['বের হন', 'Log out', 'लॉग आउट'],
   logoutSure: ['অ্যাপ থেকে বের হবেন?', 'Log out of the app?', 'ऐप से लॉग आउट करें?'],
+  everyDay: ['প্রতিদিন', 'Every day', 'हर दिन'],
+
+  // what the phone must allow, asked when the app starts (Ready.jsx)
+  chkTitle: ['ফোনটা একবার ঠিক করে নিন', 'Set up this phone once', 'फ़ोन एक बार सेट कर लें'],
+  chkMore: ['অ্যাপ ঠিকমতো চলতে এগুলো লাগবে', 'The app needs these to work well', 'ऐप ठीक चलने के लिए ये चाहिए'],
+  chkGo: ['একে একে চালু করুন', 'Turn them on one by one', 'एक-एक करके चालू करें'],
+  chkHow: ['ফোন জিজ্ঞেস করলে “Allow” চাপুন। কিছু জিনিস সেটিংসে খুলবে: সেখানে চালু করে ফিরে আসুন।', 'Press Allow when the phone asks. Some open the settings: turn it on there and come back.', 'फ़ोन पूछे तो “Allow” दबाएँ। कुछ चीज़ें सेटिंग में खुलेंगी: वहाँ चालू करके वापस आएँ।'],
+  chkLocateMore: ['অ্যাপ যেন বুঝতে পারে আপনি কোথায়।', 'So that the app knows where you are.', 'ताकि ऐप जाने कि आप कहाँ हैं।'],
+  chkGpsMore: ['ফোনের লোকেশন (GPS) চালু থাকতে হবে।', 'The location (GPS) of the phone has to be on.', 'फ़ोन की लोकेशन (GPS) चालू होनी चाहिए।'],
+  chkSaverMore: ['Routewell-কে “Unrestricted” বা “Don’t optimise” করুন।', 'Set Routewell to “Unrestricted” or “Don’t optimise”.', 'Routewell को “Unrestricted” या “Don’t optimise” करें।'],
+  chkTell: ['নোটিফিকেশন বন্ধ', 'Notifications are off', 'सूचना बंद है'],
+  chkTellMore: ['খবর আর সময়মতো মনে করানো যেন ফোনে আসে।', 'So that messages and reminders reach you on time.', 'ताकि ख़बर और याद दिलाना समय पर आए।'],
+  precise: ['ফোন ঠিক জায়গা দিচ্ছে না', 'The phone gives only a rough place', 'फ़ोन सही जगह नहीं दे रहा'],
+  preciseMore: ['লোকেশনের অনুমতিতে “Precise” চালু করুন।', 'Turn on “Precise” in the location permission.', 'लोकेशन परमिशन में “Precise” चालू करें।'],
+  saver: ['স্ক্রিন বন্ধ হলে ফোন অ্যাপটা থামিয়ে দিতে পারে', 'The phone may stop the app when the screen is off', 'स्क्रीन बंद होने पर फ़ोन ऐप रोक सकता है'],
+  autostart: ['Xiaomi, Oppo, Vivo, Realme ফোনে “Autostart” চালু রাখুন', 'On Xiaomi, Oppo, Vivo and Realme keep “Autostart” on', 'Xiaomi, Oppo, Vivo, Realme में “Autostart” चालू रखें'],
 };
 const AT = { bn: 0, en: 1, hi: 2 };
 const made = {};
@@ -207,6 +223,11 @@ const WEEKDAYS = {
   en: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
   hi: ['रवि', 'सोम', 'मंगल', 'बुध', 'गुरु', 'शुक्र', 'शनि'],
 };
+/** The days a schedule runs on, '0123456' (0 = Sunday): 'Sun, Mon, Tue', or 'Every day'. Empty when none is known. */
+export function weekdaysIn(lang, days) {
+  const list = [...new Set((Array.isArray(days) ? days : [...String(days ?? '')]).map(Number).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))].sort();
+  return list.length === 7 ? wordsOf(lang).everyDay : list.map((d) => WEEKDAYS[lang][d]).join(', ');
+}
 export const dateIn = (lang, ms) => { const d = new Date(ms); return digitsIn(lang, `${d.getDate()} ${MONTHS[lang][d.getMonth()]} ${d.getFullYear()}`); };
 const DAY = 86_400_000;
 const daysTo = (ms, now) => { const noon = (x) => new Date(x).setHours(12, 0, 0, 0); return Math.round((noon(ms) - noon(now)) / DAY); };
@@ -233,7 +254,7 @@ export function delayIn(lang, seconds) {
   return Math.abs(m) <= 2 ? t.onTime : `${spanIn(lang, Math.abs(m) * 60_000)} ${m > 0 ? t.late : t.early}`;
 }
 
-const CODES = { wrong_code: 'wrongCode', locked: 'locked', full: 'noSeat', count: 'countFirst', duty_trip: 'dutyTrip' };
+const CODES = { wrong_code: 'wrongCode', locked: 'locked', full: 'noSeat', count: 'countFirst', duty_trip: 'dutyTrip', phone_taken: 'phoneTaken', phone_fixed: 'phoneFixed' };
 /** What to remember of an error: the key of our own words where there are some, or else the text of the server. */
 export const troubleOf = (e) => CODES[e.code] ?? e.key ?? (e.status === 0 ? (e.late ? 'slow' : 'offline') : e.status === 401 ? 'expired' : e.message);
 /** The server speaks English; to others only the next step helps. */

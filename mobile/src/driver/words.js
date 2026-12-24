@@ -1,5 +1,5 @@
 // The words that only the driver app has. The rest, and how numbers and times are written: common/words.js.
-import { addWords } from '../common/words.js';
+import { addWords, weekdaysIn, wordsOf } from '../common/words.js';
 
 export * from '../common/words.js';
 addWords({
@@ -72,6 +72,7 @@ addWords({
   dutyOn: ['ডিউটি শুরু', 'On duty since', 'ड्यूटी शुरू'],
   dutySure: ['ডিউটি শেষ করবেন?', 'End your duty?', 'ड्यूटी ख़त्म करें?'],
   dutySureMore: ['আজকের কাজ শেষ হলে চেক আউট করুন।', 'Check out when your work of today is done.', 'आज का काम पूरा हो तो चेक आउट करें।'],
+  dutyWaiting: ['ইন্টারনেট নেই। ইন্টারনেট এলে নিজে থেকে পাঠানো হবে।', 'No internet. It is sent by itself when the internet is back.', 'इंटरनेट नहीं है। इंटरनेट आने पर अपने-आप भेजा जाएगा।'],
   dutyTrip: ['আগে ট্রিপ শেষ করুন, তারপর চেক আউট।', 'End your trip first, then check out.', 'पहले ट्रिप ख़त्म करें, फिर चेक आउट।'],
   dutyOver: ['ডিউটির সময় শেষ', 'Your shift is over', 'ड्यूटी का समय पूरा'],
   dutyOverMore: ['কাজ শেষ হলে অ্যাপে চেক আউট করুন।', 'Check out in the app when you are done.', 'काम पूरा हो तो ऐप में चेक आउट करें।'],
@@ -161,7 +162,13 @@ addWords({
   costsOf: ['কোন ট্রিপের খরচ?', 'For which trip?', 'किस ट्रिप का ख़र्च?'],
   costsNow: ['এই ট্রিপ', 'This trip', 'यह ट्रिप'],
   noTripCost: ['কোনো ট্রিপের না, শুধু গাড়ির', 'No trip, only the vehicle', 'किसी ट्रिप का नहीं, सिर्फ़ गाड़ी का'],
-  noCosts: ['এখনো কোনো খরচ লেখা নেই। উপরে চাপুন।', 'Nothing is written down yet. Press one above.', 'अभी कोई ख़र्च नहीं लिखा। ऊपर दबाएँ।'],
+  noCosts: ['এখনো কোনো খরচ লেখা নেই।', 'Nothing is written down yet.', 'अभी कोई ख़र्च नहीं लिखा।'],
+  addCost: ['খরচ লিখুন', 'Add cost', 'ख़र्च लिखें'],
+  costKind: ['কিসের খরচ?', 'What was it for?', 'किसका ख़र्च?'],
+  changeCost: ['খরচ বদলান', 'Change the cost', 'ख़र्च बदलें'],
+  changedAt: ['বদলানো হয়েছে', 'changed', 'बदला गया'],
+  costsClosed: ['৭ দিনের বেশি আগের ট্রিপ। এখন আর লেখা বা বদলানো যাবে না, অফিসকে বলুন।', 'This trip is older than 7 days. It can no longer be changed: tell the office.', '7 दिन से पुरानी ट्रिप। अब लिखा या बदला नहीं जा सकता, ऑफ़िस को बताएँ।'],
+  tapToChange: ['নিজের লেখা খরচে চাপলে বদলাতে বা মুছতে পারবেন।', 'Tap one of your own to change or delete it.', 'अपने लिखे ख़र्च पर दबाकर बदलें या हटाएँ।'],
   byOffice: ['অফিস লিখেছে', 'written by the office', 'ऑफ़िस ने लिखा'],
   fuel: ['তেল', 'Fuel', 'तेल'],
   toll: ['টোল', 'Toll', 'टोल'],
@@ -179,6 +186,8 @@ addWords({
   remove: ['মুছুন', 'Delete', 'हटाएँ'],
 
   // the coming trips, and the day
+  scheduled: ['নিয়মিত ট্রিপ', 'Scheduled trip', 'नियमित ट्रिप'],
+  scheduledBy: ['নিয়মিত ট্রিপ, বানিয়েছেন #', 'Scheduled trip, created by #', 'नियमित ट्रिप, # ने बनाई'],
   upNext: ['সামনের ট্রিপ', 'Your next trips', 'आने वाली ट्रिप'],
   noNext: ['আগামী ৭ দিনে আপনার কোনো ট্রিপ নেই।', 'You have no trip in the next 7 days.', 'अगले 7 दिन में आपकी कोई ट्रिप नहीं।'],
   afterThis: ['এর পরের ট্রিপ', 'After this trip', 'इसके बाद की ट्रिप'],
@@ -204,13 +213,21 @@ addWords({
 
   // me
   driver: ['ড্রাইভার', 'Driver', 'ड्राइवर'],
+  personal: ['আমার তথ্য', 'Personal', 'मेरी जानकारी'],
+  appSettings: ['অ্যাপের সেটিংস', 'App settings', 'ऐप की सेटिंग'],
+  byDefault: ['ডিফল্ট', 'Default', 'डिफ़ॉल्ट'],
+  noVehicle: ['অফিস এখনো গাড়ি দেয়নি', 'The office has not given you one yet', 'ऑफ़िस ने अभी गाड़ी नहीं दी'],
+  fixedPhone: ['স্থায়ী নম্বর', 'Fixed number', 'स्थायी नंबर'],
+  fixedPhoneMore: ['এই নম্বর আর বদলানো যায় না', 'This number cannot be changed', 'यह नंबर बदला नहीं जा सकता'],
+  fixedPhoneNone: ['এখনো লেখা নেই। একবার লিখুন।', 'Not written yet. Write it once.', 'अभी नहीं लिखा। एक बार लिखें।'],
+  fixedWarn: ['ভালো করে দেখে লিখুন। সেভ করার পরে এই নম্বর আর কেউ বদলাতে পারবে না, অফিসও না।', 'Check it well. Once saved, nobody can change this number, not even the office.', 'ध्यान से लिखें। सेव होने के बाद यह नंबर कोई नहीं बदल सकता, ऑफ़िस भी नहीं।'],
+  tripPhone: ['ট্রিপের নম্বর', 'Phone for trips', 'ट्रिप का नंबर'],
+  tripPhoneMore: ['ট্রিপে যাত্রী আর অফিস এই নম্বরে ফোন করে। যখন খুশি বদলাতে পারবেন।', 'Riders and the office call this number on trips. Change it any time.', 'ट्रिप पर सवारी और ऑफ़िस इसी नंबर पर फ़ोन करते हैं। जब चाहें बदलें।'],
+  tripPhoneSame: ['স্থায়ী নম্বরটাই', 'the fixed number', 'स्थायी नंबर ही'],
+  tripPhoneEmpty: ['খালি রাখলে স্থায়ী নম্বরটাই চলবে।', 'Leave it empty to use the fixed number.', 'ख़ाली छोड़ें तो स्थायी नंबर चलेगा।'],
+  phoneTaken: ['এই নম্বর আরেকজন ড্রাইভারের। অফিসে ফোন করুন।', 'Another driver has this number. Call the office.', 'यह नंबर किसी और ड्राइवर का है। ऑफ़िस को फ़ोन करें।'],
+  phoneFixed: ['স্থায়ী নম্বর আর বদলানো যায় না। ট্রিপের নম্বর বদলান।', 'The fixed number cannot be changed. Change the number for trips.', 'स्थायी नंबर बदला नहीं जा सकता। ट्रिप का नंबर बदलें।'],
   phoneWhy: ['অফিস এই নম্বরে ফোন করে।', 'The office calls this number.', 'ऑफ़िस इसी नंबर पर फ़ोन करता है।'],
-  vendor: ['মালিক', 'Vendor', 'मालिक'],
-  contract: ['চাকরি', 'Contract', 'नौकरी'],
-  permanent: ['স্থায়ী', 'Permanent', 'पक्की'],
-  contractKind: ['চুক্তিতে', 'Contract', 'ठेके पर'],
-  temporary: ['অস্থায়ী', 'Temporary', 'अस्थायी'],
-  until: ['অ্যাপ চলবে', 'Access until', 'ऐप चलेगा'],
   papers: ['কাগজপত্র', 'Papers', 'काग़ज़ात'],
   ends: ['শেষ হবে', 'Until', 'तक'],
   ended: ['শেষ হয়ে গেছে', 'Ended', 'ख़त्म हो गया'],
@@ -220,11 +237,7 @@ addWords({
   remindText: ['ছাড়ার ৩০ মিনিট আগে একবার, অ্যাপ বন্ধ থাকলেও।', 'Once, 30 minutes before you leave, also when the app is closed.', 'निकलने से 30 मिनट पहले एक बार, ऐप बंद हो तब भी।'],
   remindDenied: ['ফোনে এই অ্যাপের নোটিফিকেশন বন্ধ। এখানে চেপে চালু করুন।', 'Notifications of this app are blocked. Press here to allow them.', 'इस ऐप की सूचना बंद है। यहाँ दबाकर चालू करें।'],
   phoneReady: ['ফোন ঠিক আছে তো?', 'Is the phone ready?', 'फ़ोन तैयार है?'],
-  precise: ['ফোন ঠিক জায়গা দিচ্ছে না', 'The phone gives only a rough place', 'फ़ोन सही जगह नहीं दे रहा'],
-  preciseMore: ['লোকেশনের অনুমতিতে “Precise” চালু করুন।', 'Turn on “Precise” in the location permission.', 'लोकेशन परमिशन में “Precise” चालू करें।'],
-  saver: ['স্ক্রিন বন্ধ হলে ফোন অ্যাপটা থামিয়ে দিতে পারে', 'The phone may stop the app when the screen is off', 'स्क्रीन बंद होने पर फ़ोन ऐप रोक सकता है'],
-  saverMore: ['এখানে চেপে Routewell-কে “Unrestricted” বা “Don’t optimise” করুন।', 'Press here and set Routewell to “Unrestricted” or “Don’t optimise”.', 'यहाँ दबाकर Routewell को “Unrestricted” या “Don’t optimise” करें।'],
-  autostart: ['Xiaomi, Oppo, Vivo, Realme ফোনে “Autostart” চালু রাখুন', 'On Xiaomi, Oppo, Vivo and Realme keep “Autostart” on', 'Xiaomi, Oppo, Vivo, Realme में “Autostart” चालू रखें'],
+  logoutWaiting: ['কিছু তথ্য এখনো অফিসে যায়নি। সেগুলো এই ফোনে থাকবে, আবার একই অ্যাকাউন্টে লগইন করলে চলে যাবে।', 'Some of it has not reached the office yet. It stays on this phone and goes once you log in again with this account.', 'कुछ जानकारी अभी ऑफ़िस नहीं पहुँची। वह इसी फ़ोन में रहेगी और इसी अकाउंट से दोबारा लॉग इन करने पर चली जाएगी।'],
   logoutTrip: ['ট্রিপ চলছে। বের হলে অফিস আর গাড়ি দেখবে না।', 'A trip is running. If you log out the office no longer sees the vehicle.', 'ट्रिप चल रही है। लॉग आउट करने पर ऑफ़िस गाड़ी नहीं देखेगा।'],
 
   // what the phone shows outside the app
@@ -234,3 +247,10 @@ addWords({
   chOffice: ['অফিসের খবর', 'Messages from the office', 'ऑफ़िस की ख़बर'],
   chRemind: ['ট্রিপের আগে', 'Before a trip', 'ट्रिप से पहले'],
 });
+
+/** For a trip of a schedule: 'Scheduled trip, created by Rahim · Sun, Mon, Tue'. Null for one that is not. */
+export function repeatsIn(lang, r) {
+  if (!r?.scheduled) return null;
+  const t = wordsOf(lang), who = r.by ? t.scheduledBy.replace('#', r.by) : t.scheduled, days = weekdaysIn(lang, r.days);
+  return days ? `${who} · ${days}` : who;
+}

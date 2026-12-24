@@ -69,7 +69,7 @@ export const tester = {
   reverse() { if (s.mode === 'drawn') { drawn([...s.drawn.points].reverse()); put(place(0)); } },
   goto(lat, lng) {
     const line = lineOf();
-    if (s.mode !== 'straight' && line.points.length > 1) put(place(locate(line.points, line.cum, [lat, lng]).at));
+    if (s.mode !== 'straight' && line.points.length > 1) put(place(locate(line.points, line.cum, [lat, lng])?.at ?? 0));
     else { jump = true; put({ lat, lng, end: false }); }
   },
   rewind() { put({ ...place(0), going: true }); },

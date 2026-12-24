@@ -268,7 +268,7 @@ export default function GuestDriver({ token }) {
         {problem}
         <StayAwake t={t} lang={lang} title={t[state]} good={state === 'live'} onBack={lookAgain} onDark={setDark} />
         {asking
-          ? <div className="go-sure" role="group" aria-label={t.sure}><strong>{t.sure}</strong>{page.parcels && toGive > 0 && <p className="go-hint">{numberIn(lang, toGive)} {DRIVER_WORDS[lang].leftParcels}</p>}<div><button className="go-button stop" onClick={end}>{t.yes}</button><button className="go-button plain" autoFocus onClick={() => setAsking(false)}>{t.no}</button></div></div>
+          ? <div className="go-sure" role="group" aria-label={t.sure}><strong>{t.sure}</strong>{page.parcels && toGive > 0 && <p className="go-hint">{numberIn(lang, toGive)} {DRIVER_WORDS[lang].leftParcels}</p>}<div><button className="go-button plain" autoFocus onClick={() => setAsking(false)}>{t.no}</button><button className="go-button stop" onClick={end}>{t.yes}</button></div></div>
           : <button className="go-button stop" onClick={() => setAsking(true)}>{t.end}</button>}
       </div>
     </Shell>

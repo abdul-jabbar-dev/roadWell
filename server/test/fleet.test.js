@@ -380,13 +380,30 @@ test('the bill of a trip: what is written later goes to the trip that was chosen
 
   // Not the trip of somebody else, and not one of long ago.
   await no(409, 'POST', '/driver/costs', T.driver1, { kind: 'toll', amount: 5, trip: first });
+  // A trip of yesterday still gets what was forgotten, from the driver's own list of trips; their own line can be changed, with its time.
   db.prepare('UPDATE dispatches SET ended_at = ended_at - ?, start_at = start_at - ? WHERE id = ?').run(26 * 3_600_000, 26 * 3_600_000, first);
+  const late = (await ok('POST', '/driver/costs', T.biller, { kind: 'toll', amount: 5, trip: first })).key;
+  await no(400, 'PATCH', `/driver/costs/${late}`, T.biller, { amount: 0 });
+  await ok('PATCH', `/driver/costs/${late}`, T.biller, { amount: 7, note: 'bridge' });
+  const old = await ok('GET', `/driver/trips/${first}/bill`, T.biller), line = old.lines.find((l) => l.key === late);
+  assert.deepEqual([line.amount, line.note, line.mine, typeof line.changedAt, old.open, old.total], [7, 'bridge', true, 'number', true, 1527]);
+  await no(404, 'GET', `/driver/trips/${first}/bill`, T.driver1); // not their trip
+  await ok('DELETE', `/driver/costs/${late}`, T.biller);
+  // A week later it is the office's.
+  db.prepare('UPDATE dispatches SET ended_at = ended_at - ?, start_at = start_at - ? WHERE id = ?').run(7 * 86_400_000, 7 * 86_400_000, first);
   await no(409, 'POST', '/driver/costs', T.biller, { kind: 'toll', amount: 5, trip: first });
   assert.deepEqual((await bills()).map(([t]) => t), [second]);
   assert.equal((await ok('GET', `/admin/trips/${first}/bill`, T.chief)).total, 1520, 'the office still has it');
 
+  // A driver's fixed number is written once and then stays; the number for trips changes as often as they like.
   await no(400, 'PATCH', '/me/profile', T.biller, { phone: 'call me' });
+  db.prepare('UPDATE users SET phone = NULL WHERE id = ?').run(U.biller);
   await ok('PATCH', '/me/profile', T.biller, { phone: '+880 1711-000 222' });
+  await no(409, 'PATCH', '/me/profile', T.biller, { phone: '01999 000 111' });
+  await no(409, 'PATCH', `/admin/users/${U.biller}`, T.chief, { phone: '01999 000 111' });
+  await ok('PATCH', '/me/profile', T.biller, { tripPhone: '01999 000 111' });
+  assert.equal((await ok('GET', '/me/profile', T.biller)).tripPhone, '01999 000 111');
+  await ok('PATCH', '/me/profile', T.biller, { tripPhone: '' });
   db.prepare("INSERT INTO files (org_id,kind,user_id,name,type,size,title,until_at,created_at) VALUES ((SELECT org_id FROM users WHERE id = ?),'person_paper',?,'bill-test-licence','image/jpeg',1,'Driving licence',?,1)").run(U.biller, U.biller, at);
   const me = await ok('GET', '/me/profile', T.biller);
   assert.deepEqual([me.phone, me.vehicle.name, me.driverType, me.papers.map((p) => p.title), me.branch != null], ['+880 1711-000 222', 'Bus billed', 'permanent', ['Driving licence'], true]);

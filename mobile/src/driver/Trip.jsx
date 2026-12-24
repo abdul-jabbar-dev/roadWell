@@ -5,8 +5,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Btn, Card, Choice, Field, Foot, Head, Hint, Icon, Row, Rows, Sheet, T, Tile, Tiles, Trouble, useEvery, useWords } from '../common/ui.jsx';
 import { useColors } from '../common/look.js';
 import { api, logout } from '../common/api.js';
-import { troubleOf } from './words.js';
-import { aheadOf, callForHelp, end, sayReport, sayStatus, skipStop, start, useDrive } from './drive.js';
+import { repeatsIn, troubleOf } from './words.js';
+import { aheadOf, callForHelp, end, keepWaiting, sayReport, sayStatus, skipStop, start, useDrive } from './drive.js';
 import { reloadMe, useGet, useLines, useLive, useSpots } from './live.js';
 import { usePull } from '../common/person.jsx';
 import { planReminders } from './alerts.js';
@@ -33,7 +33,7 @@ export default function Trip() {
   const parts = [
     trip && ['passenger', 'mixed'].includes(type) && ['people', t.people, trip.seats?.aboard || 0],
     ((trip && ['parcel', 'mixed'].includes(type)) || toGive + parcels.failed.length > 0 || parcels.cash > 0) && ['parcels', t.parcels, toGive],
-    me?.org?.costs && ['costs', t.costs, 0],
+    me?.org?.costs && sharing && trip && ['costs', t.costs, 0], // only while a trip is driven; later ones from Me > history
   ].filter(Boolean);
   const shown = parts.some(([k]) => k === tab) ? tab : parts[0]?.[0];
   const status = d.status !== undefined ? d.status : mine?.status ?? null, report = d.report !== undefined ? d.report : mine?.report?.kind ?? null;
@@ -49,7 +49,7 @@ export default function Trip() {
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <State d={d} expired={expired} trip={trip} me={me} online={online} linked={linked} top={inset.top} />
       <ScrollView refreshControl={pull} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 14, paddingBottom: 28, gap: 14 }}>
-        {expired && <Btn icon="lock-outline" label={t.login} onPress={logout} />}
+        {expired && <Btn icon="lock-outline" label={t.login} onPress={() => { keepWaiting(); logout(); }} />}
         {me?.developer && <Tester line={line} stops={stops} tripId={trip?.id} />}
         {!sharing && <Duty />}
         {trip && <Card>
@@ -81,7 +81,7 @@ export default function Trip() {
         {parts.length > 1 && <Choice options={parts.map(([k, label, count]) => [k, label, count ? t.n(count) : null])} value={shown} onChange={setTab} />}
         {trip && shown === 'people' && <Riders key={trip.id} bus={mine} ahead={ahead} skip={skip} status={status} stops={stops} waiting={waiting} spots={spots} onSpace={(v) => sayStatus(trip.id, v)} />}
         {shown === 'parcels' && <Parcels mine={parcels} stops={stops} next={next} />}
-        {shown === 'costs' && <Costs trip={trip?.id ?? null} />}
+        {shown === 'costs' && trip && <Costs trip={trip.id} />}
         {trip && <Next after />}
       </ScrollView>
 
@@ -157,10 +157,17 @@ export function Next({ after }) {
       {!next ? <Hint>{t.noNext}</Hint> : <Card strong>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 10 }}><Hint>{t.dayOf(next.from)}</Hint><T size={15} w={600} c="accent">{t.away(next.from - Date.now())}</T></View>
         <T size={28} w={800}>{t.at(next.from)}</T><T size={18} w={600}>{next.name}</T>{next.busName && <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}><Icon name="bus-side" size={18} c="muted" /><Hint>{next.busName}</Hint></View>}
+        <Repeats r={next} />
       </Card>}
-      {list.length > 1 && <Rows>{list.slice(1, 3).map((r, i) => <Row key={r.from} first={!i} title={r.name} sub={[t.dayOf(r.from), t.at(r.from), r.busName !== next.busName && r.busName].filter(Boolean).join(', ')} />)}</Rows>}
+      {list.length > 1 && <Rows>{list.slice(1, 3).map((r, i) => <Row key={r.from} first={!i} title={r.name} sub={[[t.dayOf(r.from), t.at(r.from), r.busName !== next.busName && r.busName].filter(Boolean).join(', '), repeatsIn(t.lang, r)].filter(Boolean).join('\n')} />)}</Rows>}
     </>
   );
+}
+
+/** A small line under a trip that a schedule makes: who made it and on which days, so that it is no surprise. */
+export function Repeats({ r }) {
+  const t = useWords(), text = repeatsIn(t.lang, r);
+  return text ? <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}><Icon name="calendar-clock-outline" size={16} c="muted" /><Hint size={14} style={{ flexShrink: 1 }}>{text}</Hint></View> : null;
 }
 
 /** A trip that the office did not give. */

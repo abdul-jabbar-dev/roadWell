@@ -71,3 +71,11 @@ test('where the bus comes to a stop there is a position, and a jam does not fill
   assert.ok(Math.abs(stays[0].to - stays[0].t - 240_000) < 40_000);
   assert.ok(points.length < 10, `${points.length} points`);
 });
+
+test('one bad reading of the GPS is never the top speed of a trip', async () => {
+  const { topSpeedOf } = await import('../src/track.js');
+  assert.equal(topSpeedOf([10, 12, 45, 11, 13, 12]), 11); // 45 m/s (162 km/h) once
+  assert.equal(topSpeedOf([10, 20, 21, 22, 5]), 20);
+  assert.equal(topSpeedOf([8, null, 9]), 8);
+  assert.equal(topSpeedOf([]), null);
+});

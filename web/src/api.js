@@ -16,12 +16,17 @@ const link = arrived.has('access_token') ? (arrived.get('type') === 'recovery' ?
 
 // The server says which sign-in it uses: Supabase, or its own email/password.
 let supabasePromise;
+// Where links in emails lead: the address this server names (PUBLIC_URL), else this page's own (local development).
+// Inside the Android wrap the page's own is https://localhost, which no phone can open from an email.
+let site = null;
+const backHere = () => `${site || window.location.origin}/`;
 function supabase() {
   supabasePromise ??= (async () => {
     const res = await fetch(`${SERVER}/api/config`);
     if (res.status === 404) return null;
     if (!res.ok) throw new Error('Cannot reach the server');
     const config = await res.json();
+    site = config.site || null;
     if (config.auth !== 'supabase') return null;
     const { createClient } = await import('@supabase/supabase-js');
     return createClient(config.url, config.key);
@@ -103,7 +108,7 @@ export const auth = {
   async register({ name, email, password }) {
     const sb = await supabase();
     if (!sb) return profile((await api('/auth/register', { method: 'POST', body: { name, email, password } })).token);
-    const { data, error } = await sb.auth.signUp({ email, password, options: { data: { name }, emailRedirectTo: `${window.location.origin}/` } });
+    const { data, error } = await sb.auth.signUp({ email, password, options: { data: { name }, emailRedirectTo: backHere() } });
     if (error) throw new Error(error.message);
     if (!data.session) throw new Error('Check your email to confirm the account, then log in.');
     return profile(data.session.access_token);
@@ -117,7 +122,7 @@ export const auth = {
   /** Always the same answer, so nobody can find out who has an account. */
   async forgot({ email }) {
     const sb = await supabase();
-    const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}/` });
+    const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: backHere() });
     if (error) throw new Error(error.message);
   },
   /** The session of the link that was opened. */

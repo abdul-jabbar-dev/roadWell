@@ -31,10 +31,21 @@ export function staysOf(points) {
   return out.filter((s) => s.to - s.t >= STAY_MS);
 }
 
+/**
+ * The top speed of a trip: the highest speed held over three positions in a row, in m/s, or null. One bad reading of the
+ * GPS (a jump between buildings) is never the top speed. `speeds` in the order they were driven.
+ */
+export function topSpeedOf(speeds) {
+  const known = speeds.filter((x) => x != null && Number.isFinite(x)), n = Math.min(3, known.length); // a very short trip has fewer
+  let top = 0;
+  for (let i = 0; i + n <= known.length && n; i++) top = Math.max(top, Math.min(...known.slice(i, i + n)));
+  return top || null;
+}
+
 /** What the pages draw: { points: [[lat, lng, time]], stays, km, topSpeed }. */
 export async function trackOf(tripId) {
   let points = await all('SELECT lat, lng, ts, speed FROM trip_path WHERE trip_id = ? ORDER BY ts', tripId);
   if (!points.length) points = unpack((await get('SELECT points FROM trip_track WHERE trip_id = ?', tripId))?.points);
   const meters = points.reduce((n, p, i) => (i ? n + haversine(points[i - 1], p) : 0), 0);
-  return { points: points.map((p) => [p.lat, p.lng, p.ts]), stays: staysOf(points), km: Math.round(meters / 100) / 10, topSpeed: points.reduce((n, p) => Math.max(n, p.speed ?? 0), 0) || null };
+  return { points: points.map((p) => [p.lat, p.lng, p.ts]), stays: staysOf(points), km: Math.round(meters / 100) / 10, topSpeed: topSpeedOf(points.map((p) => p.speed)) };
 }

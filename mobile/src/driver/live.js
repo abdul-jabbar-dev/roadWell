@@ -24,7 +24,7 @@ extend({
   me: pickMine,
   remember() { written = null; setLive({ mine: signedIn() ? readJson(MINE) : null }); },
   connect(s) {
-    s.on('spots', (spots) => setLive({ spots }));
+    s.on('spots', (spots) => setLive({ spots: Array.isArray(spots) ? spots : [] }));
     s.on('parcels', () => setLive({ cargo: liveNow().cargo + 1 }));
     s.on('driver:message', (m, ack) => { ack?.(); got([m]); });
   },
@@ -36,7 +36,7 @@ export function useSpots(line) {
   return useMemo(() => {
     const at = new Map();
     for (const s of trip == null ? [] : spots) {
-      const stop = s.stopId == null ? null : line?.stops.find((x) => x.id === s.stopId);
+      const stop = s.stopId == null ? null : line?.stops?.find((x) => x.id === s.stopId); // a trip without stops has none
       if (s.tripId !== trip && !stop) continue; // at a stop of mine somebody waits for me too, whichever trip they pressed
       const key = s.stopId == null ? `at${s.id}` : `stop${s.stopId}`, had = at.get(key);
       at.set(key, had ? { ...had, n: had.n + s.n, ids: [...had.ids, s.id] } : { key, ids: [s.id], stopId: s.stopId, name: stop?.name ?? null, lat: s.lat, lng: s.lng, n: s.n });

@@ -69,7 +69,7 @@ test('it is off until the company turns it on', async () => {
   await no(400, 'PATCH', '/admin/org', T.boss, { duty: { on: true, shifts: [{ name: 'X', from: '08:00', to: '08:00' }] } });
   await no(400, 'PATCH', '/admin/org', T.boss, { duty: { on: true, shifts: [DAY, DAY] } });
   await ok('PATCH', '/admin/org', T.boss, { duty: { on: true, shifts: [DAY, NIGHT] } });
-  assert.deepEqual((await ok('GET', '/admin/org', T.boss)).duty, { on: true, shifts: [DAY, NIGHT] });
+  assert.deepEqual((await ok('GET', '/admin/org', T.boss)).duty, { on: true, shifts: [DAY, NIGHT], checkout: null });
   await ok('PATCH', '/admin/org', T.boss, { costs: false });
   assert.equal((await ok('GET', '/admin/org', T.boss)).duty.on, true, 'another setting leaves it');
   assert.deepEqual((await ok('GET', '/me', T.d1)).duty, { since: null });
@@ -131,8 +131,104 @@ test('a forgotten check-out ends by itself with the shift, and the office puts i
   assert.match(JSON.stringify(await ok('GET', '/admin/activity', T.boss)), /Changed the duty of d3 person/);
 });
 
+// A trip of its own vehicle for a driver: { id, route, busId }.
+async function tripFor(key, start = Date.now()) {
+  const [route] = await ok('GET', '/routes', T.boss);
+  const { id: busId } = await ok('POST', '/admin/buses', T.boss, { name: `Bus ${key}`, plate: `TEST-${key}` });
+  const { id } = await ok('POST', '/admin/trips', T.boss, { route_id: route.id, bus_id: busId, driver_id: U[key], direction: 'incoming', start_at: start, audience: 'all', note: '' });
+  return { id, route, busId };
+}
+const fixOf = (trip, ts) => ({ k: 'fix', trip: trip.id, ts, lat: trip.route.stops[0].lat, lng: trip.route.stops[0].lng, speed: 5, accuracy: 10 });
+const dutiesOf = (key) => db.prepare('SELECT * FROM duties WHERE driver_id = ? ORDER BY in_at').all(U[key]);
+
+test('positions that come after the check-out keep the trip inside the duty', async () => {
+  await person('d5', 'driver');
+  const t0 = Date.now();
+  db.prepare('INSERT INTO duties (org_id, driver_id, day, in_at, out_at) SELECT org_id, id, ?, ?, ? FROM users WHERE id = ?').run(new Date(t0).toLocaleDateString('en-CA'), t0 - 40 * MIN, t0 - 30 * MIN, U.d5);
+  const trip = await tripFor('d5');
+  await ok('POST', '/driver/sync', T.d5, { sentAt: Date.now(), items: [fixOf(trip, t0 - 35 * MIN), fixOf(trip, t0 - 20 * MIN), fixOf(trip, t0 - 10 * MIN), { k: 'end', trip: trip.id, ts: t0 - 5 * MIN }] });
+  await wait(400);
+  const list = dutiesOf('d5');
+  assert.equal(list.length, 1, 'no second duty');
+  assert.ok(Math.abs(list[0].out_at - (t0 - 5 * MIN)) < 1000, 'until the end of the trip');
+});
+
+test('a forgotten check-out without a shift ends at the usual check-out that the office set', async () => {
+  const { usualOut } = await import('../src/duty.js');
+  assert.equal(usualOut(null, at(10, '09:00')), null);
+  assert.equal(usualOut({ kind: 'time', at: '18:00' }, at(10, '09:00')), at(10, '18:00'));
+  assert.equal(usualOut({ kind: 'time', at: '06:00' }, at(10, '21:00')), at(11, '06:00'), 'a night: the next morning');
+  assert.equal(usualOut({ kind: 'hours', hours: 9 }, at(10, '09:30')), at(10, '18:30'));
+  await no(400, 'PATCH', '/admin/org', T.boss, { duty: { on: true, shifts: [DAY, NIGHT], checkout: { kind: 'hours', hours: 30 } } });
+  await ok('PATCH', '/admin/org', T.boss, { duty: { on: true, shifts: [DAY, NIGHT], checkout: { kind: 'hours', hours: 9 } } });
+  assert.deepEqual((await ok('GET', '/admin/org', T.boss)).duty.checkout, { kind: 'hours', hours: 9 });
+  await person('d4', 'driver');
+  const start = Date.now() - 20 * HOUR;
+  db.prepare('INSERT INTO duties (org_id, driver_id, day, in_at) SELECT org_id, id, ?, ? FROM users WHERE id = ?').run(new Date(start).toLocaleDateString('en-CA'), start, U.d4);
+  assert.deepEqual((await ok('GET', '/me', T.d4)).duty, { since: null });
+  const [d] = dutiesOf('d4');
+  assert.deepEqual([d.out_at - d.in_at, d.forgot], [9 * HOUR, 1]);
+  await ok('PATCH', '/admin/org', T.boss, { duty: { on: true, shifts: [DAY, NIGHT] } });
+  assert.equal((await ok('GET', '/admin/org', T.boss)).duty.checkout, null, 'it can be taken away again');
+});
+
+test('a check-in that waited for the internet keeps its own time', async () => {
+  await person('d7', 'driver');
+  const t = Date.now();
+  assert.ok(Math.abs((await ok('POST', '/driver/duty', T.d7, { on: true, at: t - 10 * MIN })).since - (t - 10 * MIN)) < 50);
+  await ok('POST', '/driver/duty', T.d7, { on: false });
+  const late = (await ok('POST', '/driver/duty', T.d7, { on: true, at: t - 20 * HOUR })).since;
+  assert.ok(late > dutiesOf('d7')[0].out_at, 'never before the last check-out');
+  await ok('POST', '/driver/duty', T.d7, { on: false });
+  db.prepare('DELETE FROM duties WHERE driver_id = ?').run(U.d7);
+  assert.ok((await ok('POST', '/driver/duty', T.d7, { on: true, at: t - 20 * HOUR })).since >= t - 12 * HOUR - 1000, 'not too long ago');
+  await ok('POST', '/driver/duty', T.d7, { on: false });
+  assert.ok((await ok('POST', '/driver/duty', T.d7, { on: true, at: Date.now() + HOUR })).since <= Date.now(), 'not in the future');
+  await ok('POST', '/driver/duty', T.d7, { on: false });
+  // A trip checked them in by itself while their own check-in still waited on the phone.
+  db.prepare('DELETE FROM duties WHERE driver_id = ?').run(U.d7);
+  const trip = await tripFor('d7');
+  await ok('POST', '/driver/sync', T.d7, { sentAt: Date.now(), items: [fixOf(trip, Date.now() - 5 * MIN), fixOf(trip, Date.now())] });
+  await wait(300);
+  assert.equal(dutiesOf('d7')[0].auto, 1);
+  const pressed = Date.now() - 15 * MIN, me = await ok('POST', '/driver/duty', T.d7, { on: true, at: pressed });
+  assert.equal(me.since, pressed);
+  assert.equal(dutiesOf('d7')[0].auto, 0);
+  await ok('POST', `/admin/trips/${trip.id}/end`, T.boss, {});
+});
+
+test('right after a restart, a trip under way still holds the check-out', async () => {
+  await person('d6', 'driver');
+  await ok('POST', '/driver/duty', T.d6, { on: true });
+  const trip = await tripFor('d6'), { created_at } = db.prepare('SELECT created_at FROM dispatches WHERE id = ?').get(trip.id);
+  // What the server reads back after a restart: the trip's line in the log, but no position of it yet.
+  db.prepare("INSERT INTO trip_log (org_id, bus_id, started, last_seen, driver_id, bus_name, plate) SELECT org_id, ?, ?, ?, id, 'Bus d6', 'TEST-d6' FROM users WHERE id = ?").run(trip.busId, created_at + 1, created_at + 1, U.d6);
+  assert.equal((await no(409, 'POST', '/driver/duty', T.d6, { on: false })).code, 'duty_trip');
+});
+
+test('turned off: the office sees who is still on duty and checks them out first', async () => {
+  await ok('POST', '/driver/duty', T.d1, { on: true });
+  const off = { duty: { on: false, shifts: [DAY] } };
+  assert.equal((await no(409, 'PATCH', '/admin/org', T.boss, off)).code, 'duty_open');
+  assert.equal((await ok('GET', '/admin/org', T.boss)).duty.on, true, 'it stays on');
+  await no(403, 'GET', '/admin/duty/open', T.d1);
+  const { list } = await ok('GET', '/admin/duty/open', T.boss);
+  assert.deepEqual(list.map((d) => d.name).sort(), ['d1 person', 'd6 person', 'd7 person']);
+  assert.equal(list.find((d) => d.name === 'd6 person').driving, true);
+  assert.equal(list.find((d) => d.name === 'd1 person').driving, false);
+  await no(404, 'POST', `/admin/duty/${list[0].id}/out`, T.other);
+  for (const d of list) await ok('POST', `/admin/duty/${d.id}/out`, T.boss);
+  assert.deepEqual((await ok('GET', '/admin/duty/open', T.boss)).list, []);
+  assert.match(JSON.stringify(await ok('GET', '/admin/activity', T.boss)), /Checked out d1 person/);
+  await ok('PATCH', '/admin/org', T.boss, off);
+});
+
 test('turned off again: nothing is asked, nothing is lost', async () => {
   await ok('PATCH', '/admin/org', T.boss, { duty: { on: false, shifts: [DAY] } });
   assert.equal('duty' in (await ok('GET', '/me', T.d1)), false);
   assert.ok((await report()).length > 0);
+  // A duty that was left open anyway: the driver can still end it.
+  db.prepare('INSERT INTO duties (org_id, driver_id, day, in_at) SELECT org_id, id, ?, ? FROM users WHERE id = ?').run(new Date().toLocaleDateString('en-CA'), Date.now() - HOUR, U.d1);
+  assert.deepEqual(await ok('POST', '/driver/duty', T.d1, { on: false }), { since: null });
+  await no(409, 'POST', '/driver/duty', T.d1, { on: false });
 });

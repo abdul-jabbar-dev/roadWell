@@ -2,7 +2,7 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, AppState, PanResponder, Pressable, View } from 'react-native';
 import { GeoJSONSource, Layer, Marker, OfflineManager } from '@maplibre/maplibre-react-native';
-import { motion } from './line.js';
+import { angle, isPlace, isPoint, motion } from './line.js';
 import STREETS from './streets.json';
 import DARK from './streets-dark.json';
 import { Icon, T } from './ui.jsx';
@@ -16,7 +16,8 @@ export { DARK };
 OfflineManager.setMaximumAmbientCacheSize(30_000_000).catch(() => {}); // pieces already seen are not downloaded again
 const NONE = [], ROUND = { 'line-cap': 'round', 'line-join': 'round' };
 export const wide = (n) => ['interpolate', ['linear'], ['zoom'], 11, n * 0.6, 17, n * 1.5];
-export const line_ = (points) => ({ type: 'FeatureCollection', features: points?.length > 1 ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: points.map(([lat, lng]) => [lng, lat]) } }] : [] });
+/** A line for the map. Points without numbers are left out: NaN in a line is no line at all for the map library. */
+export const line_ = (points) => { const good = (points ?? NONE).filter(isPoint); return { type: 'FeatureCollection', features: good.length > 1 ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: good.map(([lat, lng]) => [lng, lat]) } }] : [] }; };
 /** Never with 'line-dasharray': the map library for Android does not draw such a line at all. */
 export const Line = ({ id, data, paint }) => <GeoJSONSource id={id} data={data} tolerance={0.1} maxzoom={20}><Layer id={`${id}-line`} type="line" layout={ROUND} paint={paint} /></GeoJSONSource>;
 
@@ -44,12 +45,13 @@ function useGlide(lat, lng, heading, line, cum, still) {
 }
 /** `mine`: the big one. `still`: it jumps, for a map with many. The icon itself points to the north-east, hence the 45 degrees. */
 export const Vehicle = memo(function Vehicle({ id, lat, lng, heading, mine, color, bearing, name, line = NONE, cum = NONE, still, faded, onPress }) {
-  const at = useGlide(lat, lng, heading ?? 0, line, cum, still), size = mine ? 44 : 30;
+  const at = useGlide(lat, lng, angle(heading), line, cum, still), size = mine ? 44 : 30;
+  if (!isPlace(at)) return null; // a marker without a place throws, and takes the whole page with it
   return (
     <Marker id={id} lngLat={[at.lng, at.lat]} onPress={onPress}>
       <View collapsable={false} accessibilityLabel={name ?? undefined} style={{ alignItems: 'center', width: 120, opacity: faded ? 0.55 : 1 }}>
         {name ? <T size={11} style={{ opacity: 0 }}> </T> : null}
-        <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: color, borderWidth: 3, borderColor: '#fff', alignItems: 'center', justifyContent: 'center', elevation: 5, transform: [{ rotate: `${Math.round(at.heading - bearing - 45)}deg` }] }}><Icon name="navigation-variant" size={size * 0.55} c="#fff" /></View>
+        <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: color, borderWidth: 3, borderColor: '#fff', alignItems: 'center', justifyContent: 'center', elevation: 5, transform: [{ rotate: `${Math.round(angle(at.heading) - angle(bearing) - 45)}deg` }] }}><Icon name="navigation-variant" size={size * 0.55} c="#fff" /></View>
         {name ? <T size={11} w={600} c="#1a1a1a" numberOfLines={1} style={{ backgroundColor: '#ffffffe6', borderRadius: 6, paddingHorizontal: 6, overflow: 'hidden' }}>{name}</T> : null}
       </View>
     </Marker>
@@ -83,6 +85,7 @@ export function PullZone({ top = 0, more }) {
 /** Somebody waits here: beside the stop or the point, so that both can still be seen. `text`: how many, or "you". */
 export function WaitMark({ id, lat, lng, text, own, label, onPress }) {
   const c = useColors(), [bg, fg] = own ? [c.go, c.onGo] : ['#f0b429', '#1a1a1a'];
+  if (!isPlace({ lat, lng })) return null;
   return (
     <Marker id={id} lngLat={[lng, lat]} anchor="left" offset={[10, 0]} onPress={onPress}>
       <View collapsable={false} accessibilityRole="button" accessibilityLabel={label} style={{ flexDirection: 'row', alignItems: 'center', gap: 3, height: 34, borderRadius: 17, paddingLeft: 6, paddingRight: 11, backgroundColor: bg, borderWidth: 2, borderColor: '#fff', elevation: 6 }}><Icon name="human-greeting-variant" size={20} c={fg} /><T size={15} w={800} c={fg}>{text}</T></View>

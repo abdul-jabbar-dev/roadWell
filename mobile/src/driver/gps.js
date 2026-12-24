@@ -8,6 +8,7 @@ export const MAX_ERROR_M = 50;  // a position whose error radius is larger is ne
 const MAX_SPEED = 40;           // m/s (144 km/h): anything faster is a GPS jump
 const AGREE = 3;                // readings in a row at another place that make it the right one
 const TRUST_PREV_MS = 30_000;   // after this long the old position says nothing any more
+const CLOCK_SET_MS = 60_000;    // a reading this much older than the last one: somebody set the phone's clock back
 
 const round = (x, places) => Math.round(x * 10 ** places) / 10 ** places;
 const known = (x) => x != null && x >= 0; // Android says -1 when it does not know
@@ -18,7 +19,8 @@ export const toFix = ({ coords: c, timestamp, mocked }) => ({
   speed: known(c.speed) ? round(c.speed, 2) : null, heading: known(c.heading) ? Math.round(c.heading) : null, ts: Math.round(timestamp), mocked: !!mocked,
 });
 
-const reachable = (from, fix) => metres(from, fix) - fix.accuracy - from.accuracy <= MAX_SPEED * Math.max(1, (fix.ts - from.ts) / 1000);
+// The larger of the two error radii, not both together: with both, a city jump of 150-300 km/h still passed.
+const reachable = (from, fix) => metres(from, fix) - Math.max(fix.accuracy, from.accuracy) <= MAX_SPEED * Math.max(1, (fix.ts - from.ts) / 1000);
 
 /**
  * One reading after the other. `take(raw)` gives { fix } to use, or { why } it is not: 'fake', 'rough', 'old' or 'jump'.
@@ -33,6 +35,9 @@ export function createFilter() {
     take({ mocked, ...raw }) {
       if (mocked) return { why: 'fake' };
       if (raw.accuracy == null || raw.accuracy > MAX_ERROR_M) return { why: 'rough' };
+      // Set back by more than a minute: the clock of the phone changed. Without this every later reading would be 'old' and the trip would stand still.
+      const clock = !!last && last.ts - raw.ts > CLOCK_SET_MS;
+      if (clock) last = other = null;
       if (last && raw.ts <= last.ts) return { why: 'old' };
       const gap = last ? raw.ts - last.ts : 0;
       if (last && gap <= TRUST_PREV_MS && !reachable(last, raw)) {
@@ -44,17 +49,20 @@ export function createFilter() {
       other = null;
       const fix = refine(raw, last);
       last = fix;
-      return { fix, ...(gap > TRUST_PREV_MS && { gap }) };
+      return { fix, ...(gap > TRUST_PREV_MS && { gap }), ...(clock && { clock }) };
     },
   };
 }
 
+/** No vehicle drives this fast: such a speed is a jump of the GPS and is not known, so it never becomes the top speed of a trip. */
+const fast = (speed) => (speed != null && speed > MAX_SPEED ? null : speed);
+
 /** Speed and direction where the phone gives none. A parked vehicle's position is steadied; a moving one is left as it is, so nothing lags. */
 export function refine(raw, prev) {
-  if (!prev) return raw;
+  if (!prev) return { ...raw, speed: fast(raw.speed) };
   const seconds = (raw.ts - prev.ts) / 1000, way = metres(prev, raw);
   // Less than the error radius is noise, not travel.
-  const speed = raw.speed ?? (seconds >= 1 && seconds < 30 && way > raw.accuracy ? round(way / seconds, 2) : null);
+  const speed = fast(raw.speed) ?? fast(seconds >= 1 && seconds < 30 && way > raw.accuracy ? round(way / seconds, 2) : null);
   const stands = (speed ?? 0) <= SLOW, fix = { ...raw, speed, heading: stands || raw.heading == null ? prev.heading : raw.heading };
   if (!stands || way > raw.accuracy) return fix;
   const a = Math.max(1, raw.accuracy) ** 2, b = Math.max(1, prev.accuracy) ** 2, k = b / (a + b); // the more precise one counts more

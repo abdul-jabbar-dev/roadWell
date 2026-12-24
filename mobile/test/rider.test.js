@@ -2,7 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { newer } from '../src/common/version.js';
-import { advice, around, besideBus, codeIn, look, plannedAt, remindAt, samePlace, stopsLeft, tripTo, waitPoint, viewOf, walkMinutes, wayLeft } from '../src/rider/pick.js';
+import { advice, around, besideBus, codeIn, dayKey, inDays, keyOf, lineAt, linesOn, look, plannedAt, remindAt, routesOn, samePlace, stopsLeft, timesAt, tripTo, viewOf, waitPoint, walkMinutes, wayLeft } from '../src/rider/pick.js';
+import { makeWalks, roughWalk, walkKey } from '../src/rider/walks.js';
 import { linesOf } from '../src/common/line.js';
 import { allWords, LANGS } from '../src/rider/words.js';
 
@@ -93,6 +94,58 @@ test('the real way counts while the rider walks along it, and only for that plac
   assert.deepEqual(wayLeft(way, at(23.846), to, 1000), { minutes: 12, meters: 900 }); assert.equal(wayLeft(way, at(23.848), to, 1000).minutes, 6);
   assert.equal(wayLeft(way, at(23.846, 90.403), to, 1000), null, 'gone another way'); assert.equal(wayLeft(way, at(23.846), stops[0], 1000), null); assert.equal(wayLeft(way, at(23.846), to, 700_000), null, 'old'); assert.equal(wayLeft(null, at(23.846), to), null);
   assert.equal(seen({ here: at(23.846), stopId: 2, way }, 1000).known, 12); assert.equal(seen({ here: at(23.846), stopId: 2 }, 1000).known, walkMinutes(445.3));
+});
+
+// ---------- the map of one day ----------
+test('a road point on another route than the chosen one: that route becomes the one the stop, the bus and the walk are of', () => {
+  const lines = linesOf([north, west], [trip()]).lines, here = at(23.9001, 90.3);
+  assert.equal(seen({ here, route: 7 }).chosen.routeId, 7, 'before: the chosen route keeps its own corner');
+  const hit = lineAt(here, lines, 150); assert.equal(hit.routeId, 8); assert.equal(hit.key, '8-incoming'); assert.equal(hit.stop.name, 'Savar'); assert.ok(hit.off < 20);
+  const v = seen({ here, route: 8, picked: hit.key }); assert.equal(v.chosen.routeId, 8); assert.equal(v.stop.name, 'Savar');
+  assert.equal(lineAt(at(23.85, 90.3), lines, 150), null, 'far from every road');
+  assert.equal(lineAt(at(23.83, 90.4001), lines, 150).tripId, 50, 'a running trip is its route');
+  const road = waitPoint(at(23.83, 90.4005), lines, [bus()], 80); assert.equal(road.routeId, 7); assert.equal(road.key, keyOf(lines.find((l) => l.tripId === 50)));
+});
+test('the map of a day: only routes that have a trip or a schedule that day; another day is drawn from its own board', () => {
+  const now = linesOf([north, west], [trip()]);
+  assert.equal(routesOn(null), null); assert.deepEqual([...routesOn({ trips: [trip()], planned: [{ routeId: 8 }, { routeId: null }] })], [7, 8]);
+  assert.equal(linesOn(null, now, true), now.lines, 'no board yet: nothing is hidden');
+  assert.deepEqual(linesOn({ trips: [trip()], planned: [] }, now, true).map((l) => l.tripId ?? l.id), [50], 'West does not run today');
+  assert.deepEqual(linesOn({ trips: [], planned: [{ routeId: 8 }] }, linesOf([north, west], []), true).map((l) => l.id), [8]);
+  const quiet = linesOf([north, west], []);
+  assert.deepEqual(linesOn({ trips: [trip({ active: false, endedAt: 1 })], planned: [{ routeId: 7 }] }, quiet, false).map((l) => l.key), ['route-7']);
+  const own = linesOn({ trips: [trip({ id: 60, custom: true, routeId: null })] }, quiet, false); assert.equal(own[0].key, 'trip-60'); assert.equal(own[0].stops.length, 3);
+  assert.deepEqual(linesOn(null, quiet, false), []); assert.deepEqual(linesOn({ trips: [], planned: [] }, quiet, false), []);
+});
+test('another day at one place: the times of its trips there, and the schedules at their departure', () => {
+  const { byId } = linesOf([north, west], []), board = { trips: [trip({ busName: 'One' })], planned: [{ key: 'a', routeId: 7, routeName: 'North', busName: 'Two', startAt: 500 }, { key: 'b', routeId: 8, routeName: 'West', startAt: 1 }] };
+  assert.deepEqual(timesAt(board, new Set([2]), byId).map((x) => [x.name, x.at, x.starts]), [['North', 500, true], ['North', 1_600_000, false]]);
+  assert.deepEqual(timesAt(null, new Set([2]), byId), []);
+});
+test('days by the clock of the phone', () => {
+  assert.equal(dayKey(new Date(2026, 0, 5, 23, 59).getTime()), '2026-01-05');
+  const now = new Date(2026, 11, 31, 0, 30).getTime(); assert.equal(dayKey(inDays(1, now)), '2027-01-01'); assert.equal(dayKey(inDays(-7, now)), '2026-12-24');
+});
+test('the walk to a tapped place: the real minutes when they come in time, kept; else straight across, always "about"', async () => {
+  let asks = 0, clock = Date.UTC(2026, 11, 24, 6);
+  const from = at(23.8), to = at(23.81), now = () => clock;
+  const w = makeWalks({ ask: async () => { asks++; return { meters: 1400, seconds: 1080 }; }, now });
+  assert.deepEqual(await w.time(from, to), { minutes: 18, real: true, at: clock }); assert.equal((await w.time(at(23.80001), to)).minutes, 18, 'a little away: the same');
+  assert.equal(asks, 1); assert.equal(w.get(from, to).minutes, 18);
+  clock += 86_400_000; assert.equal(w.get(from, to), null, 'a new day'); w.clear();
+  const broken = makeWalks({ ask: async () => { throw Object.assign(new Error('no'), { status: 503 }); }, now });
+  assert.deepEqual(await broken.time(from, to), { ...roughWalk(from, to), at: clock }); assert.equal(roughWalk(from, to).minutes, 15); assert.equal(roughWalk(from, at(23.80001)).minutes, 1);
+});
+test('the walk: too slow, too often or too far is straight across, and a late real answer is kept for next time', async () => {
+  let clock = 1_000_000, asks = 0; const now = () => clock, to = at(23.81);
+  const slow = makeWalks({ ask: () => new Promise((ok) => setTimeout(() => ok({ seconds: 600 }), 60)), slow: 20, now });
+  assert.equal((await slow.time(at(23.8), to)).real, false); await new Promise((ok) => setTimeout(ok, 80)); assert.deepEqual(slow.get(at(23.8), to).minutes, 10);
+  const often = makeWalks({ ask: async () => { asks++; return { seconds: 60 }; }, now });
+  for (let i = 0; i < 8; i++) await often.time(at(23.8), at(23.81 + i * 0.001));
+  assert.equal(asks, 6, 'six a minute, as the server allows'); clock += 61_000; await often.time(at(23.8), at(23.82)); assert.equal(asks, 7);
+  const far = makeWalks({ ask: async () => { asks++; return { seconds: 60 }; }, now }), before = asks;
+  assert.equal((await far.time(at(23.8), at(23.9))).real, false); assert.equal(asks, before, 'over 5 km nobody is asked');
+  assert.notEqual(walkKey(at(23.8), to), walkKey(at(23.802), to));
 });
 
 test('1.0.10 is newer than 1.0.9', () => {

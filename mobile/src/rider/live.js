@@ -1,7 +1,7 @@
 // What the rider's screens show beside the common things: the lines, and what the rider chose for good.
 import { useEffect, useMemo, useRef } from 'react';
 import { kept } from '../common/api.js';
-import { linesOf } from '../common/line.js';
+import { linesOf, metres } from '../common/line.js';
 import { withEnded } from '../common/ended.js';
 import { liveNow, lookAt, useGet, useLive } from '../common/live.js';
 import { getPrefs, setPref, usePref } from '../common/prefs.js';
@@ -25,7 +25,7 @@ function linesFor(routes, listed, over) {
 }
 export function useLines() {
   const routes = useGet('/routes'), board = useGet('/board'), over = useLive((s) => s.over);
-  return { ...linesFor(routes.data, board.data?.trips, over), notices: board.data?.notices, asked: routes.asked && board.asked, error: routes.error ?? board.error, reload() { routes.reload(); board.reload(); } };
+  return { ...linesFor(routes.data, board.data?.trips, over), board: board.data, notices: board.data?.notices, asked: routes.asked && board.asked, error: routes.error ?? board.error, reload() { routes.reload(); board.reload(); } };
 }
 /** While another page is open, those of before: a hidden page does no work. */
 function useBuses() {
@@ -65,4 +65,15 @@ export function chooseRoute(id, routes) {
   const { stop } = getPrefs();
   setPref({ route: id, ...(id && stop && !routes?.find((r) => r.id === id)?.stops.some((s) => s.id === stop) && { stop: null }) });
   nav.set({ picked: null });
+}
+/**
+ * The rider is on another route than the one chosen: they showed their place on its road, or wait on it. `hit`: of lineHit() or waitPoint().
+ * Its route becomes theirs, and a stop of their own moves to its nearest stop of it, so that the stop, the bus and the walk are of that route.
+ */
+export function adopt(hit, routes) {
+  if (!hit) return;
+  const { route, stop } = getPrefs(), on = hit.routeId != null && routes?.find((r) => r.id === hit.routeId);
+  if (on && route != null && route !== hit.routeId) setPref({ route: hit.routeId });
+  if (on && stop != null && !on.stops.some((s) => s.id === stop)) { const at = hit.stop ?? hit; setPref({ stop: on.stops.reduce((a, b) => (metres(at, b) < metres(at, a) ? b : a)).id }); }
+  nav.set({ picked: hit.key });
 }

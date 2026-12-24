@@ -138,7 +138,10 @@ function moveTo(socket) {
   toPage(socket, 'buses:snapshot', busesIn(socket.data.user, socket.data.view), true); // true: other vehicles than before, and those that are missing have not ended
 }
 /** What one rider may see has changed, and nothing for anybody else. */
-export const reseatUser = (userId) => { for (const s of socketsOf(userId)) if (isRider(s.data.user)) moveTo(s); };
+export function reseatUser(userId) {
+  opened.set(userId, (opened.get(userId) ?? 0) + 1);
+  for (const s of socketsOf(userId)) if (isRider(s.data.user)) { moveTo(s); toPage(s, 'config:changed', versionFor(s.data.user)); }
+}
 const VIEW_MS = 300; // somebody who taps through the routes: the last one counts
 /** The page shows something else now. */
 export function lookAt(socket, view) {
@@ -156,7 +159,7 @@ export function welcome(socket) {
   const batch = socket.data.batch = !!socket.handshake.auth?.batch, zips = socket.data.zips = batch && socket.handshake.query.z === '1';
   socket.join([zips ? asBytes(room) : batch ? together(room) : room, `user:${user.id}`]);
   // With how long ago that was: a page that began loading after it has nothing to load again.
-  socket.emit('config:now', versionOf(user.orgId), Date.now() - (changedAt.get(user.orgId) ?? BOOT));
+  socket.emit('config:now', versionFor(user), Date.now() - (changedAt.get(user.orgId) ?? BOOT));
   const first = () => [['buses:snapshot', busesIn(user, view)], ['waiting', waitingFor(user)], ...(isRider(user) ? [] : [['spots', spotsFor(user)], ['riders', ridersFor(user)]])];
   if (!zips) return first().forEach((news) => socket.emit(...news));
   if (isScoped(user)) return socket.emit('zip', zip(...first()));
@@ -192,6 +195,8 @@ function move(room, view, state, every, pace = every, except = []) {
 const LOADED = new Set(['config:changed', 'parcels', 'messages']);
 const BOOT = Date.now(), changes = new Map(), changedAt = new Map(); // organization -> how many, and when the last
 const versionOf = (orgId) => `${BOOT}-${changes.get(orgId) ?? 0}`;
+const opened = new Map(); // rider -> how many routes they opened with a link: what they load is new, also on a phone that was not connected then
+const versionFor = (user) => versionOf(user.orgId) + (opened.has(user.id) ? `.${opened.get(user.id)}` : '');
 
 export function toOrg(orgId, event, data) {
   if (!io || orgId == null) return;

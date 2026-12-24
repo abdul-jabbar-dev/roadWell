@@ -5,7 +5,7 @@ import { Card, Choice, Empty, Head, Hint, Page, Pill, Row, Rows, T, Trouble, use
 import { usePull } from '../common/person.jsx';
 import { Notice, OneTrip, Routes } from '../common/trips.jsx';
 import { useGet, useLive } from './live.js';
-import { troubleOf } from './words.js';
+import { repeatsIn, troubleOf } from './words.js';
 
 export default function Plan() {
   const t = useWords(), [view, setView] = useState('mine'), mine = useGet('/driver/next?days=7'), board = useGet('/board'), pull = usePull();
@@ -25,7 +25,7 @@ function Mine({ data, error }) {
   if (!data) return error ? <Trouble text={troubleOf(error)} /> : <Hint center>{t.wait}</Hint>;
   if (!data.length) return <Card><Empty title={t.noNext} /></Card>;
   const days = Object.entries(data.reduce((o, r) => { (o[new Date(r.from).toDateString()] ??= []).push(r); return o; }, {}));
-  return days.map(([day, list]) => <View key={day} style={{ gap: 8 }}><Head right={<Pill>{t.n(list.length)}</Pill>}>{t.dayOf(list[0].from)}</Head><Rows>{list.map((r, i) => <Row key={r.from} first={!i} title={r.name ?? t.noFixed} sub={[r.busName, r.direction === 'incoming' ? t.toBase : r.direction === 'outgoing' ? t.fromBase : null].filter(Boolean).join(', ')} right={<View style={{ alignItems: 'flex-end' }}><T size={17} w={800}>{t.at(r.from)}</T>{r.to ? <Hint size={14}>{t.at(r.to)}</Hint> : null}</View>} />)}</Rows></View>);
+  return days.map(([day, list]) => <View key={day} style={{ gap: 8 }}><Head right={<Pill>{t.n(list.length)}</Pill>}>{t.dayOf(list[0].from)}</Head><Rows>{list.map((r, i) => <Row key={r.from} first={!i} title={r.name ?? t.noFixed} sub={[[r.busName, r.direction === 'incoming' ? t.toBase : r.direction === 'outgoing' ? t.fromBase : null].filter(Boolean).join(', '), repeatsIn(t.lang, r)].filter(Boolean).join('\n')} right={<View style={{ alignItems: 'flex-end' }}><T size={17} w={800}>{t.at(r.from)}</T>{r.to ? <Hint size={14}>{t.at(r.to)}</Hint> : null}</View>} />)}</Rows></View>);
 }
 
 function All({ data, error }) {

@@ -23,6 +23,8 @@ const listen = (token, view) => new Promise((resolve, reject) => {
   s.on('buses:snapshot', (list, other) => { me.buses = new Map(list.map((b) => [b.busId, b])); if (other) me.others++; });
   s.on('bus:updates', (list) => { for (const b of list) { me.buses.set(b.busId, b); me.moves.push(b); } });
   me.sees = () => [...me.buses.keys()].sort((a, b) => a - b);
+  me.news = new Set();
+  s.on('config:now', (v) => me.news.add(v)); s.on('config:changed', (v) => me.news.add(v));
   s.on('connect', () => resolve(me));
   s.on('connect_error', reject);
 });
@@ -114,8 +116,12 @@ test('private: chosen riders, and who opens the link, at once and for good', asy
   const bob = await listen(T.bob, { routes: [S.route2] });
   await wait(300);
   assert.deepEqual(bob.sees(), [], 'looking at it does not open it');
+  assert.equal(bob.news.size, 1);
   assert.deepEqual((await ok('POST', '/join', T.bob, { code: code.toLowerCase() })).route, { id: S.route2, name: 'R2' });
   await until('live without a new start', () => bob.buses.has(S.bus2));
+  await until('told to load the routes again', () => bob.news.size === 2);
+  const later = await listen(T.bob);
+  await until('also a phone that connects later', () => later.news.size === 1 && !later.news.has([...bob.news][0]));
   assert.equal(await sees('bob', 2), true);
   assert.equal(await sees('cat', 2), false);
 

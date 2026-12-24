@@ -14,6 +14,7 @@ export const RULES = {
   rest: { level: 'off', value: 30 },  // minutes between two trips of a driver
   hours: { level: 'off', value: 10 }, // hours on trips within 24 hours
   parcel_branch: { level: 'stop' },   // a parcel on a trip of another branch
+  speed: { level: 'warn', value: 80 }, // km/h: faster than this for a while tells the office and is written down (speeding.js)
 };
 export const rulesOf = (orgId) => {
   const own = JSON.parse(orgOf(orgId)?.rules || '{}');
