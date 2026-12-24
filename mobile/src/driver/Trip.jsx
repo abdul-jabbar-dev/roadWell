@@ -115,7 +115,7 @@ function State({ d, expired, trip, me, online, linked, top }) {
 function Skip({ stop, after, onSkip }) {
   const t = useWords(), [asking, setAsking] = useState(false);
   return <>
-    <Btn small kind="plain" icon="debug-step-over" label={t.skip} onPress={() => setAsking(true)} />
+    <Btn small kind="plain" icon="skip-next" label={t.skip} onPress={() => setAsking(true)} />
     {asking && <Sheet title={`${t.skipSure}: ${stop.name}`} lead={`${t.skipMore}: ${after.name}`} onClose={() => setAsking(false)} foot={<Foot label={t.skipYes} back={t.skipNo} onBack={() => setAsking(false)} onPress={() => { setAsking(false); onSkip(); }} />} />}
   </>;
 }

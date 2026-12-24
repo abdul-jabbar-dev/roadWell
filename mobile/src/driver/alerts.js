@@ -7,7 +7,7 @@ import { getPrefs } from '../common/prefs.js';
 import { safe } from '../common/disk.js';
 import { wordsOf, timeIn } from './words.js';
 import { kept, fresh } from '../common/api.js';
-import { createReceipts } from './receipts.js';
+import { createReceipts } from './uplink/receipts.js';
 
 const { AndroidImportance: LOUD } = Notifications;
 const words = () => wordsOf(getPrefs().lang);

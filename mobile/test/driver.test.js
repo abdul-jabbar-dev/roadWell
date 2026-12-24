@@ -1,8 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createFilter, createTrail, due, metres, packed, toFix } from '../src/driver/gps.js';
-import { createOutbox } from '../src/driver/outbox.js';
-import { createReceipts } from '../src/driver/receipts.js';
+import { createFilter, createTrail, metres, toFix } from '../src/driver/gps.js';
+import { createUplink } from '../src/driver/uplink/index.js';
+import { createOutbox } from '../src/driver/uplink/outbox.js';
+import { due, packed } from '../src/driver/uplink/packets.js';
+import { createReceipts } from '../src/driver/uplink/receipts.js';
 import { createDutyQueue } from '../src/driver/dutyQueue.js';
 import { allWords, awayIn, dayIn, LANGS, numberIn, plainDigits, say, takaIn, timeIn, troubleOf, wordsOf } from '../src/driver/words.js';
 import { byPhone, byStop, counted, marked, seated, sortParcels } from '../src/driver/sums.js';
@@ -77,6 +79,25 @@ test('each message is told about once, and a request without news says nothing',
   r.came([7]); assert.deepEqual(send(false), { got: [7] }); assert.deepEqual(send(), { got: [7] }); assert.deepEqual(send(), {});
   r.read(7); const slow = r.next(); r.read(8); slow.done(); assert.deepEqual(slow.body, { seen: [7] }); assert.deepEqual(send(), { seen: [8] }, 'read while the other was on its way');
   r.read(9); r.told(9); assert.deepEqual(send(), {}); r.again(); assert.deepEqual(send(), { seen: [] });
+});
+test('the way to the server can be changed: positions, events and news go through anything that sends a packet', async () => {
+  // Like a broker: packets go out under a number, and the server answers later with that number.
+  let n = 0, up = true; const waits = new Map(), wire = [], live = [], answers = [], errors = [], receipts = createReceipts(); let file = [];
+  const reply = (id, a) => { waits.get(id)(a); waits.delete(id); };
+  const by = { now: async (p) => { live.push(p); }, send: (p) => (up ? new Promise((ok) => { waits.set(++n, ok); wire.push(JSON.parse(JSON.stringify(p))); }) : Promise.reject(new Error('no net'))) };
+  const u = createUplink({ disk: { read: () => file, append: (x) => { file = [...file, ...x]; }, rewrite: (x) => { file = [...x]; } }, by, receipts, now: () => 50_000, onAnswer: (a) => answers.push(a), onError: (e) => errors.push(e), onWaiting() {} });
+  u.put([{ k: 'fix', trip: 4, fix: at() }, { k: 'fix', trip: 4, fix: at({ ts: 10_500 }) }, { k: 'status', trip: 4, ts: 10_600, value: 'full' }]);
+  const first = u.flush();
+  assert.deepEqual(wire, [{ sentAt: 50_000, items: [{ k: 'fix', trip: 4, lat: 23.8, lng: 90.4, ts: 10_000, speed: 10, heading: 90, accuracy: 8 }, { k: 'status', trip: 4, ts: 10_600, value: 'full' }], seen: [] }]);
+  assert.equal(u.waiting.length, 2, 'kept until the server itself has answered');
+  reply(1, { trip: 4, messages: [{ id: 9 }] }); await first;
+  assert.equal(u.waiting.length, 0); assert.equal(answers.length, 1);
+  up = false; u.put(Array.from({ length: 8 }, (_, i) => ({ k: 'fix', trip: 4, fix: at({ ts: 20_000 + i * 4000, lat: 23.9 + i / 100 }) }))); await u.flush({ soon: true });
+  assert.equal(errors.length, 1); assert.equal(u.waiting.length, 8, 'nothing is lost');
+  assert.deepEqual([live[0].fix.ts, live[0].fix.trip, live[0].fix.k], [48_000, 4, undefined], 'the newest alone goes ahead');
+  up = true; const again = u.flush({ soon: true }); while (!waits.has(2)) await null;
+  assert.deepEqual(wire[1].got, [9]); reply(2, { trip: 4 }); await again; assert.equal(u.waiting.length, 0);
+  u.fresh(); u.put([{ k: 'fix', trip: 5, fix: at({ ts: 48_100, lat: 23.97 }) }]); assert.equal(u.waiting.length, 1, 'the first of a new trip goes at once');
 });
 test('a day without internet stays a small file, and what the driver did is all there', () => {
   const o = box(async () => ({})).make();
