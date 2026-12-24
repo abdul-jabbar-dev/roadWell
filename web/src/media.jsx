@@ -1,5 +1,5 @@
 // Pictures and papers: showing, choosing and sending them. Who may do what is decided by the server (media.js).
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { api, picture } from './api.js';
 import Modal from './Modal.jsx';
 import ConfirmModal from './ConfirmModal.jsx';
@@ -52,8 +52,9 @@ export function useFiles(kind, { owner, org, on = true } = {}) {
   return { list, error, reload, of: (id) => list.find((f) => f.ownerId === id)?.id ?? null };
 }
 
-/** One picture that can be chosen, changed and removed. */
-export function PickPicture({ kind, owner, id, label, onChange }) {
+const PICK = { none: 'No picture', choose: 'Choose a picture', change: 'Change', remove: 'Remove', wait: 'Please wait…' };
+/** One picture that can be chosen, changed and removed. `children`: what stands there while there is none. */
+export function PickPicture({ kind, owner, id, label, onChange, words: w = PICK, children }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const act = async (fn) => { setBusy(true); setError(''); try { await fn(); await onChange(); } catch (e) { setError(e.message); } setBusy(false); };
@@ -64,10 +65,10 @@ export function PickPicture({ kind, owner, id, label, onChange }) {
   };
   return (
     <div className="pick">
-      <div className={`frame ${kind}`}><Pic id={id} alt={label}><span className="muted small">No picture</span></Pic></div>
+      <div className={`frame ${kind}`}><Pic id={id} alt={label}>{children ?? <span className="muted small">{w.none}</span>}</Pic></div>
       <div className="row wrap">
-        <label className={`file-button${busy ? ' busy' : ''}`}>{busy ? 'Please wait…' : id ? 'Change' : 'Choose a picture'}<input type="file" accept="image/*" disabled={busy} onChange={choose} aria-label={label} /></label>
-        {id && <button type="button" className="ghost" disabled={busy} onClick={() => act(() => api(`/files/${id}`, { method: 'DELETE' }))}>Remove</button>}
+        <label className={`file-button${busy ? ' busy' : ''}`}>{busy ? w.wait : id ? w.change : w.choose}<input type="file" accept="image/*" disabled={busy} onChange={choose} aria-label={label} /></label>
+        {id && <button type="button" className="ghost" disabled={busy} onClick={() => act(() => api(`/files/${id}`, { method: 'DELETE' }))}>{w.remove}</button>}
       </div>
       {error && <div className="error" role="alert">{error}</div>}
     </div>
@@ -156,13 +157,14 @@ export function MediaModal({ title, kind, paper, owner, id, onChange, onClose })
   return <Modal title={title} onClose={onClose} wide><PickPicture kind={kind} owner={owner} id={id} label={`Picture of ${title}`} onChange={onChange} />{paper && <Papers kind={paper} owner={owner} onChange={onChange} />}</Modal>;
 }
 
-/** The own face in the top bar; a click changes it. */
-export function MyFace({ user, refresh }) {
+const Profile = lazy(() => import('./Profile.jsx'));
+/** The own face in the top bar. It opens the profile: as a page where there is one (`onOpen`), or as a window. */
+export function MyFace({ user, refresh, onOpen }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" className="face-button" title={`${user.name}, ${user.email}`} aria-label="My picture" onClick={() => setOpen(true)}><Face name={user.name} id={user.avatar} /></button>
-      {open && <Modal title="My picture" onClose={() => setOpen(false)}><p className="muted">{user.name}, {user.email}</p><PickPicture kind="avatar" owner={user.id} id={user.avatar} label="My picture" onChange={refresh} /></Modal>}
+      <button type="button" className="face-button" title={`${user.name}, ${user.email}`} aria-label="My profile" onClick={onOpen ?? (() => setOpen(true))}><Face name={user.name} id={user.avatar} /></button>
+      {open && <Modal title="My profile" onClose={() => setOpen(false)}><Suspense fallback={<p className="muted">Loading…</p>}><Profile user={user} refresh={refresh} /></Suspense></Modal>}
     </>
   );
 }

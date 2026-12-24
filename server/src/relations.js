@@ -1,7 +1,6 @@
 // How things belong together: the rules, the check before a trip, changes to a running trip, regular riders, and what is connected to what.
 import express from 'express';
 import { gotOff } from './carried.js';
-import { spentOn } from './expenses.js';
 import { orgOf } from './orgs.js';
 import { z } from 'zod';
 import { all, get, run, isDuplicate } from './db.js';
@@ -258,7 +257,6 @@ function group(title, all, total) {
 const thing = (kind, x, more = null, tone = null) => x && { kind, id: x.id, name: x.name, more, tone };
 const one = async (kind, sql, value, more) => (value == null ? null : thing(kind, await get(sql.replace('SELECT name', 'SELECT id, name'), value), more));
 const count = async (sql, ...args) => Number((await get(`SELECT COUNT(*) AS n FROM ${sql}`, ...args)).n);
-const PAID = { fuel: 'fuel', toll: 'toll', case: 'traffic case', maintenance: 'repair', allowance: 'allowance', other: 'other' };
 const PARCEL = { waiting: ['waiting', 'plan'], on_trip: ['on a trip', 'wait'], failed: ['not delivered', 'bad'], delivered: ['delivered', 'ok'] };
 const parcelOf = (p) => ({ kind: 'parcel', id: p.id, name: `#${p.id} ${p.item}`, more: `${p.dropoff}, ${PARCEL[p.status][0]}`, tone: PARCEL[p.status][1] });
 /** Trips of a route, a vehicle or a driver, newest first. */
@@ -320,14 +318,13 @@ const LINKS = {
     };
   },
   async trip(d, user) {
-    const spent = orgOf(d.org_id).costs && may(user, 'buses') ? (await spentOn('(?)', d.id)).get(d.id) : null;
     const plan = parsePlan(d.plan), [seats, parcels, planned] = await Promise.all([all("SELECT * FROM trip_seats WHERE trip_id = ? AND state <> 'absent' ORDER BY id", d.id), all('SELECT * FROM parcels WHERE trip_id = ? ORDER BY id', d.id), get('SELECT p.id, p.name FROM planned_runs r JOIN trip_plans p ON p.id = r.plan_id WHERE r.trip_id = ?', d.id)]);
     const who = plan?.instant && (await get('SELECT b.name AS bus, b.plate, u.name AS driver, u.phone FROM dispatches d JOIN buses b ON b.id = d.bus_id JOIN users u ON u.id = d.driver_id WHERE d.id = ?', d.id));
     const ENDS = { arrived: 'arrived', driver: 'ended by the driver', admin: 'ended by the office', silent: 'by itself, the phone was silent', idle: 'by itself, it never began' };
     return {
       name: `Trip ${d.id}`, active: runs(d), busId: d.bus_id, seats: d.seats != null, load: d.load_kg != null,
       instant: !!plan?.instant,
-      facts: [['Left', time(d.start_at)], (d.ended_at || !plan?.open) && [d.ended_at ? 'Ended' : 'Should arrive', d.ended_at ? `${time(d.ended_at)}, ${ENDS[d.end_reason] ?? d.end_reason ?? 'ended'}` : time(d.expected_end)], ['Kind', plan?.instant ? 'instant trip from outside' : d.trip_type], ...(who ? [['Vehicle', `${who.bus}, ${who.plate}`], ['Driver', [who.driver, who.phone].filter(Boolean).join(', ')]] : []), plan?.note && ['Note', plan.note], d.walk_on && ['Without a booking', String(d.walk_on)], d.got_off && ['Got off on the way', String(d.got_off)], spent && ['Spent', `৳${spent.total} (${Object.entries(spent).filter(([k]) => k !== 'total').map(([k, n]) => `${PAID[k]} ৳${n}`).join(', ')})`],
+      facts: [['Left', time(d.start_at)], (d.ended_at || !plan?.open) && [d.ended_at ? 'Ended' : 'Should arrive', d.ended_at ? `${time(d.ended_at)}, ${ENDS[d.end_reason] ?? d.end_reason ?? 'ended'}` : time(d.expected_end)], ['Kind', plan?.instant ? 'instant trip from outside' : d.trip_type], ...(who ? [['Vehicle', `${who.bus}, ${who.plate}`], ['Driver', [who.driver, who.phone].filter(Boolean).join(', ')]] : []), plan?.note && ['Note', plan.note], d.walk_on && ['Without a booking', String(d.walk_on)], d.got_off && ['Got off on the way', String(d.got_off)],
         ...(plan?.legs ?? []).map((l) => ['Before that', `${l.bus} with ${l.driver}, until ${time(l.until)}${l.reason ? `: ${l.reason}` : ''}`])],
       groups: [group('Driven by', [await one('route', ROUTE, d.route_id, d.direction === 'outgoing' ? 'from the base' : 'to the base'), !who && (await one('bus', BUS, d.bus_id, 'vehicle')), !who && (await one('person', PERSON, d.driver_id, 'driver')), planned && thing('plan', planned, 'its schedule')]),
         { title: 'Riders', total: seats.length, items: seats.map((s) => ({ kind: s.user_id ? 'person' : null, id: s.user_id, booking: s.id, name: s.name || 'Passenger', more: [`seat ${s.seat}`, s.state, s.stop_name].filter(Boolean).join(', '), tone: s.state === 'boarded' ? 'ok' : null })) }, group('Parcels', parcels.map(parcelOf))],

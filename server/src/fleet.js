@@ -177,8 +177,9 @@ fleetApi.get('/admin/reports/fuel', need('buses'), async (req, res) => {
 });
 
 /**
- * Splits what each vehicle cost over its trips, by distance; equally when a distance is not known. Pure, so it can be tested.
- * `spent`: [{ bus_id, kind, amount }]. Returns { cost: Map(trip id -> BDT), kinds, loose: cost of vehicles without a trip }.
+ * What each trip cost. A toll that was written for a trip is of that trip; the rest of a vehicle is split over its trips by distance, or equally
+ * when a distance is not known. Fuel is always split: one tank lasts for more than the trip on which it was bought. Pure, so it can be tested.
+ * `spent`: [{ bus_id, trip_id, kind, amount }]. Returns { cost: Map(trip id -> BDT), kinds, loose: cost of vehicles without a trip }.
  */
 export function share(trips, spent, rates = new Map()) {
   const cost = new Map(trips.map((t) => [t.id, 0])), kinds = {};
@@ -186,7 +187,8 @@ export function share(trips, spent, rates = new Map()) {
   const pool = new Map();
   for (const s of spent) {
     kinds[s.kind] = (kinds[s.kind] ?? 0) + s.amount;
-    pool.set(s.bus_id, (pool.get(s.bus_id) ?? 0) + s.amount);
+    if (s.kind !== 'fuel' && cost.has(s.trip_id)) cost.set(s.trip_id, cost.get(s.trip_id) + s.amount);
+    else pool.set(s.bus_id, (pool.get(s.bus_id) ?? 0) + s.amount);
   }
   for (const [bus, amount] of pool) {
     const own = trips.filter((t) => t.bus_id === bus), byKm = own.every((t) => t.km > 0), all_ = byKm ? sum(own, (t) => t.km) : own.length;
@@ -231,14 +233,20 @@ fleetApi.put('/admin/routes/:id/bill', need('buses'), async (req, res) => {
 // ---------- writing down fuel and costs ----------
 const past = z.number().int().min(0).refine((t) => t <= Date.now() + DAY, 'This day is still to come').optional();
 const fuelFields = { litres: z.number().positive().max(2000), cost: money, odometer: z.number().int().min(0).max(10_000_000).nullable().default(null), at: past };
-const ownBus = async (req, id) => { const b = await get('SELECT id, branch_id FROM buses WHERE id = ? AND org_id = ? AND guest = FALSE', id, req.user.orgId); return b && inScope(req.user, b.branch_id) ? b : null; };
-const saveFuel = (req, bus, d) => get('INSERT INTO fuel_logs (org_id,bus_id,litres,cost,odometer,at,created_by,created_at) VALUES (?,?,?,?,?,?,?,?) RETURNING id', req.user.orgId, bus, d.litres, d.cost, d.odometer, d.at ?? Date.now(), req.user.id, Date.now());
+// For one trip: it must be a trip of this vehicle, and it counts on the day of the trip.
+const tripId = z.number().int().positive().optional();
+const ownTrip = (req, d) => (d.trip_id ? get('SELECT id, ended_at FROM dispatches WHERE id = ? AND bus_id = ? AND org_id = ?', d.trip_id, d.bus_id, req.user.orgId) : { id: null });
+/** `trip`: it is for a trip, and then the vehicle may also be one from outside. */
+const ownBus = async (req, id, trip) => { const b = await get(`SELECT id, branch_id FROM buses WHERE id = ? AND org_id = ?${trip ? '' : ' AND guest = FALSE'}`, id, req.user.orgId); return b && inScope(req.user, b.branch_id) ? b : null; };
+const saveFuel = (req, bus, d, trip) => get('INSERT INTO fuel_logs (org_id,bus_id,trip_id,litres,cost,odometer,at,created_by,created_at) VALUES (?,?,?,?,?,?,?,?,?) RETURNING id', req.user.orgId, bus, trip?.id ?? null, d.litres, d.cost, d.odometer, d.at ?? trip?.ended_at ?? Date.now(), req.user.id, Date.now());
 const busId = z.number().int().positive();
 fleetApi.post('/admin/fuel', need('buses'), async (req, res) => {
-  const d = parse(z.object({ bus_id: busId, ...fuelFields }), req.body, res);
+  const d = parse(z.object({ bus_id: busId, trip_id: tripId, ...fuelFields }), req.body, res);
   if (!d) return;
-  if (!(await ownBus(req, d.bus_id))) return res.status(400).json({ error: 'No such bus' });
-  res.status(201).json(await saveFuel(req, d.bus_id, d));
+  if (!(await ownBus(req, d.bus_id, d.trip_id))) return res.status(400).json({ error: 'No such bus' });
+  const trip = await ownTrip(req, d);
+  if (!trip) return res.status(400).json({ error: 'No such trip of this bus' });
+  res.status(201).json(await saveFuel(req, d.bus_id, d, trip));
 });
 fleetApi.post('/driver/fuel', requireAuth(['driver']), rateLimit({ windowMs: 60_000, limit: 10, keyGenerator: (r) => String(r.user.id) }), async (req, res) => {
   const d = parse(z.object(fuelFields).omit({ at: true }), req.body, res); // a driver writes it down at the pump
@@ -248,10 +256,12 @@ fleetApi.post('/driver/fuel', requireAuth(['driver']), rateLimit({ windowMs: 60_
   res.status(201).json(await saveFuel(req, bus.id, d));
 });
 fleetApi.post('/admin/costs', need('buses'), async (req, res) => {
-  const d = parse(z.object({ bus_id: busId, kind: z.enum(['allowance', 'toll', 'case', 'maintenance', 'other']), amount: money.min(1), note: z.string().trim().max(200).default(''), at: past }), req.body, res);
+  const d = parse(z.object({ bus_id: busId, trip_id: tripId, kind: z.enum(['allowance', 'toll', 'case', 'maintenance', 'other']), amount: money.min(1), note: z.string().trim().max(200).default(''), at: past }), req.body, res);
   if (!d) return;
-  if (!(await ownBus(req, d.bus_id))) return res.status(400).json({ error: 'No such bus' });
-  res.status(201).json(await get('INSERT INTO trip_costs (org_id,bus_id,kind,amount,note,at,created_by,created_at) VALUES (?,?,?,?,?,?,?,?) RETURNING id', req.user.orgId, d.bus_id, d.kind, d.amount, d.note, d.at ?? Date.now(), req.user.id, Date.now()));
+  if (!(await ownBus(req, d.bus_id, d.trip_id))) return res.status(400).json({ error: 'No such bus' });
+  const trip = await ownTrip(req, d);
+  if (!trip) return res.status(400).json({ error: 'No such trip of this bus' });
+  res.status(201).json(await get('INSERT INTO trip_costs (org_id,bus_id,trip_id,kind,amount,note,at,created_by,created_at) VALUES (?,?,?,?,?,?,?,?,?) RETURNING id', req.user.orgId, d.bus_id, trip.id, d.kind, d.amount, d.note, d.at ?? trip.ended_at ?? Date.now(), req.user.id, Date.now()));
 });
 for (const [path, table] of [['fuel', 'fuel_logs'], ['costs', 'trip_costs']]) {
   fleetApi.delete(`/admin/${path}/:id`, need('buses'), async (req, res) => {

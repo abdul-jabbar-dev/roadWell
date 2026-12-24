@@ -230,6 +230,11 @@ test('the page of a day: trips and plans together, the week, and what a driver d
   assert.ok(day.days.some((d) => d.problems), 'the open one of today');
   assert.deepEqual((await ok('GET', '/driver/next', T.driver1)).map((x) => [x.name, x.busName]), [['Evening', 'Bus one']]);
   assert.deepEqual(await ok('GET', '/driver/next', T.driver2), []);
+  // The next one can be behind a day off: a page that asks for a week sees it too.
+  const week = await ok('GET', '/driver/next?days=7', T.driver1);
+  assert.ok(week.length > 1 && week.every((x, i) => !i || x.from >= week[i - 1].from));
+  assert.ok(week.at(-1).from > Date.now() + 2 * 24 * HOUR);
+  await no(400, 'GET', '/driver/next?days=70', T.driver1);
   await no(400, 'GET', '/admin/day?date=nonsense', T.boss);
   await no(403, 'GET', '/admin/day', T.driver1);
   await no(403, 'GET', '/driver/next', T.boss);

@@ -250,9 +250,9 @@ test('costs are split by distance, or equally when one is not known', async () =
   const out = execFileSync('node', ['--input-type=module', '-e', `const { share, fuelCheck } = await import('./src/fleet.js');
     const t = (id, km, bus_id = 1) => ({ id, km, bus_id, vendor_id: null });
     const f = (a, b) => [...share(a, b).cost.values()];
-    console.log('OUT' + JSON.stringify([f([t(1, 30), t(2, 10)], [{ bus_id: 1, kind: 'fuel', amount: 400 }]), f([t(1, 30), t(2, 0)], [{ bus_id: 1, kind: 'fuel', amount: 400 }]), share([t(1, 5)], [{ bus_id: 9, kind: 'toll', amount: 70 }]).loose, fuelCheck({ km: 100, litres: 10, kmPerL: null }).check, fuelCheck({ km: 100, litres: 26, kmPerL: 4 }).check]));
+    console.log('OUT' + JSON.stringify([f([t(1, 30), t(2, 10)], [{ bus_id: 1, kind: 'fuel', amount: 400 }]), f([t(1, 30), t(2, 0)], [{ bus_id: 1, kind: 'fuel', amount: 400 }]), share([t(1, 5)], [{ bus_id: 9, kind: 'toll', amount: 70 }]).loose, f([t(1, 30), t(2, 10)], [{ bus_id: 1, trip_id: 2, kind: 'toll', amount: 80 }, { bus_id: 1, trip_id: 2, kind: 'fuel', amount: 400 }]), fuelCheck({ km: 100, litres: 10, kmPerL: null }).check, fuelCheck({ km: 100, litres: 26, kmPerL: 4 }).check]));
     process.exit(0)`], { env: { ...process.env, DATABASE_URL: '', SUPABASE_URL: '', DB_FILE: path.join(tmp, 'pure.sqlite'), JWT_SECRET: 'x' } }).toString();
-  assert.deepEqual(JSON.parse(out.split('OUT')[1]), [[300, 100], [200, 200], 70, 'unset', 'ok']);
+  assert.deepEqual(JSON.parse(out.split('OUT')[1]), [[300, 100], [200, 200], 70, [300, 180], 'unset', 'ok']);
 });
 
 test('a driver writes down fuel, tolls and traffic cases with a picture; the office sees them, nobody else does', async () => {
@@ -301,8 +301,11 @@ test('a driver writes down fuel, tolls and traffic cases with a picture; the off
   assert.deepEqual((await log('chief')).spent, { total: 3550, fuel: 1500, toll: 50, case: 2000 });
   assert.equal((await log('payer')).spent.total, 3550);
   assert.equal((await log('desk')).spent, null, 'a dispatcher has no business with money');
-  assert.ok((await ok('GET', `/admin/links/trip/${trip}`, T.chief)).facts.some(([k, v]) => k === 'Spent' && v.includes('3550')));
-  assert.ok(!(await ok('GET', `/admin/links/trip/${trip}`, T.desk)).facts.some(([k]) => k === 'Spent'));
+  const bill = await ok('GET', `/admin/trips/${trip}/bill`, T.chief);
+  assert.deepEqual([bill.total, bill.bus, bill.driver, bill.lines.map((l) => [l.kind, l.amount, l.litres, l.by])], [3550, 'Bus paid', 'payer person', [['toll', 50, null, 'payer person'], ['case', 2000, null, 'payer person'], ['fuel', 1500, 12.5, 'payer person']]]);
+  assert.equal(bill.lines[1].file, row.file);
+  await no(404, 'GET', `/admin/trips/${trip}/bill`, T.desk); // a dispatcher has no business with money
+  await no(403, 'GET', `/admin/trips/${trip}/bill`, T.payer);
   assert.ok((await ok('GET', '/admin/activity', T.boss)).some((a) => a.text.includes('traffic case')));
 
   await ok('DELETE', `/admin/costs/${row.id}`, T.chief);
@@ -337,4 +340,61 @@ test('which shift a bus is for, and how late it will be', async () => {
   const rows = Object.fromEntries(rowsFor(shifts[0], shifts, trips, (id) => buses[id], now).map((r) => [r.trip.id, r.late]));
   assert.deepEqual(rows, { 1: 9, 2: 0, 3: 0, 4: null, 5: null, 9: 15 }); // 9 should have left 20 minutes ago
   assert.deepEqual(rowsFor(shifts[1], shifts, trips, (id) => buses[id], now), []);
+});
+
+test('the bill of a trip: what is written later goes to the trip that was chosen, and the office can add to it', async () => {
+  await ok('PATCH', '/admin/org', T.boss, { costs: true });
+  await person('biller', 'driver', { branch_id: S.north, phone: '01700000001' });
+  const van = (await ok('POST', '/admin/buses', T.boss, { name: 'Bus billed', plate: 'P-billed', branch_id: S.north })).id;
+  const drive = async () => (await ok('POST', '/admin/trips', T.boss, { route_id: S.route, bus_id: van, driver_id: U.biller })).id;
+  const bills = async () => (await ok('GET', '/driver/bills', T.biller)).trips.map((t) => [t.id, t.total, !!t.endedAt]);
+  const first = await drive();
+  await ok('POST', '/driver/costs', T.biller, { kind: 'toll', amount: 40, once: 'first-toll-1' });
+  await ok('POST', `/admin/trips/${first}/end`, T.boss);
+  const second = await drive();
+  assert.deepEqual(await bills(), [[second, 0, false], [first, 40, true]], 'the trip of now comes first');
+
+  // Two bridges with the same toll are two entries; the same one sent twice is one.
+  const again = { kind: 'toll', amount: 40, trip: first }, a = await ok('POST', '/driver/costs', T.biller, { ...again, once: 'second-toll' }), b = await ok('POST', '/driver/costs', T.biller, { ...again, once: 'third-toll-3' });
+  assert.notEqual(a.key, b.key);
+  assert.equal((await ok('POST', '/driver/costs', T.biller, { ...again, once: 'third-toll-3' })).key, b.key);
+  await ok('POST', '/driver/costs', T.biller, { kind: 'case', amount: 500, trip: second, note: 'No parking', once: 'one-case-1' });
+  await ok('POST', '/driver/costs', T.biller, { kind: 'other', amount: 15, trip: null, once: 'no-trip-01' });
+  assert.deepEqual(await bills(), [[second, 500, false], [first, 120, true]]);
+  const mine = await ok('GET', '/driver/bills', T.biller);
+  assert.deepEqual([mine.loose.map((x) => x.amount), mine.vehicle, mine.trips[1].lines.every((l) => l.mine)], [[15], true, true]);
+
+  // What the office gives or paid is on the same bill, on the day of the trip. The driver sees it and cannot take it away.
+  const at = db.prepare('SELECT ended_at FROM dispatches WHERE id = ?').get(first).ended_at;
+  const { id } = await ok('POST', '/admin/costs', T.chief, { bus_id: van, trip_id: first, kind: 'allowance', amount: 300 });
+  await ok('POST', '/admin/fuel', T.chief, { bus_id: van, trip_id: first, litres: 10, cost: 1100 });
+  assert.equal(db.prepare('SELECT at FROM trip_costs WHERE id = ?').get(id).at, at);
+  assert.equal((await ok('GET', `/admin/trips/${first}/bill`, T.chief)).total, 1520);
+  await ok('PATCH', '/admin/org', T.other, { costs: true });
+  await no(404, 'GET', `/admin/trips/${first}/bill`, T.other); // of another company
+  await ok('PATCH', '/admin/org', T.other, { costs: false });
+  assert.deepEqual((await ok('GET', '/driver/bills', T.biller)).trips[1].lines.map((l) => [l.kind, l.mine]), [['toll', true], ['toll', true], ['toll', true], ['allowance', false], ['fuel', false]]);
+  await no(404, 'DELETE', `/driver/costs/cost-${id}`, T.biller);
+  await no(400, 'POST', '/admin/costs', T.chief, { bus_id: bus.two, trip_id: first, kind: 'toll', amount: 5 }); // another bus
+  await no(400, 'POST', '/admin/fuel', T.other, { bus_id: van, trip_id: first, litres: 5, cost: 500 });
+
+  // Not the trip of somebody else, and not one of long ago.
+  await no(409, 'POST', '/driver/costs', T.driver1, { kind: 'toll', amount: 5, trip: first });
+  db.prepare('UPDATE dispatches SET ended_at = ended_at - ?, start_at = start_at - ? WHERE id = ?').run(26 * 3_600_000, 26 * 3_600_000, first);
+  await no(409, 'POST', '/driver/costs', T.biller, { kind: 'toll', amount: 5, trip: first });
+  assert.deepEqual((await bills()).map(([t]) => t), [second]);
+  assert.equal((await ok('GET', `/admin/trips/${first}/bill`, T.chief)).total, 1520, 'the office still has it');
+
+  await no(400, 'PATCH', '/me/profile', T.biller, { phone: 'call me' });
+  await ok('PATCH', '/me/profile', T.biller, { phone: '+880 1711-000 222' });
+  db.prepare("INSERT INTO files (org_id,kind,user_id,name,type,size,title,until_at,created_at) VALUES ((SELECT org_id FROM users WHERE id = ?),'person_paper',?,'bill-test-licence','image/jpeg',1,'Driving licence',?,1)").run(U.biller, U.biller, at);
+  const me = await ok('GET', '/me/profile', T.biller);
+  assert.deepEqual([me.phone, me.vehicle.name, me.driverType, me.papers.map((p) => p.title), me.branch != null], ['+880 1711-000 222', 'Bus billed', 'permanent', ['Driving licence'], true]);
+  assert.equal(typeof me.month.trips, 'number');
+  const rider = await ok('GET', '/me/profile', T.rider);
+  assert.deepEqual([rider.month, rider.papers, rider.vehicle], [undefined, undefined, undefined]);
+  await ok('POST', `/admin/trips/${second}/end`, T.boss);
+  await ok('PATCH', '/admin/org', T.boss, { costs: false });
+  await no(403, 'GET', '/driver/bills', T.biller);
+  await no(403, 'GET', `/admin/trips/${second}/bill`, T.boss);
 });

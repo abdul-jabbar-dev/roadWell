@@ -229,9 +229,11 @@ plannerApi.get('/admin/day', need('view'), async (req, res) => {
   res.json({ date: day, now, items, days });
 });
 
-/** What a driver drives next, for the page of the driver: the schedule only makes a trip of it half an hour before. */
+/** What a driver drives in the coming days, for the page of the driver: the schedule only makes a trip of it half an hour before. A day off can lie between, so one day ahead is not enough. */
 plannerApi.get('/driver/next', requireAuth(['driver']), async (req, res) => {
-  const now = Date.now(), list = (await planned(req.user.orgId, now, now + DAY)).filter((r) => r.driverId === req.user.id && r.from > now - LATE_MS).slice(0, 6);
+  const d = parse(z.object({ days: z.coerce.number().int().min(1).max(7).default(1) }), req.query, res);
+  if (!d) return;
+  const now = Date.now(), list = (await planned(req.user.orgId, now, now + d.days * DAY)).filter((r) => r.driverId === req.user.id && r.from > now - LATE_MS).slice(0, 40);
   const names = new Map((await all('SELECT id, name FROM buses WHERE org_id = ?', req.user.orgId)).map((b) => [b.id, b.name]));
   res.json(list.map((r) => ({ name: r.name, routeId: r.routeId, direction: r.direction, busName: names.get(r.busId) ?? null, from: r.from, to: r.to })));
 });

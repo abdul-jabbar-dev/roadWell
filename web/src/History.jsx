@@ -45,7 +45,7 @@ const Carried = ({ trip: { riders: r, parcels: p, spent: s, trip_id: id, went_on
     {r && <p>Passengers: <strong>{r.carried}</strong> carried{r.gotOff > 0 && `, ${r.gotOff} got off on the way`}{r.absent > 0 && `, ${r.absent} did not come`}{r.seats != null && `. ${r.seats} seats offered`}.</p>}
     {p && <p>Parcels: <strong>{p.delivered}</strong> of {p.total} delivered{p.failed > 0 && `, ${p.failed} not delivered`}{p.open > 0 && `, ${p.open} still to hand over`}. {kilo(p.kg)}{p.cash > 0 && `, ${taka(p.cash)} taken in cash`}.{p.differ > 0 && <> <span className="changed">The count of {p.differ === 1 ? 'one parcel' : `${p.differ} parcels`} differs</span></>}</p>}
     {s && <p>Paid on the way: <strong>{taka(s.total)}</strong> ({Object.entries(PAID).filter(([k]) => s[k]).map(([k, name]) => `${name} ${taka(s[k])}`).join(', ')}).</p>}
-    {isAdmin && id && <p><To kind="trip" id={id}>Open the trip: who and what was on it</To></p>}
+    {isAdmin && id && <p><To kind="trip" id={id}>{s ? 'Open the trip and its bill' : 'Open the trip: who and what was on it'}</To></p>}
   </>
 );
 
@@ -115,7 +115,7 @@ export default function History({ isAdmin }) {
           sort={{ key: stop ? 'at' : 'started', down: !stop }}
           phone={stop ? { title: 'at', end: 'delay', line: ['bus', 'driver_name'] } : {
             title: 'route_name', end: 'started',
-            line: ['bus', isAdmin && 'driver_name', (t) => t.no_gps && <span className="low">No GPS</span>, (t) => t.parcels?.differ > 0 && <span className="low">Count differs</span>, (t) => delayOf(t) > 120 && <span className="late">{fmtDelay(delayOf(t))}</span>],
+            line: ['bus', isAdmin && 'driver_name', (t) => t.no_gps && <span className="low">No GPS</span>, (t) => t.spent && `${taka(t.spent.total)} paid`, (t) => t.parcels?.differ > 0 && <span className="low">Count differs</span>, (t) => delayOf(t) > 120 && <span className="late">{fmtDelay(delayOf(t))}</span>],
           }}
           columns={stop ? [{ key: 'at', label: `Time at ${stop}`, cell: (t) => <strong>{fmtTime(t.at)}</strong> }, { key: 'route_name', label: 'Route' }, bus, { key: 'driver_name', label: 'Driver' }, { key: 'delay', label: 'Timetable', cell: (t) => (t.delay == null ? '—' : <Delay sec={t.delay} />) }] : columns}
           detail={stop ? undefined : (t) => <><Carried trip={t} isAdmin={isAdmin} /><StopTable stops={t.stops} /><Activity trip={t} /></>}

@@ -25,7 +25,7 @@ const branchOf = (place) => (place.branch ? `&branch=${place.id}` : '');
 const timeOn = (d) => (!d || d === dayOf(Date.now()) ? undefined : endOfDay(d) - 43_200_000);
 
 /** The picture that a driver took of what they paid. */
-function Receipt({ id, title }) {
+export function Receipt({ id, title }) {
   const [open, setOpen] = useState(false);
   if (!id) return '—';
   return <><button className="ghost small" onClick={() => setOpen(true)}>See it</button>{open && <Modal title={title} wide onClose={() => setOpen(false)}><Pic id={id} alt={title} className="proof-pic"><p className="muted">Loading…</p></Pic></Modal>}</>;
@@ -168,28 +168,29 @@ export function Fuel() {
   );
 }
 
-const KIND = { fuel: 'Fuel', rent: 'Vendor rent', allowance: 'Driver allowance', toll: 'Toll', case: 'Traffic case', maintenance: 'Maintenance', other: 'Other' };
-/** One amount of money for a bus: fuel, or another cost. */
-function Spend({ title, fuel, buses, onClose, onDone }) {
-  const [f, setF] = useState({ bus: buses[0]?.busId ?? '', litres: '', amount: '', odometer: '', kind: 'allowance', note: '', on: dayOf(Date.now()) });
+export const COST = { fuel: 'Fuel', rent: 'Vendor rent', allowance: 'Driver allowance', toll: 'Toll', case: 'Traffic case', maintenance: 'Maintenance', other: 'Other' };
+/** One amount of money for a bus: fuel, or another cost. `trip`: { id, busId } when it is for that trip; then the bus and the day are known. */
+export function Spend({ title, fuel: only, buses, trip, onClose, onDone }) {
+  const [f, setF] = useState({ bus: trip?.busId ?? buses[0]?.busId ?? '', litres: '', amount: '', odometer: '', kind: trip ? 'toll' : 'allowance', note: '', on: dayOf(Date.now()) });
+  const fuel = only || f.kind === 'fuel';
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   async function save() {
-    const both = { bus_id: Number(f.bus), at: timeOn(f.on) };
+    const both = { bus_id: Number(f.bus), ...(trip ? { trip_id: trip.id } : { at: timeOn(f.on) }) };
     await (fuel ? api('/admin/fuel', { method: 'POST', body: { ...both, litres: Number(f.litres), cost: Number(f.amount), odometer: f.odometer ? Number(f.odometer) : null } }) : api('/admin/costs', { method: 'POST', body: { ...both, kind: f.kind, amount: Number(f.amount), note: f.note } }));
     onDone();
   }
   return (
     <Modal title={title} onClose={onClose}>
       <Form onSave={save} submit={fuel ? 'Save fuel' : 'Save cost'}>
-        {!fuel && <Choice label="What was it for?" value={f.kind} onChange={(kind) => setF({ ...f, kind })} options={['allowance', 'toll', 'case', 'maintenance', 'other'].map((k) => [k, KIND[k]])} />}
+        {!only && <Choice label="What was it for?" value={f.kind} onChange={(kind) => setF({ ...f, kind })} options={[...(trip ? ['fuel'] : []), 'toll', 'case', 'maintenance', 'allowance', 'other'].map((k) => [k, COST[k]])} />}
         <div className={fuel ? 'pair' : undefined}>
           {fuel && <Field label="Fuel" after="litres"><input type="number" step="0.1" min="0.1" max="2000" value={f.litres} onChange={set('litres')} required /></Field>}
           <Field label="Paid" before="৳"><input type="number" min={fuel ? 0 : 1} value={f.amount} onChange={set('amount')} required /></Field>
         </div>
-        <div className="pair">
+        {!trip && <div className="pair">
           <Field label="Bus"><select value={f.bus} onChange={set('bus')} required>{buses.map((b) => <option key={b.busId} value={b.busId}>{b.name}</option>)}</select></Field>
           <Field label="Day"><input type="date" value={f.on} max={dayOf(Date.now())} onChange={set('on')} required /></Field>
-        </div>
+        </div>}
         {fuel ? <Field label="Odometer" optional after="km" hint="The number on the dashboard. With it the fuel check is more exact."><input type="number" min="0" value={f.odometer} onChange={set('odometer')} /></Field> : <Field label="Note" optional><input value={f.note} onChange={set('note')} maxLength={200} /></Field>}
       </Form>
     </Modal>
@@ -204,10 +205,10 @@ export function Cost() {
   const [adding, setAdding] = useState(false);
   const [ask, setAsk] = useState(null);
   const { fleet: list } = useLiveBuses();
-  const kinds = Object.keys(KIND).filter((k) => data?.kinds[k]), per = (n) => (n && data.total ? taka(Math.round(data.total / n)) : '—');
+  const kinds = Object.keys(COST).filter((k) => data?.kinds[k]), per = (n) => (n && data.total ? taka(Math.round(data.total / n)) : '—');
   const perTrip = (r) => Math.round(r.cost / r.trips), margin = (r) => (r.bill ? (r.bill - perTrip(r)) / r.bill : null);
   const name = (r) => r.name ?? 'No fixed route';
-  const save = () => download(`trip-cost-${month}.csv`, csv([['Route', 'Trips', 'Cost per trip (BDT)', 'Billed per trip (BDT)', 'Margin %'], ...data.routes.map((r) => [name(r), r.trips, perTrip(r), r.bill ?? '', margin(r) == null ? '' : Math.round(margin(r) * 100)]), [], ['Cost', 'BDT'], ...kinds.map((k) => [KIND[k], Math.round(data.kinds[k])])]));
+  const save = () => download(`trip-cost-${month}.csv`, csv([['Route', 'Trips', 'Cost per trip (BDT)', 'Billed per trip (BDT)', 'Margin %'], ...data.routes.map((r) => [name(r), r.trips, perTrip(r), r.bill ?? '', margin(r) == null ? '' : Math.round(margin(r) * 100)]), [], ['Cost', 'BDT'], ...kinds.map((k) => [COST[k], Math.round(data.kinds[k])])]));
   return (
     <div className="page wide-page">
       <header className="head"><div><h1>Trip cost</h1><p className="hint">What the trips of a month cost, and what is left of the price.</p></div><div className="row tools"><MonthSelect value={month} onChange={setMonth} />{data?.trips > 0 && <button className="ghost" onClick={save}>Export CSV</button>}<button disabled={!list.length} onClick={() => setAdding(true)}>Write down a cost</button></div></header>
@@ -220,8 +221,8 @@ export function Cost() {
       {kinds.length > 0 && (
         <section className="box">
           <h2>What it was spent on</h2>
-          <div className="split-bar">{kinds.map((k) => <i key={k} className={k} style={{ flexGrow: data.kinds[k] }} title={`${KIND[k]}: ${taka(Math.round(data.kinds[k]))}`} />)}</div>
-          <div className="legend left">{kinds.map((k) => <span key={k}><i className={`key ${k}`} />{KIND[k]} <b>{Math.round((100 * data.kinds[k]) / data.total)}%</b> {taka(Math.round(data.kinds[k]))}</span>)}</div>
+          <div className="split-bar">{kinds.map((k) => <i key={k} className={k} style={{ flexGrow: data.kinds[k] }} title={`${COST[k]}: ${taka(Math.round(data.kinds[k]))}`} />)}</div>
+          <div className="legend left">{kinds.map((k) => <span key={k}><i className={`key ${k}`} />{COST[k]} <b>{Math.round((100 * data.kinds[k]) / data.total)}%</b> {taka(Math.round(data.kinds[k]))}</span>)}</div>
           {data.loose > 0 && <p className="muted small">{taka(data.loose)} is for buses that made no trip this month. It is in the total, but in no route.</p>}
         </section>
       )}
@@ -230,10 +231,10 @@ export function Cost() {
         { key: 'bill', label: 'Billed per trip (৳)', cell: (r) => (r.id ? <Cell key={r.bill} type="number" min="0" placeholder="Not set" value={r.bill == null ? '' : String(r.bill)} label={`Billed per trip on ${name(r)}`} save={async (v) => { try { await api(`/admin/routes/${r.id}/bill`, { method: 'PUT', body: { bill: v === '' ? null : Number(v) } }); await reload(); } catch (e) { setError(e.message); } }} /> : '—') },
         { key: 'margin', label: 'Margin', value: margin, cell: (r) => { const m = margin(r); return m == null ? '—' : <span className={`pill ${m < 0 ? 'bad' : m < 0.05 ? 'wait' : 'ok'}`}>{m > 0 && '+'}{Math.round(m * 100)}%</span>; } },
       ]} />
-      <p className="muted small">The costs of a bus are divided over its trips by distance. Fuel comes from the fuel check, vendor rent from the price per trip.</p>
+      <p className="muted small">A toll or case that was written on a trip counts for that trip. Fuel and everything else of a bus is divided over its trips by distance.</p>
       {data?.costs.length > 0 && <Table rows={data.costs} rowKey={(c) => c.id} phone={{ title: 'kind', end: 'amount', line: ['at', 'bus'] }} columns={[
-        { key: 'at', label: 'Date', cell: (c) => <strong>{day(c.at)}</strong> }, { key: 'bus', label: 'Bus' }, { key: 'kind', label: 'What for', value: (c) => KIND[c.kind] }, { key: 'amount', label: 'Amount', cell: (c) => taka(c.amount) }, { key: 'note', label: 'Note', value: (c) => c.note || null }, { key: 'by', label: 'Written by' }, { key: 'file', label: 'Picture', value: (c) => (c.file ? 1 : 0), cell: (c) => <Receipt id={c.file} title={`${KIND[c.kind]}, ${taka(c.amount)}, ${c.bus}`} /> },
-        { key: 'x', label: '', cell: (c) => <button className="ghost small" aria-label={`Delete ${KIND[c.kind]} of ${c.bus}`} onClick={() => setAsk(c)}>✕</button> },
+        { key: 'at', label: 'Date', cell: (c) => <strong>{day(c.at)}</strong> }, { key: 'bus', label: 'Bus' }, { key: 'kind', label: 'What for', value: (c) => COST[c.kind] }, { key: 'amount', label: 'Amount', cell: (c) => taka(c.amount) }, { key: 'note', label: 'Note', value: (c) => c.note || null }, { key: 'by', label: 'Written by' }, { key: 'file', label: 'Picture', value: (c) => (c.file ? 1 : 0), cell: (c) => <Receipt id={c.file} title={`${COST[c.kind]}, ${taka(c.amount)}, ${c.bus}`} /> },
+        { key: 'x', label: '', cell: (c) => <button className="ghost small" aria-label={`Delete ${COST[c.kind]} of ${c.bus}`} onClick={() => setAsk(c)}>✕</button> },
       ]} />}
       {adding && <Spend title="Write down a cost" buses={list} onClose={() => setAdding(false)} onDone={() => { setAdding(false); reload(); }} />}
       <ConfirmModal open={!!ask} title={`Delete ${taka(ask?.amount ?? 0)} of ${ask?.bus}?`} message="The trip cost counts again without it." onCancel={() => setAsk(null)} onConfirm={async () => { try { await api(`/admin/costs/${ask.id}`, { method: 'DELETE' }); await reload(); } catch (e) { setError(e.message); } setAsk(null); }} />

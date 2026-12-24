@@ -6,7 +6,7 @@ import Timetable from './Timetable.jsx';
 import History from './History.jsx';
 import Dashboard from './Dashboard.jsx';
 import Gate from './Gate.jsx';
-import { FromEmail, ChangePassword } from './Password.jsx';
+import { FromEmail } from './Password.jsx';
 import Icon, { Mark } from './icons.jsx';
 import { isPhone } from './usePhone.js';
 import { MyFace, Pic } from './media.jsx';
@@ -14,20 +14,20 @@ import { LiveProvider } from './useLiveBuses.jsx';
 import { useLang } from './guestWords.js';
 import { DRIVER_WORDS } from './driverWords.js';
 import { forgetPhone, keepPhone } from './push.js';
-import { RemindItem } from './RemindMe.jsx';
 
 const AdminApp = lazy(FIRST.admin), Driver = lazy(FIRST.driver), RiderMap = lazy(FIRST.rider);
 const Login = lazy(() => import('./Login.jsx'));
 const VendorApp = lazy(() => import('./VendorApp.jsx'));
 const Landing = lazy(() => import('./Landing.jsx'));
 const Customers = lazy(() => import('./Customers.jsx'));
+const Profile = lazy(() => import('./Profile.jsx'));
 
 /** A rider with the page out of sight needs news only for the alert that the bus is near. */
 const noAlert = () => localStorage.getItem('routewell.alert') !== '1';
 const isApp = !!window.Capacitor?.isNativePlatform?.() || window.matchMedia?.('(display-mode: standalone)').matches;
 const MENU = {
-  rider: [['map', 'map', 'Live map'], ['home', 'schedules', 'Bus schedule'], ['timetable', 'routes', 'Routes']],
-  driver: [['map', 'transport', 'My trip'], ['home', 'schedules', 'Bus schedule'], ['history', 'reports', 'My history'], ['timetable', 'routes', 'Routes']],
+  rider: [['map', 'map', 'Live map'], ['home', 'schedules', 'Bus schedule'], ['timetable', 'routes', 'Routes'], ['me', 'people', 'My profile']],
+  driver: [['map', 'transport', 'My trip'], ['home', 'schedules', 'Bus schedule'], ['history', 'reports', 'My history'], ['timetable', 'routes', 'Routes'], ['me', 'people', 'My profile']],
 };
 
 export default function App() {
@@ -99,7 +99,7 @@ export default function App() {
         <div className="brand"><strong>{user.org.name}</strong><span>{PRODUCT}</span></div>
         {words && <button className="ghost go-lang" onClick={otherLang}>{words.other}</button>}
         <div className="user">
-          <MyFace user={user} refresh={refresh} />
+          <MyFace user={user} refresh={refresh} onOpen={() => go('me')} />
           <div><strong>{user.name}</strong><span>{user.role}</span></div>
         </div>
       </header>
@@ -111,8 +111,6 @@ export default function App() {
                 <Icon name={icon} /> {words?.menu[id] ?? label}
               </button>
             ))}
-            {words && <RemindItem w={words.remind} lang={lang} />}
-            <ChangePassword />
             <button className="item" onClick={logout}><Icon name="logout" /> {words?.menu.logout ?? 'Logout'}</button>
           </nav>
         )}
@@ -125,6 +123,7 @@ export default function App() {
           {current === 'home' && <div className="overlay"><Dashboard onMap={showOnMap} /></div>}
           {current === 'history' && <div className="overlay"><History /></div>}
           {current === 'timetable' && <div className="overlay"><Timetable /></div>}
+          {current === 'me' && <div className="overlay"><Suspense fallback={<p className="muted page">Loading…</p>}><div className="page"><Profile user={user} refresh={refresh} onLogout={logout} /></div></Suspense></div>}
         </main>
         {open && <div className="scrim" onClick={() => setOpen(false)} />}
       </div>

@@ -381,6 +381,8 @@ test('the driver with the link writes down tolls too, when the company works wit
   assert.deepEqual((await ok('GET', '/guest/costs', token)).map((c) => [c.kind, c.photo]), [['case', false], ['toll', true]]);
   const row = (await ok('GET', `/history?date=${new Date().toLocaleDateString('en-CA')}`, T.boss)).find((t) => t.trip_id === trip);
   assert.deepEqual(row.spent, { total: 560, toll: 60, case: 500 });
+  assert.deepEqual((await ok('GET', '/guest/bills', token)).trips.map((t) => [t.id, t.total]), [[trip, 560]]);
+  assert.equal((await ok('GET', `/admin/trips/${trip}/bill`, T.boss)).total, 560);
   const other = await make(), second = (await start(other.token, 'DM 99-2')).trip;
   assert.deepEqual(await ok('GET', '/guest/costs', other.token), []);
   await no(404, 'DELETE', `/guest/costs/${key}`, other.token);

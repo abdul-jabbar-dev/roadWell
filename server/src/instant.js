@@ -280,6 +280,7 @@ guestApi.get('/parcels/:id/pictures/:file', ...ofTrip(driverParcels.picture));
 guestApi.post('/parcels/:id/deliver', ...ofTrip(driverParcels.handOver));
 guestApi.post('/parcels/:id/failed', ...ofTrip(driverParcels.giveBack));
 guestApi.get('/costs', ...ofTrip(driverCosts.list));
+guestApi.get('/bills', ...ofTrip(driverCosts.bills));
 guestApi.post('/costs', ...ofTrip(driverCosts.add));
 guestApi.post('/costs/:key/photo', ...ofTrip(driverCosts.photo));
 guestApi.delete('/costs/:key', ...ofTrip(driverCosts.remove));

@@ -15,6 +15,7 @@ import { attach, toOrg, busUpdate, welcome, dropOrg } from './realtime.js';
 import { filesIn } from './files.js';
 import { mediaApi, forgetLostFiles } from './media.js';
 import { expensesApi } from './expenses.js';
+import { profileApi } from './profile.js';
 import { branchApi } from './branches.js';
 import { transportApi, forgetOldProof } from './transport.js';
 import { forgetOldPictures } from './goods.js';
@@ -105,6 +106,7 @@ app.use('/api', plannerApi);
 app.use('/api', pushApi);
 app.use('/api', fleetApi);
 app.use('/api', expensesApi);
+app.use('/api', profileApi);
 app.use('/api', relationsApi);
 app.use('/api/guest', guestApi); // the only thing an instant link opens
 app.use('/api', placesApi);

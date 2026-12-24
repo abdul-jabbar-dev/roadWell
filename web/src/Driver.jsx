@@ -19,8 +19,7 @@ import StayAwake from './StayAwake.jsx';
 import { askNotice } from './rideNotice.js';
 import { clearPush } from './push.js';
 import { RemindCard } from './RemindMe.jsx';
-import { useGet } from './useGet.js';
-import { dayOf } from './DayPicker.jsx';
+import DriverNext from './DriverNext.jsx';
 import Tester from './Tester.jsx';
 import { tester, useTester } from './tester.js';
 
@@ -350,7 +349,7 @@ export default function Driver({ focus, covered }) {
           {!sharing && !trip && me?.resume && <button className="go-button plain" onClick={resumeTrip}>↻ {t.goOn}<small>{me.resume.routeName}</small></button>}
           {status && <p className="go-error" role="alert">{say(t, lang, status)}</p>}
 
-          {!sharing && !ending && <UpNext t={t} lang={lang} lines={lines} />}
+          {!sharing && !ending && !trip && <DriverNext t={t} lang={lang} lines={lines} />}
           {!sharing && !ending && <RemindCard w={t.remind} lang={lang} />}
 
           {trip && (end || (sharing && fix)) && <div className="go-figures">
@@ -369,7 +368,8 @@ export default function Driver({ focus, covered }) {
 
           {trip && shown === 'people' && <DriverPassengers key={tripId} bus={mine} stops={stops} waiting={waiting} t={t} lang={lang} onSpace={setBusStatus} />}
           {shown === 'parcels' && <DriverParcels mine={parcels} stops={stops} next={next} t={t} lang={lang} />}
-          {costs && me?.bus && <DriverCosts send={account} t={t} lang={lang} />}
+          {costs && <DriverCosts send={account} trip={tripId} t={t} lang={lang} />}
+          {trip && <DriverNext busy t={t} lang={lang} lines={lines} />}
         </div>
 
         {sharing && <div className="dr-end">{asking
@@ -380,20 +380,5 @@ export default function Driver({ focus, covered }) {
       <Suspense fallback={<div className="mapwrap" />}><BusMap asleep={covered || dark || (phone && !onMap)} lines={lines} lineOf={lineOf} buses={buses} focus={focus} mainRoute={mine?.routeId} myBusId={myBusId} autoFollow={sharing ? myBusId : null} labels
         draw={me?.developer && tt.on && tt.mode === 'drawn' ? { on: tt.drawing, points: tt.drawn.points, onAdd: tester.addPoint } : null} /></Suspense>
     </div>
-  );
-}
-
-/** What the schedule has for this driver in the coming day. It becomes a trip half an hour before it leaves. */
-function UpNext({ t, lang, lines }) {
-  const { data } = useGet('/driver/next', 300_000);
-  if (!data?.length) return null;
-  const today = dayOf(Date.now());
-  return (
-    <section className="up-next">
-      <h3>{t.upNext}</h3>
-      <ol>{data.map((r) => (
-        <li key={r.from}><time><b>{clockIn(lang, r.from)}</b><small>{dayOf(r.from) === today ? t.today : t.tomorrow}</small></time><div><strong>{lines.find((l) => l.id === r.routeId)?.name ?? r.name}</strong>{r.busName && <span>{r.busName}</span>}</div></li>
-      ))}</ol>
-    </section>
   );
 }

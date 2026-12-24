@@ -8,6 +8,8 @@ import Activity from './Activity.jsx';
 import { KIND, To } from './links.jsx';
 import { ChangeTrip, MoveTrip } from './TripChange.jsx';
 import TripPath from './TripPath.jsx';
+import TripBill from './TripBill.jsx';
+import { useOrg } from './brand.js';
 import { RouteRules, Regulars } from './Rules.jsx';
 
 /** What is deleted with it, and what only loses it. */
@@ -25,7 +27,7 @@ export function Consequences({ kind, id }) {
 
 export default function Item({ sub, go }) {
   const [kind, text] = (sub ?? '').split('-'), id = Number(text);
-  const { list, routes, cargo } = useLiveBuses(), place = usePlace();
+  const { list, routes, cargo } = useLiveBuses(), place = usePlace(), { costs } = useOrg();
   const { data: x, error, reload } = useGet(KIND[kind] && id ? `/admin/links/${kind}/${id}` : null);
   const { data: people } = useGet(kind === 'trip' ? '/admin/users' : null);
   const [dialog, setDialog] = useState(null);
@@ -57,6 +59,7 @@ export default function Item({ sub, go }) {
               {g.total > g.items.length && <p className="muted small">The last {g.items.length} of {g.total}.</p>}
             </section>
           ))}
+          {kind === 'trip' && costs && place.can('buses') && <TripBill key={id} id={id} />}
           {kind === 'trip' && <TripPath id={id} live={!!live} />}
           {route && <Regulars route={route} />}
         </div>

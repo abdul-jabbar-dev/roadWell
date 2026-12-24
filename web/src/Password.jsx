@@ -39,7 +39,7 @@ export function FromEmail({ onLogin, onCancel }) {
 }
 
 /** For the menu. Only with Supabase: the server's own login, for trying out, has no way to change it. */
-export function ChangePassword({ className = 'item' }) {
+export function ChangePassword({ className = 'item', label = 'Password' }) {
   const [on, setOn] = useState(false);
   const [open, setOpen] = useState(false);
   const [done, setDone] = useState(false);
@@ -48,7 +48,7 @@ export function ChangePassword({ className = 'item' }) {
   const close = () => { setOpen(false); setDone(false); };
   return (
     <>
-      <button className={className} onClick={() => setOpen(true)}><Icon name="lock" /> Password</button>
+      <button className={className} onClick={() => setOpen(true)}><Icon name="lock" /> {label}</button>
       {open && <Modal title="Change password" onClose={close}>{done
         ? <><p>✓ Your new password is saved.</p><Foot><button onClick={close}>Close</button></Foot></>
         : <Fields cancel="Cancel" onDone={() => setDone(true)} />}</Modal>}
