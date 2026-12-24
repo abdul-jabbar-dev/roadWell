@@ -73,6 +73,7 @@ addWords({
   stopMark: ['।', '.', '।'],
   noBus: ['এখন কোনো বাস আসছে না', 'No bus on the way yet', 'अभी कोई बस नहीं आ रही'],
   planned: ['পরের বাস', 'Next planned', 'अगली बस'],
+  runsNoTime: ['এই রুটে এখন একটা বাস চলছে, কিন্তু এই স্টপে কখন আসবে এখনো বলা যাচ্ছে না।', 'A bus is running on this route now, but when it reaches this stop cannot be told yet.', 'इस रूट पर अभी एक बस चल रही है, पर इस स्टॉप पर कब आएगी, अभी नहीं कहा जा सकता।'],
   noMore: ['আজ এই স্টপে আর বাস নেই।', 'No more buses to this stop today.', 'आज इस स्टॉप पर और बस नहीं।'],
   walkThere: ['হাঁটা', 'walk', 'पैदल'],
   atStop: ['আপনি স্টপে আছেন', 'You are at the stop', 'आप स्टॉप पर हैं'],

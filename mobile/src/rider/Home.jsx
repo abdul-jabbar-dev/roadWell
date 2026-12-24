@@ -70,6 +70,8 @@ function StopCard({ v, onChange, onWalk }) {
   const passes = !own && chosen?.roadWalk < chosen?.walk - 150 && chosen.roadWalk <= WALKED_M;
   const waiting = useLive((s) => s.waiting), w = useWaiting(), alert = usePref('alert') ?? false, [mute, setMute] = useState(false);
   const count = [...v.ids].reduce((n, id) => n + (waiting[id] ?? 0), 0), waits = w.stopId != null || !!w.spot;
+  // The timetable alone may say there is nothing more today while a trip on a route of this stop runs: it never says both.
+  const ids = new Set(v.ids), running = !bus && v.list.some((b) => b.trip && v.lineOf(b)?.stops?.some((s) => ids.has(s.id)));
   // At the stop it is the stop. On the road of a trip, between two stops, that very place is offered first.
   const comes = tripTo(v.ids, v.lines, v.every), beside = v.here && !v.here.manual && metres(v.here, stop) > 100 ? waitPoint(v.here, v.lines, v.every, 80) : null;
   useEffect(() => { if (alert) mayTell().then((ok) => setMute(!ok)); }, [alert]);
@@ -94,7 +96,7 @@ function StopCard({ v, onChange, onWalk }) {
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><View style={{ flex: 1 }}>{after ? <Hint>{t.afterThat}: {after.name}, {until(t, after.eta.seconds)}</Hint> : null}</View><Btn small kind="quiet" icon="share-variant" label={t.share} onPress={share} style={{ paddingHorizontal: 4 }} /></View>
         </>
       ) : (
-        <View style={{ gap: 2 }}>{planned ? <><Hint>{t.noBus}{t.stopMark} {t.planned}:</Hint><T size={30} w={800}>{t.at(planned.at)}</T>{planned.route ? <Hint>{planned.route}</Hint> : null}</> : <T w={600}>{t.noMore}</T>}</View>
+        <View style={{ gap: 2 }}>{running ? <T w={600}>{t.runsNoTime}</T> : null}{planned ? <><Hint>{t.noBus}{t.stopMark} {t.planned}:</Hint><T size={30} w={800}>{t.at(planned.at)}</T>{planned.route ? <Hint>{planned.route}</Hint> : null}</> : running ? null : <T w={600}>{t.noMore}</T>}</View>
       )}
 
       <View style={{ borderTopWidth: 1, borderColor: c.line, marginHorizontal: -14 }}>
