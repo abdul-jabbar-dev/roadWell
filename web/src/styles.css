@@ -393,7 +393,7 @@ dialog.modal { margin: auto; } .modal { width: min(460px, calc(100vw - 24px)); m
 fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; } legend { padding: 0; margin-bottom: 6px; font-weight: 700; } .builder .option { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; color: var(--text); font-size: 15px; cursor: pointer; } .option.on { border-color: var(--accent); } .option span { display: grid; } .option small { color: var(--muted); } .option input, .check input { width: 18px; height: 18px; margin: 1px 0 0; padding: 0; accent-color: var(--brand); flex: none; } .builder .check { display: flex; align-items: center; gap: 10px; min-height: 36px; color: var(--text); font-size: 15px; } .summary ul { margin: 0; padding-left: 18px; color: var(--muted); }
 .found { display: grid; } .found button { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: baseline; text-align: left; background: none; color: var(--text); } .found button.on { background: var(--soft); } .found span { color: var(--muted); font-weight: 400; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .found small { color: var(--muted); font-weight: 400; }
 .matrix td, .matrix th { padding: 10px 14px !important; } .matrix .no { color: var(--muted); } .matrix .yes { color: #3ecf8e; font-weight: 700; } .matrix { min-width: 720px; }
-.avatar { font-style: normal; } .user .avatar { color: var(--on-brand); } .person .avatar { background: var(--deep); color: #fff; }
+.avatar { font-style: normal; } .user .avatar { color: var(--text); } .person .avatar { background: var(--deep); color: #fff; }
 
 @media (min-width: 761px) { .map-tools .scale-presets button { min-height: 28px; } }
 
@@ -487,7 +487,7 @@ fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; } legend {
 .place-mark { display: grid; place-items: center; width: 26px; height: 26px; box-sizing: border-box; border-radius: 7px; background: #fff; border: 1.5px solid #5666b0; box-shadow: 0 1px 4px #0005; font-size: 14px; line-height: 1; }
 .link-box { width: 100%; font-size: 13px; } .more-fields summary { cursor: pointer; font-weight: 600; font-size: 14px; } .more-fields .builder { margin-top: 10px; }
 .table-title { margin: 18px 12px 8px; } .path-map { height: 340px; border-radius: 10px; overflow: hidden; }
-.go { min-height: 100%; width: min(560px, 100%); margin: 0 auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; font-size: 18px; } .go p, .go h1 { margin: 0; } .go-lang { margin-left: auto; }
+.go:where(:not(button)) { min-height: 100%; width: min(560px, 100%); margin: 0 auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; font-size: 18px; } .go p, .go h1 { margin: 0; } .go-lang { margin-left: auto; }
 .go-state { border-radius: 14px; padding: 14px 16px; display: grid; gap: 2px; background: var(--warn-bg); color: var(--warn-fg); } .go-state strong { font-size: 26px; line-height: 1.25; } .go-state.live { background: var(--ok-bg); color: var(--ok-fg); } .go-state.finding { background: var(--done-bg); color: var(--text); }
 .go-map { flex: 1; min-height: 170px; border-radius: 14px; overflow: hidden; display: grid; } .go-map .map { min-height: 0; height: 100%; }
 .go-figures { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 12px; } .go-figures div { display: grid; } .go-figures span { font-size: 16px; color: var(--muted); } .go-figures strong { font-size: 28px; line-height: 1.2; }
