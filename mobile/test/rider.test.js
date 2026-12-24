@@ -1,6 +1,7 @@
 // The rider's side: what is near, which bus, and when to go. All without a phone.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { newer } from '../src/common/version.js';
 import { advice, around, besideBus, look, plannedAt, remindAt, samePlace, stopsLeft, tripTo, waitPoint, walkMinutes, wayLeft } from '../src/rider/pick.js';
 import { linesOf } from '../src/common/line.js';
 import { allWords, LANGS } from '../src/rider/words.js';
@@ -92,4 +93,8 @@ test('the real way counts while the rider walks along it, and only for that plac
   assert.deepEqual(wayLeft(way, at(23.846), to, 1000), { minutes: 12, meters: 900 }); assert.equal(wayLeft(way, at(23.848), to, 1000).minutes, 6);
   assert.equal(wayLeft(way, at(23.846, 90.403), to, 1000), null, 'gone another way'); assert.equal(wayLeft(way, at(23.846), stops[0], 1000), null); assert.equal(wayLeft(way, at(23.846), to, 700_000), null, 'old'); assert.equal(wayLeft(null, at(23.846), to), null);
   assert.equal(seen({ here: at(23.846), stopId: 2, way }, 1000).known, 12); assert.equal(seen({ here: at(23.846), stopId: 2 }, 1000).known, walkMinutes(445.3));
+});
+
+test('1.0.10 is newer than 1.0.9', () => {
+  assert.deepEqual([newer('1.0.10', '1.0.9'), newer('1.0.9', '1.0.10'), newer('1.0.2', '1.0.2'), newer('2.0.0', '1.9.9'), newer('1.1', '1.0.9')], [true, false, false, true, true]);
 });

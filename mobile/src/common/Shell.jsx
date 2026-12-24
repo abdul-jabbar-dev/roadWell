@@ -6,6 +6,7 @@ import { Btn, Hint, Icon, T, useWords } from './ui.jsx';
 import { useColors } from './look.js';
 import { usePref } from './prefs.js';
 import { onSession, report, signedIn } from './api.js';
+import NewVersion from './NewVersion.jsx';
 
 /** A fault on one page: the others go on. */
 class Guard extends Component {
@@ -27,8 +28,8 @@ export function Frame({ login, Inside }) {
 const Shown = createContext(true);
 /** Is this page the one that is looked at? */
 export const useShown = () => useContext(Shown);
-/** `tabs`: [key, icon, icon when it is open, word, page]. The first one is where Back leads to. */
-export function Tabs({ tabs, tab, onTab, children }) {
+/** `busy`: not the moment to put a new version on the phone. `tabs`: [key, icon, icon when it is open, word, page]. The first one is where Back leads to. */
+export function Tabs({ tabs, tab, onTab, busy, children }) {
   const t = useWords(), c = useColors(), inset = useSafeAreaInsets(), [seen, setSeen] = useState({}), home = tabs[0][0];
   if (!seen[tab]) setSeen({ ...seen, [tab]: true });
   useEffect(() => { const s = BackHandler.addEventListener('hardwareBackPress', () => { if (tab === home) return false; onTab(home); return true; }); return () => s.remove(); }, [tab, home, onTab]);
@@ -36,6 +37,7 @@ export function Tabs({ tabs, tab, onTab, children }) {
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       {/* A page stays as it was left, except the map: only while it is looked at. */}
       <View style={{ flex: 1 }}>{tabs.map(([k, , , , Page]) => (tab === k || (k !== 'map' && seen[k])) && <View key={k} style={{ flex: 1, display: tab === k ? 'flex' : 'none' }}><Shown.Provider value={tab === k}><Guard name={k}><Page /></Guard></Shown.Provider></View>)}</View>
+      {!busy && <NewVersion />}
       <View accessibilityRole="tablist" style={{ flexDirection: 'row', backgroundColor: c.bar, borderTopWidth: 1, borderColor: c.line, paddingBottom: inset.bottom }}>{tabs.map(([k, icon, full, word]) => { const on = tab === k; return (
         <Pressable key={k} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => onTab(k)} android_ripple={{ color: c.ripple, borderless: true }} style={{ flex: 1, minHeight: 60, alignItems: 'center', justifyContent: 'center', gap: 1 }}><Icon name={on ? full : icon} size={26} c={on ? 'accent' : 'muted'} /><T size={13} w={on ? 800 : 400} c={on ? 'accent' : 'muted'} numberOfLines={1} maxFontSizeMultiplier={1.15}>{t[word]}</T></Pressable>); })}</View>
       {children}

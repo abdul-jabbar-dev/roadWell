@@ -1,5 +1,5 @@
 // Two apps from one project: the driver app, and the rider app when it is built with EXPO_PUBLIC_APP=rider.
-const rider = process.env.EXPO_PUBLIC_APP === 'rider';
+const rider = process.env.EXPO_PUBLIC_APP === 'rider', { version, code } = require('./version.json')[rider ? 'rider' : 'driver'];
 const { name, slug, own, colour } = rider
   ? { name: 'Routewell', slug: 'routewell', own: './assets/rider', colour: '#f5b31b' }
   : { name: 'Routewell Driver', slug: 'routewell-driver', own: './assets/driver', colour: '#5666b0' };
@@ -9,18 +9,19 @@ const lanServer = (process.env.EXPO_PUBLIC_SERVER_URL ?? '').startsWith('http://
 export default {
   name,
   slug,
-  version: rider ? '1.0.2' : '1.0.3',
+  version, // raise both numbers in version.json for every release: phones only update to a higher one
   platforms: ['android'],
   orientation: 'portrait',
   icon: `${own}/icon.png`,
   userInterfaceStyle: 'automatic',
   android: {
     package: rider ? 'app.routewell.rider' : 'app.routewell.driver',
-    versionCode: rider ? 3 : 4, // one more for every release: phones only update to a higher one
+    versionCode: code,
     allowBackup: false, // the login must not end up in cloud backups
     adaptiveIcon: { foregroundImage: `${own}/adaptive.png`, monochromeImage: `${own}/mono.png`, backgroundColor: colour },
     // "Time to leave" has to ring on the minute, also with the app closed.
-    permissions: rider ? ['android.permission.SCHEDULE_EXACT_ALARM', 'android.permission.USE_EXACT_ALARM'] : [],
+    // A new version comes from inside the app (src/common/update.js); Android asks the person before it is installed.
+    permissions: ['android.permission.REQUEST_INSTALL_PACKAGES', ...(rider ? ['android.permission.SCHEDULE_EXACT_ALARM', 'android.permission.USE_EXACT_ALARM'] : [])],
     // A picture comes from the camera app or the photo picker, and neither needs these. A rider is only located while they look at the app.
     blockedPermissions: ['SYSTEM_ALERT_WINDOW', 'READ_EXTERNAL_STORAGE', 'WRITE_EXTERNAL_STORAGE', 'RECORD_AUDIO',
       ...(rider ? ['ACCESS_BACKGROUND_LOCATION', 'FOREGROUND_SERVICE', 'FOREGROUND_SERVICE_LOCATION'] : [])].map((p) => `android.permission.${p}`),

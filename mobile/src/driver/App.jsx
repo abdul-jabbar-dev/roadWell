@@ -6,6 +6,7 @@ import { useColors } from '../common/look.js';
 import { Frame, Tabs } from '../common/Shell.jsx';
 import Login from '../common/Login.jsx';
 import { confirm, useCalls } from './alerts.js';
+import { useDrive } from './drive.js';
 import { tellServer } from './live.js';
 import Trip from './Trip.jsx';
 import MapPage from './Map.jsx';
@@ -14,7 +15,7 @@ import Me from './Me.jsx';
 
 const TABS = [['trip', 'steering', 'steering', 'tabTrip', Trip], ['map', 'map-outline', 'map', 'tabMap', MapPage], ['plan', 'calendar-clock-outline', 'calendar-clock', 'tabPlan', Plan], ['me', 'account-circle-outline', 'account-circle', 'tabMe', Me]];
 
-const Pages = () => { const [tab, setTab] = useState('trip'); return <Tabs tabs={TABS} tab={tab} onTab={setTab}><Office /></Tabs>; };
+const Pages = () => { const [tab, setTab] = useState('trip'); return <Tabs tabs={TABS} tab={tab} onTab={setTab} busy={useDrive((s) => s.sharing)}><Office /></Tabs>; };
 export default () => <Frame login={<Login logo={require('../../assets/driver/icon.png')} />} Inside={Pages} />;
 
 /** Over everything, with one button. The phone rings (alerts.js) until it is pressed. */
