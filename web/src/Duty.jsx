@@ -7,8 +7,9 @@ import { useGet } from './useGet.js';
 import { csv, download } from './csv.js';
 import { branchOf, monthName, MonthSelect, useMonth } from './Fleet.jsx';
 import { dayOf } from './DayPicker.jsx';
-import { Field, Form } from './Form.jsx';
+import { Field, Foot, Form } from './Form.jsx';
 import Modal from './Modal.jsx';
+import Sheet from './Sheet.jsx';
 import Table from './Table.jsx';
 
 const span = (ms) => { const m = Math.round(ms / 60_000), h = Math.floor(m / 60); return h ? `${h} h${m % 60 ? ` ${m % 60} min` : ''}` : `${m} min`; };
@@ -18,10 +19,17 @@ const dayName = (day) => new Date(`${day}T12:00:00`).toLocaleDateString('en-GB',
 export function DutySettings({ duty, save }) {
   const none = { name: '', from: '', to: '' }, [s, setS] = useState(none), set = (k) => (e) => setS({ ...s, [k]: e.target.value });
   const put = (shifts) => save({ duty: { on: duty.on, shifts } });
+  // Before it goes off, the office sees who is still on duty, and checks them out: otherwise their duty would stay open.
+  const [still, setStill] = useState(null);
+  const turn = async (on) => {
+    if (!on) { const list = await api('/admin/duty/open').then((r) => r.list, () => []); if (list.length) return setStill(list); }
+    return save({ duty: { ...duty, on } });
+  };
   return (
     <section className="box">
       <div className="setting"><div><h2>Driver duty</h2><p>On: drivers check in on their page when they come to the office and check out when they leave, with or without a trip. Reports show their hours and overtime. Trips work the same either way.</p></div>
-        <label className="check"><input type="checkbox" checked={duty.on} onChange={(e) => save({ duty: { ...duty, on: e.target.checked } })} />Drivers check in</label></div>
+        <label className="check"><input type="checkbox" checked={duty.on} onChange={(e) => turn(e.target.checked)} />Drivers check in</label></div>
+      {still && <StillOnDuty list={still} onClose={() => setStill(null)} turnOff={() => save({ duty: { ...duty, on: false } })} />}
       {duty.on && <>
         {!duty.shifts.length && <p className="muted">Without a shift only the hours are counted. Add the working hours to see overtime too.</p>}
         {duty.shifts.map((x) => <div className="need" key={x.name}><div><strong>{x.name}</strong><span>{clockOf(x.from)} to {clockOf(x.to)}{x.to < x.from && ', the next day'}</span></div><button className="ghost small" aria-label={`Delete ${x.name}`} onClick={() => put(duty.shifts.filter((y) => y !== x))}>✕</button></div>)}
@@ -32,6 +40,26 @@ export function DutySettings({ duty, save }) {
         {duty.shifts.length > 0 && <p className="muted small">A check-in counts for the shift that fits its time best. A night counts for the day it began.</p>}
       </>}
     </section>
+  );
+}
+
+/** The drivers who are on duty while the office turns duty off: check out one by one, or all of them and turn it off. */
+function StillOnDuty({ list, onClose, turnOff }) {
+  const [rows, setRows] = useState(list), [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const out = async (d) => { await api(`/admin/duty/${d.id}/out`, { method: 'POST' }); setRows((r) => r.filter((x) => x.id !== d.id)); };
+  const go = (fn) => async () => { setBusy(true); setError(''); try { await fn(); } catch (e) { setError(e.message); } setBusy(false); };
+  const all = go(async () => { for (const d of rows) await out(d); if (await turnOff()) onClose(); });
+  const left = rows.length;
+  return (
+    <Sheet title={left ? `${left === 1 ? '1 driver is' : `${left} drivers are`} still on duty` : 'Nobody is on duty now'} lead={left ? 'Check them out before you turn duty off. Their check-out time will be now.' : 'You can turn duty off.'} onClose={() => !busy && onClose()}>
+      {error && <div className="error" role="alert">{error}</div>}
+      {rows.map((d) => (
+        <div className="need" key={d.id}><div><strong>{d.name}</strong><span>Since {fmtTime(d.in)}{d.shift && `, ${d.shift}`}</span></div>
+          {d.driving && <span className="pill wait">On a trip now</span>}
+          {d.mine !== false && <button type="button" className="ghost small" disabled={busy} onClick={go(() => out(d))}>Check out</button>}</div>))}
+      <Foot><button type="button" className="ghost" disabled={busy} onClick={onClose}>Keep duty on</button>
+        <button type="button" disabled={busy || rows.some((d) => d.mine === false)} onClick={all}>{busy ? 'Please wait…' : left ? 'Check out all and turn off' : 'Turn duty off'}</button></Foot>
+    </Sheet>
   );
 }
 

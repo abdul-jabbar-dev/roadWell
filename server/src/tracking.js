@@ -331,6 +331,9 @@ export const onClosed = (fn) => { whenClosed = fn; };
 let whenBegun = async () => {};
 /** Called with (orgId, driverId, at) when a driver sends the first position of a trip, or takes one over, or goes on with one. */
 export const onBegun = (fn) => { whenBegun = fn; };
+let whenEnded = async () => {};
+/** A trip's own part is over: (orgId, driverId, from, to), its first position and its end. */
+export const onEnded = (fn) => { whenEnded = fn; };
 /** Trips on the road by how long after their time they still run, and how long nothing was heard from them. Instant trips have their own end. */
 export const silentTrips = (now) => [...active].filter(([, d]) => !d.plan?.instant && !d.plan?.open && now > d.expected_end).map(([busId, d]) => ({
   id: d.id, orgId: d.org_id, branchId: d.branch_id ?? null, busId, name: buses.find((b) => b.id === busId)?.name, driverId: d.driver_id, driver: names.users.get(d.driver_id)?.name, over: now - d.expected_end, begun: (lastFix.get(busId)?.ts ?? 0) >= d.created_at,
@@ -608,6 +611,7 @@ export function endTrip(busId, at = Date.now()) {
   const trip = trips.get(busId);
   if (trip) {
     background(run('UPDATE trip_log SET last_seen = ?, ended = ? WHERE bus_id = ? AND started = ?', at, at, busId, trip.start));
+    background(whenEnded(bus.org_id, trip.driverId ?? bus.driver_id, trip.start, at));
   }
   trips.delete(busId);
   history.delete(busId);
