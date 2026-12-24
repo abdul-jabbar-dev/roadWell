@@ -28,17 +28,17 @@ function makeUpdate(version, last) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'release-'));
   try {
     run('npx', 'expo', 'export', '--platform', 'android', '--output-dir', dir);
-    const { bundle, assets } = read(path.join(dir, 'metadata.json')).fileMetadata.android;
+    const { bundle, assets } = read(path.join(dir, 'metadata.json')).fileMetadata.android, code = path.basename(bundle, '.hbc');
+    if (last?.metadata.code === code) return null; // the name says which code is in it; the file itself differs a little every time
     const put = (file, contentType, ext) => {
       const data = fs.readFileSync(path.join(dir, file)), name = sha(data).digest('hex'), to = path.join(files, `${name}.br`);
       if (!fs.existsSync(to)) fs.writeFileSync(to, zlib.brotliCompressSync(data, { params: { [zlib.constants.BROTLI_PARAM_SIZE_HINT]: data.length } }));
       return { hash: sha(data).digest('base64url'), key: createHash('md5').update(data).digest('hex'), contentType, ...(ext && { fileExtension: `.${ext}` }), url: `/api/app/js/${name}` };
     };
     const launchAsset = put(bundle, 'application/javascript'), pictures = assets.map((a) => put(a.path, `image/${a.ext}`, a.ext));
-    if (last?.launchAsset.hash === launchAsset.hash) return null;
     const createdAt = new Date().toISOString(), h = sha(createdAt + launchAsset.hash).digest('hex'), number = Number(last?.metadata.number ?? 0) + 1;
     const id = `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
-    return { id, createdAt, runtimeVersion: version, launchAsset, assets: pictures, metadata: { number: String(number) }, extra: { expoClient: JSON.parse(run('npx', 'expo', 'config', '--json', '--type', 'public')) } };
+    return { id, createdAt, runtimeVersion: version, launchAsset, assets: pictures, metadata: { number: String(number), code }, extra: { expoClient: JSON.parse(run('npx', 'expo', 'config', '--json', '--type', 'public')) } };
   } finally { fs.rmSync(dir, { recursive: true }); }
 }
 
