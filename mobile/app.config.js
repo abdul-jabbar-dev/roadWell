@@ -1,4 +1,6 @@
 // Two apps from one project: the driver app, and the rider app when it is built with EXPO_PUBLIC_APP=rider.
+// ROUTEWELL_CHANNEL=development builds the app for testing: another name and colour, beside the real one on the same phone.
+const dev = process.env.ROUTEWELL_CHANNEL === 'development';
 const rider = process.env.EXPO_PUBLIC_APP === 'rider', { version, code } = require('./version.json')[rider ? 'rider' : 'driver'];
 const { name, slug, own, colour } = rider
   ? { name: 'Routewell', slug: 'routewell', own: './assets/rider', colour: '#f5b31b' }
@@ -7,22 +9,22 @@ const { name, slug, own, colour } = rider
 const server = (process.env.EXPO_PUBLIC_SERVER_URL || 'https://routewell-7h8z.onrender.com').trim().replace(/\/+$/, ''), lanServer = server.startsWith('http://'); // the same as in src/common/api.js
 
 export default {
-  name,
+  name: dev ? `${name} Dev` : name,
   slug,
   version, // raise both numbers in version.json for every release: phones only update to a higher one
-  // New JavaScript, words and design come without a new APK (scripts/ota.mjs), only to the APK they were made for.
+  // New JavaScript, words and design come without a new APK (scripts/release.mjs), only to the APK they were made for.
   // The app asks for them itself, once, when the server is awake (src/common/update.js). By itself the library only looks when the app crashes.
   runtimeVersion: version,
-  updates: { url: `${server}/api/app/${rider ? 'rider' : 'driver'}/js`, checkAutomatically: 'ON_ERROR_RECOVERY', fallbackToCacheTimeout: 0 },
+  updates: { url: `${server}/api/app/${rider ? 'rider' : 'driver'}/js`, checkAutomatically: 'ON_ERROR_RECOVERY', fallbackToCacheTimeout: 0, ...(dev && { requestHeaders: { 'expo-channel-name': 'development' } }) },
   platforms: ['android'],
   orientation: 'portrait',
   icon: `${own}/icon.png`,
   userInterfaceStyle: 'automatic',
   android: {
-    package: rider ? 'app.routewell.rider' : 'app.routewell.driver',
+    package: `app.routewell.${rider ? 'rider' : 'driver'}${dev ? '.dev' : ''}`,
     versionCode: code,
     allowBackup: false, // the login must not end up in cloud backups
-    adaptiveIcon: { foregroundImage: `${own}/adaptive.png`, monochromeImage: `${own}/mono.png`, backgroundColor: colour },
+    adaptiveIcon: { foregroundImage: `${own}/adaptive.png`, monochromeImage: `${own}/mono.png`, backgroundColor: dev ? '#e5484d' : colour },
     // "Time to leave" has to ring on the minute, also with the app closed.
     // A new version comes from inside the app (src/common/update.js); Android asks the person before it is installed.
     permissions: ['android.permission.REQUEST_INSTALL_PACKAGES', ...(rider ? ['android.permission.SCHEDULE_EXACT_ALARM', 'android.permission.USE_EXACT_ALARM'] : [])],

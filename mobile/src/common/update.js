@@ -15,6 +15,9 @@ const APP = RIDER ? 'rider' : 'driver', LATER = 'updateLater', LATER_MS = 24 * 3
 const VERSION = VERSIONS[APP].version, small = Updates.isEmbeddedLaunch ? null : Updates.manifest?.metadata?.number;
 /** What "Me" shows: 1.0.3, or 1.0.3-2 with the second small update in it. */
 export const SHOWN = small ? `${VERSION}-${small}` : VERSION;
+/** The app for testing gets every update first. */
+export const DEV = Updates.channel === 'development';
+const ONLY = DEV ? '?channel=development' : '';
 
 const FIRST = { next: null, part: null, ready: false, error: false }; // next: { version, size }; part: 0 to 1 while it comes in
 const update = createStore(FIRST);
@@ -30,7 +33,7 @@ async function loadSmall() {
 /** Asked once, when the app starts, also before somebody has logged in: a fault on that page can be mended too. */
 export async function beginUpdate() {
   let next = null;
-  try { next = await api(`/app/${APP}`, { ms: WAKE_MS }); } catch (e) { if (!e.status) return; } // no internet: the next time
+  try { next = await api(`/app/${APP}${ONLY}`, { ms: WAKE_MS }); } catch (e) { if (!e.status) return; } // no internet: the next time
   if (next?.version && newer(next.version, VERSION)) {
     const said = safe.get(LATER);
     if (said?.version !== next.version || Date.now() - said.at > LATER_MS) update.set({ next });
@@ -48,7 +51,7 @@ export async function install() {
       update.set({ part: 0, error: false, ready: false });
       drop();
       let shown = 0;
-      await File.createDownloadTask(`${SERVER}/api/app/${APP}/file`, file(), { onProgress: ({ bytesWritten }) => { const now = Math.min(1, bytesWritten / next.size); if (now - shown > 0.02) { shown = now; update.set({ part: now }); } } }).downloadAsync();
+      await File.createDownloadTask(`${SERVER}/api/app/${APP}/file${ONLY}`, file(), { onProgress: ({ bytesWritten }) => { const now = Math.min(1, bytesWritten / next.size); if (now - shown > 0.02) { shown = now; update.set({ part: now }); } } }).downloadAsync();
       if (file().size !== next.size) throw new Error(`${file().size} of ${next.size} bytes`);
       update.set({ part: null, ready: true });
     }

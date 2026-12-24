@@ -8,7 +8,7 @@ import { LANGS, plainDigits, troubleOf } from './words.js';
 import { setPref, usePref } from './prefs.js';
 import { refreshAll, reloadMe } from './live.js';
 import { pick, ServerPicture } from './photo.jsx';
-import { SHOWN } from './update.js';
+import { DEV, SHOWN } from './update.js';
 
 /** Everything on the screen anew, and `more`. Says when it is done: not before it can be seen, and not longer than a slow network takes. */
 export const useRefresh = (...more) => {
@@ -57,7 +57,7 @@ export function Looks({ onLang }) {
     <>
       <Head>{t.language}</Head><Choice options={LANGS} value={lang} onChange={(k) => { setPref({ lang: k }); onLang?.(); }} />
       <Head>{t.look}</Head><Choice options={[['light', t.light], ['dark', t.dark], ['auto', t.likePhone]]} value={look} onChange={(k) => setPref({ look: k })} />
-      <Hint size={14} center>{t.version} {t.digits(SHOWN)}</Hint>
+      <Hint size={14} center>{t.version} {t.digits(SHOWN)}{DEV && ' (Development)'}</Hint>
     </>
   );
 }

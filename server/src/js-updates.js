@@ -1,6 +1,7 @@
 // Small updates of the phone apps: new JavaScript, words and design, without a new APK. The app (expo-updates) asks once when it
 // starts, loads the files itself and shows them the next time it is opened.
-// `node scripts/ota.mjs rider` in mobile/ writes updates/<app>-<version of the APK>.json and the files; a deploy sends them out.
+// `node scripts/release.mjs` in mobile/ writes updates/<app>-<version of the APK>.json and the files; a deploy sends them out.
+// `development` in it is for the apps for testing, `manifest` for everybody.
 // An APK only gets what was made for its own version, because the native part of another one can differ.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -10,19 +11,20 @@ import express from 'express';
 
 const DIR = process.env.JS_UPDATES_DIR || path.join(import.meta.dirname, '../updates');
 const known = new Map(); // these files only change with a deploy
-function updateFor(app, version) {
+function updateFor(app, version, channel) {
   if (!/^(rider|driver)$/.test(app) || !/^\d+\.\d+\.\d+$/.test(version ?? '')) return null;
   const name = `${app}-${version}`;
-  if (known.has(name)) return known.get(name);
-  let manifest = null;
-  try { ({ manifest } = JSON.parse(fs.readFileSync(path.join(DIR, `${name}.json`), 'utf8'))); } catch (e) { if (e.code !== 'ENOENT') console.error('[updates]', name, e.message); else return null; }
-  known.set(name, manifest);
-  return manifest;
+  const of = (x) => (channel === 'development' && x?.development) || x?.manifest || null;
+  if (known.has(name)) return of(known.get(name));
+  let one = null;
+  try { one = (JSON.parse(fs.readFileSync(path.join(DIR, `${name}.json`), 'utf8'))); } catch (e) { if (e.code !== 'ENOENT') console.error('[updates]', name, e.message); else return null; }
+  known.set(name, one);
+  return of(one);
 }
 
 export const jsUpdates = express.Router();
 jsUpdates.get('/app/:app/js', (req, res) => {
-  const m = updateFor(req.params.app, req.get('expo-runtime-version'));
+  const m = updateFor(req.params.app, req.get('expo-runtime-version'), req.get('expo-channel-name'));
   res.set({ 'expo-protocol-version': '1', 'expo-sfv-version': '0', 'cache-control': 'private, max-age=0' });
   if (!m || m.id === req.get('expo-current-update-id')?.toLowerCase()) return res.status(204).end(); // nothing new
   res.type('application/expo+json').send(JSON.stringify(m));

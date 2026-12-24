@@ -1,6 +1,7 @@
 // The newest version of the two phone apps. We release one by making a release on GitHub with the file in it, for example
 // Routewell-Rider-1.0.3.apk: the name says which app and which version. Some phones give a file another name (rider.bin):
 // then the version is the one in the tag of the release. The app asks here and loads the file by itself.
+// A pre-release is a development release: only the apps for testing (Routewell-Rider-Dev-1.0.4.apk) get it.
 // GitHub is asked only when an app asks, and at most every ten minutes; the files never go through this server.
 import express from 'express';
 
@@ -10,14 +11,14 @@ const FRESH_MS = 10 * 60_000, NAME = /(rider|driver).*\.(apk|bin)$/i, VERSION = 
 
 const parts = (v) => v.split('.').map(Number);
 const newer = (a, b) => { const x = parts(a), y = parts(b), i = x.findIndex((n, k) => n !== y[k]); return i >= 0 && x[i] > y[i]; };
-/** { rider, driver }: each { version, size, url } of the highest version in these releases, or missing. */
+/** { rider, driver, 'rider-dev', 'driver-dev' }: each { version, size, url } of the highest version in these releases, or missing. */
 export function newestOf(releases) {
   const out = {};
   for (const r of releases) {
-    if (r.draft || r.prerelease) continue;
+    if (r.draft) continue;
     for (const a of r.assets ?? []) {
-      const app = a.name.match(NAME)?.[1].toLowerCase(), [version] = a.name.match(VERSION) ?? r.tag_name?.match(VERSION) ?? [];
-      if (app && version && a.state !== 'starter' && a.size > 0 && (!out[app] || newer(version, out[app].version))) out[app] = { version, size: a.size, url: a.browser_download_url };
+      const dev = /dev/i.test(a.name), app = a.name.match(NAME) && a.name.match(NAME)[1].toLowerCase() + (dev ? '-dev' : ''), [version] = a.name.match(VERSION) ?? r.tag_name?.match(VERSION) ?? [];
+      if (app && version && (dev || !r.prerelease) && a.state !== 'starter' && a.size > 0 && (!out[app] || newer(version, out[app].version))) out[app] = { version, size: a.size, url: a.browser_download_url };
     }
   }
   return out;
@@ -38,6 +39,7 @@ async function newest(app) {
 }
 
 export const appsApi = express.Router();
-appsApi.get('/app/:app', async (req, res) => { const a = await newest(req.params.app); res.json(a && { version: a.version, size: a.size }); });
+const wanted = (req) => newest(req.params.app + (req.query.channel === 'development' ? '-dev' : ''));
+appsApi.get('/app/:app', async (req, res) => { const a = await wanted(req); res.json(a && { version: a.version, size: a.size }); });
 /** Also the link for somebody who does not have the app yet. */
-appsApi.get('/app/:app/file', async (req, res) => { const a = await newest(req.params.app); if (a) res.redirect(302, a.url); else res.status(404).json({ error: 'There is no such app yet' }); });
+appsApi.get('/app/:app/file', async (req, res) => { const a = await wanted(req); if (a) res.redirect(302, a.url); else res.status(404).json({ error: 'There is no such app yet' }); });

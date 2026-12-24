@@ -1,25 +1,30 @@
-# Updates of the apps
+# Releases of the apps
 
-## Small: JavaScript, words, design (most changes)
+Two releases, one command each, always both apps. After it: commit and push, the rest goes by itself.
 
-    node scripts/ota.mjs rider      # and / or driver, in mobile/
-    git add -A && git commit && git push
+    node scripts/release.mjs development   # in mobile/: to the apps for testing
+    node scripts/release.mjs production    # what is in the apps for testing now, to everybody
 
-About 1 MB per phone. The app looks once when it starts, loads it quietly, and shows it the next time it is opened. No install screen.
-"Me" then says for example 1.0.3-2: APK 1.0.3 with its second small update. To take one back, undo the change in the code and send again.
-The script refuses when the native part changed (a library with native code, a permission, an icon, a plugin): that needs a new APK.
+- **Development** only reaches the apps called "Routewell Dev" and "Routewell Driver Dev" (red icon). They stand beside the real ones on
+  the same phone and use the same server, so what is done in them is real.
+- **Production** reaches everybody. It sends exactly what was tested, nothing newer.
 
-## A new APK: only for changes in the native part
+The command finds out by itself which kind of update it is:
 
-1. Raise `version` and `code` of the app in `version.json`, build the APK, and right after that `node scripts/ota.mjs rider --apk`
-   (it remembers the native part of this APK). Commit and push.
-2. On GitHub: Releases, "Draft a new release", a new tag (for example `rider-1.0.4`), attach the APK, "Publish release".
-   The name of the file says the app and the version: `Routewell-Rider-1.0.4.apk`, `Routewell-Driver-1.0.5.apk`.
-   When a phone gave the file another name (`rider.bin`), the version is taken from the tag. The word rider or driver must be in the name.
+- **Small** (JavaScript, words, design): about 1 MB, loaded quietly when the app starts, there the next time it is opened. "Me" then
+  says for example 1.0.3-2: APK 1.0.3 with its second small update. Nobody installs anything.
+- **New APK** (the native part changed: a library, a permission, an icon, a plugin): the version goes up, and GitHub builds and signs
+  the APKs (`.github/workflows/apps.yml`, about half an hour) as a pre-release. Production makes it a normal release, and the apps say
+  "A new version is here" the next time they start (the driver app not during a trip). A press loads it and opens Android's installer.
 
-Within ten minutes the server knows it, and the apps say "A new version is here" the next time they start (the driver app not
-during a trip). A press loads it and opens Android's installer. A pre-release is shown to nobody. To take a version back, delete
-its release. Small updates go only to the version in `version.json`: phones with an older APK get them after installing the new one.
+To take a small update back, undo the change in the code and release again; an update that crashes at the start takes itself back.
+To take an APK back, delete its release on GitHub.
 
-Every APK must be signed with the same key: Android refuses anything else.
-Somebody without the app loads it from `/api/app/rider/file` or `/api/app/driver/file` of the server.
+## Once: the signing key
+
+GitHub, Settings, Secrets and variables, Actions: `ROUTEWELL_KEYSTORE` (the key file as base64) and `ROUTEWELL_KEYSTORE_PASSWORD`.
+Without them GitHub only tries the build. Every APK must have the same key: Android refuses anything else. Never put the key in the code.
+
+An APK can also be made by hand and attached to a release: the tag is `rider-1.0.4`, the names are `Routewell-Rider-1.0.4.apk`,
+`Routewell-Rider-Dev-1.0.4.apk`, `Routewell-Driver-1.0.5.apk`, `Routewell-Driver-Dev-1.0.5.apk`.
+Somebody without the app loads it from `/api/app/rider/file` or `/api/app/driver/file` of the server (`?channel=development` for testing).

@@ -1,0 +1,76 @@
+# The APKs of the phone apps. mobile/scripts/release.mjs decides when there is a new version; this only builds and publishes it.
+# A new number in version.json: builds the real app and the one for testing, and publishes both as a pre-release (development).
+# That number in production.json: the same release becomes a normal one, and every phone is told about it.
+# Needs two secrets of the repository: ROUTEWELL_KEYSTORE (the key file as base64) and ROUTEWELL_KEYSTORE_PASSWORD.
+# Without them it only tries the build and publishes nothing.
+name: Apps
+on:
+  push:
+    branches: [claude/sharp-cray-s3alap]
+    paths: [mobile/version.json, mobile/production.json, .github/workflows/apps.yml]
+permissions:
+  contents: write
+concurrency: apps
+env:
+  GH_TOKEN: ${{ github.token }}
+jobs:
+  development:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [rider, driver]
+    env:
+      EXPO_PUBLIC_APP: ${{ matrix.app }}
+      CI: 1
+    steps:
+      - uses: actions/checkout@v4
+      - id: what
+        env:
+          KEY: ${{ secrets.ROUTEWELL_KEYSTORE }}
+        run: |
+          V=$(jq -r ".$EXPO_PUBLIC_APP.version" mobile/version.json)
+          echo "tag=$EXPO_PUBLIC_APP-$V" >> "$GITHUB_OUTPUT"; echo "version=$V" >> "$GITHUB_OUTPUT"
+          if gh release view "$EXPO_PUBLIC_APP-$V" > /dev/null 2>&1; then echo "$EXPO_PUBLIC_APP $V is out already"; else echo "build=yes" >> "$GITHUB_OUTPUT"; fi
+          if [ -n "$KEY" ]; then echo "key=yes" >> "$GITHUB_OUTPUT"; else echo "::warning::No signing key in the secrets: this only tries the build."; fi
+      - if: steps.what.outputs.build
+        uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: mobile/package-lock.json }
+      - if: steps.what.outputs.build
+        uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - if: steps.what.outputs.build
+        working-directory: mobile
+        run: npm ci --no-audit --no-fund && npm test
+      - if: steps.what.outputs.build
+        working-directory: mobile
+        env:
+          KEY: ${{ secrets.ROUTEWELL_KEYSTORE }}
+          ROUTEWELL_KEYSTORE_PASSWORD: ${{ secrets.ROUTEWELL_KEYSTORE_PASSWORD }}
+          ROUTEWELL_KEY_ALIAS: routewell
+          V: ${{ steps.what.outputs.version }}
+        run: |
+          if [ -n "$KEY" ]; then echo "$KEY" | base64 -di > "$RUNNER_TEMP/key"; export ROUTEWELL_KEYSTORE="$RUNNER_TEMP/key"; fi
+          mkdir -p "$RUNNER_TEMP/out"
+          for channel in production development; do
+            ROUTEWELL_CHANNEL=$channel npx expo prebuild --platform android --clean --no-install
+            (cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a --console=plain)
+            [ $channel = development ] && dev=-Dev || dev=
+            cp android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/out/Routewell-${EXPO_PUBLIC_APP^}$dev-$V.apk"
+          done
+          rm -f "$RUNNER_TEMP/key"; ls -l "$RUNNER_TEMP/out"
+      - if: steps.what.outputs.build && steps.what.outputs.key
+        run: gh release create "$TAG" "$RUNNER_TEMP"/out/*.apk --prerelease --target "$GITHUB_SHA" --title "$TAG" --notes "Development. It goes to everybody when it is released to production."
+        env:
+          TAG: ${{ steps.what.outputs.tag }}
+  production:
+    needs: development
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          for app in rider driver; do
+            tag=$app-$(jq -r ".$app" mobile/production.json)
+            if [ "$(gh release view "$tag" --json isPrerelease -q .isPrerelease 2>/dev/null)" = true ]; then gh release edit "$tag" --prerelease=false --latest --notes "For everybody."; echo "$tag: to everybody"; fi
+          done
