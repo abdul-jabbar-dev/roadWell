@@ -14,7 +14,7 @@ import { RemindCard } from './RemindMe.jsx';
 import { OFFICE_REMIND } from './officeWords.js';
 
 const MIN = 60_000, HOUR = 60 * MIN, LATE = 5 * MIN;
-const ENDED = { driver: 'Ended early', admin: 'Ended by the office', idle: 'Did not begin', silent: 'Ended by itself' };
+const ENDED = { driver: 'Ended early', admin: 'Ended by the office', idle: 'Did not begin', silent: 'Ended by itself', parked: 'Ended by itself' };
 
 const away = (ms) => { const m = Math.max(0, Math.round(ms / MIN)); return m < 1 ? 'now' : m < 60 ? `in ${m} min` : `in ${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`; };
 const long = (ms) => { const m = Math.round(ms / MIN); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`; };

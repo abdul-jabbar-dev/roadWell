@@ -6,6 +6,7 @@ import { served, passed, tripOver } from './waiting.js';
 import { offeredSeats, freeSeats } from './seats.js';
 import { roadPath, cachedRoad, withVia, waypoints } from './roads.js';
 import { forgetAnswers } from './answers.js';
+import { judge, speedingOf } from './speeding.js';
 
 const STALE_MS = 60_000;      // no update for 60s => bus shown as offline
 const DB_WRITE_EVERY_MS = 5_000;
@@ -28,6 +29,8 @@ const PAUSE_GRACE_MS = 5_000;
 const ended = new Set();        // buses whose driver pressed "End trip"
 const links = new Map();        // busId -> { kind, since }: 'net' when the phone is away, 'gps' when it has no position. In memory only
 const heard = new Map();        // busId -> when its driver's phone last sent anything
+const stood = new Map();        // busId -> { lat, lng, ts }: where it has been standing since then (within STOOD_M)
+const STOOD_M = 150;
 const BOOT = Date.now();
 const reports = new Map();      // busId -> { kind, at }: what the driver says is happening. In memory only
 const REPORT_MS = 20 * 60_000;
@@ -335,6 +338,7 @@ export const onBegun = (fn) => { whenBegun = fn; };
 export const silentTrips = (now) => [...active].filter(([, d]) => !d.plan?.instant && !d.plan?.open && now > d.expected_end).map(([busId, d]) => ({
   id: d.id, orgId: d.org_id, branchId: d.branch_id ?? null, busId, name: buses.find((b) => b.id === busId)?.name, driverId: d.driver_id, driver: names.users.get(d.driver_id)?.name, over: now - d.expected_end, begun: (lastFix.get(busId)?.ts ?? 0) >= d.created_at,
   silent: now - Math.max(d.start_at, d.created_at, lastFix.get(busId)?.ts ?? 0, heard.get(busId) ?? 0),
+  stood: now - Math.max(d.start_at, d.created_at, stood.get(busId)?.ts ?? 0), // how long it has not moved, while its phone may still send
 }));
 
 /** Every trip that somebody started, in few words. `begun`: its driver has sent a position. */
@@ -535,6 +539,7 @@ function view(bus, lastKnown, now = Date.now()) {
     defaultDriverId: bus.default_driver_id ?? null,
     online: !!fix && !d?.paused_at && !ended.has(bus.id) && now - fix.ts < STALE_MS,
     offRoute: eta.offRoute,
+    speeding: d ? speedingOf(bus) : null, // { kmh, since, limit }: too fast for a while, by the organization's rule
     delaySec: d ? (arrival && Math.round((arrival - d.expected_end) / 1000)) : trips.get(bus.id)?.delay ?? null,
     waiting,
     status: bus.status ?? null,
@@ -592,6 +597,9 @@ export function ingest(busId, raw, at, { showOnly = false } = {}) {
   h.length = Math.min(h.length, HISTORY);
   lastFix.set(busId, fix);
   history.set(busId, h);
+  judge(bus, active.get(busId), fix);
+  const was = stood.get(busId);
+  if (!was || haversine(was, fix) > STOOD_M) stood.set(busId, { lat: fix.lat, lng: fix.lng, ts: fix.ts });
 
   if (now - (lastDbWrite.get(busId) || 0) > DB_WRITE_EVERY_MS) {
     saveLast(busId, fix);

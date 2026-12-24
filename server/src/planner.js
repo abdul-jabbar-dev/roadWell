@@ -9,6 +9,7 @@ import { pickBranch } from './branches.js';
 import { orgOf } from './orgs.js';
 import { billingOf } from './billing.js';
 import { activeTrip, tripOfDriver, onClosed, closeTrip, silentTrips, snapshot } from './tracking.js';
+import { overWhy } from './stale.js';
 import { rulesOf } from './rules.js';
 import { toOrg, dropUser, busUpdate } from './realtime.js';
 import { startTrip } from './api.js';
@@ -98,18 +99,20 @@ async function startRuns(now, told) {
 
 /**
  * A trip that nobody ended, or never began, keeps its bus and driver busy, and nothing planned for them can start. So it ends by
- * itself: soon when the next run waits for it, else after hours, because a phone without internet may still be on the road.
+ * itself once checks show that it is over: soon when the next run waits for it, else after one or two hours past its time.
  */
 async function endSilent(now) {
-  const quiet = silentTrips(now).filter((t) => t.over > (t.begun ? HOUR : HOUR / 2) && t.silent > (t.begun ? HOUR : 0));
-  if (!quiet.length) return;
+  const late = silentTrips(now).filter((t) => overWhy(t, true));
+  if (!late.length) return;
   const next = await all("SELECT bus_id, driver_id FROM planned_runs WHERE state = 'waiting' AND start_at <= ?", now + 5 * MIN);
-  for (const t of quiet) {
-    const long = t.over > (t.begun ? 6 * HOUR : 2 * HOUR) && t.silent > (t.begun ? 3 * HOUR : 0);
-    if (!long && !next.some((r) => r.bus_id === t.busId || r.driver_id === t.driverId)) continue;
-    busUpdate(closeTrip(t.busId, t.begun ? 'silent' : 'idle', now - t.silent));
+  for (const t of late) {
+    const why = overWhy(t, next.some((r) => r.bus_id === t.busId || r.driver_id === t.driverId));
+    if (!why) continue;
+    const at = now - (why === 'parked' ? t.stood : t.silent);
+    busUpdate(closeTrip(t.busId, why, at));
     toOrg(t.orgId, 'config:changed');
-    await note(officeOf(t.orgId).user, t.branchId, t.begun ? `Ended the trip of ${t.name} that nobody ended: nothing heard since ${clock(now - t.silent)}` : `Ended a trip of ${t.name} that never began`, ['trip', t.id, `Trip ${t.id}`], ['bus', t.busId, t.name], ['person', t.driverId, t.driver]);
+    const text = { idle: `Ended a trip of ${t.name} that never began`, silent: `Ended the trip of ${t.name} that nobody ended: nothing heard since ${clock(at)}`, parked: `Ended the trip of ${t.name} that nobody ended: it was past its time and has stood in one place since ${clock(at)}` }[why];
+    await note(officeOf(t.orgId).user, t.branchId, text, ['trip', t.id, `Trip ${t.id}`], ['bus', t.busId, t.name], ['person', t.driverId, t.driver]);
   }
 }
 

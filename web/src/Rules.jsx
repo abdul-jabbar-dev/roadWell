@@ -18,6 +18,7 @@ const RULE = {
   overlap: ['Time between two planned trips', 'The bus or driver is planned for another trip then, or less than this before or after it.', 'minutes'],
   hours: ['Hours on the road', 'The driver was on trips for this long within 24 hours.', 'hours'],
   parcel_branch: ['Parcels of another branch', 'A parcel goes on a trip of another branch.', null, ['off', 'stop']],
+  speed: ['Speed limit', 'A vehicle drove faster than this for 10 seconds: the office is told and it is written down with the trip.', 'km/h', ['off', 'warn']],
 };
 const WORD = { off: 'Allow', warn: 'Warn', stop: 'Stop' };
 

@@ -188,7 +188,13 @@ export async function end() {
   await uplink().flush({ soon: true });
 }
 /** Before somebody logs out. */
-export async function leave() { if (drive.get().sharing) await end(); link = null; drive.set(FIRST); trail.clear(); }
+export async function leave() {
+  if (drive.get().sharing) await end(); else await uplink().flush({ soon: true }).catch(() => {});
+  uplink().keep(); // what could not go stays on the storage of this phone, under this login, and goes after the next login
+  link = null; drive.set(FIRST); trail.clear();
+}
+/** The login ended: what waits goes to the storage first, so that nothing is lost while the driver logs in again. */
+export const keepWaiting = () => { if (link) link.keep(); };
 
 /** After the app was opened: a trip that was running goes on. */
 export async function wake() {

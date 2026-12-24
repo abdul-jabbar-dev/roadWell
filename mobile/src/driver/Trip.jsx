@@ -6,7 +6,7 @@ import { Btn, Card, Choice, Field, Foot, Head, Hint, Icon, Row, Rows, Sheet, T, 
 import { useColors } from '../common/look.js';
 import { api, logout } from '../common/api.js';
 import { troubleOf } from './words.js';
-import { aheadOf, callForHelp, end, sayReport, sayStatus, skipStop, start, useDrive } from './drive.js';
+import { aheadOf, callForHelp, end, keepWaiting, sayReport, sayStatus, skipStop, start, useDrive } from './drive.js';
 import { reloadMe, useGet, useLines, useLive, useSpots } from './live.js';
 import { usePull } from '../common/person.jsx';
 import { planReminders } from './alerts.js';
@@ -49,7 +49,7 @@ export default function Trip() {
     <View style={{ flex: 1, backgroundColor: c.bg }}>
       <State d={d} expired={expired} trip={trip} me={me} online={online} linked={linked} top={inset.top} />
       <ScrollView refreshControl={pull} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 14, paddingBottom: 28, gap: 14 }}>
-        {expired && <Btn icon="lock-outline" label={t.login} onPress={logout} />}
+        {expired && <Btn icon="lock-outline" label={t.login} onPress={() => { keepWaiting(); logout(); }} />}
         {me?.developer && <Tester line={line} stops={stops} tripId={trip?.id} />}
         {!sharing && <Duty />}
         {trip && <Card>

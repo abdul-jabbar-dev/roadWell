@@ -28,4 +28,4 @@ export function declutter(items, view) {
   }
   return shown;
 }
-export const nameWidth = (text) => Math.min(170, text.length * 7 + 20);
+export const nameWidth = (text) => Math.min(170, (text?.length ?? 0) * 7 + 20); // a stop or vehicle without a name still gets its place

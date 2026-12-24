@@ -225,6 +225,7 @@ addWords({
   saver: ['স্ক্রিন বন্ধ হলে ফোন অ্যাপটা থামিয়ে দিতে পারে', 'The phone may stop the app when the screen is off', 'स्क्रीन बंद होने पर फ़ोन ऐप रोक सकता है'],
   saverMore: ['এখানে চেপে Routewell-কে “Unrestricted” বা “Don’t optimise” করুন।', 'Press here and set Routewell to “Unrestricted” or “Don’t optimise”.', 'यहाँ दबाकर Routewell को “Unrestricted” या “Don’t optimise” करें।'],
   autostart: ['Xiaomi, Oppo, Vivo, Realme ফোনে “Autostart” চালু রাখুন', 'On Xiaomi, Oppo, Vivo and Realme keep “Autostart” on', 'Xiaomi, Oppo, Vivo, Realme में “Autostart” चालू रखें'],
+  logoutWaiting: ['কিছু তথ্য এখনো অফিসে যায়নি। সেগুলো এই ফোনে থাকবে, আবার একই অ্যাকাউন্টে লগইন করলে চলে যাবে।', 'Some of it has not reached the office yet. It stays on this phone and goes once you log in again with this account.', 'कुछ जानकारी अभी ऑफ़िस नहीं पहुँची। वह इसी फ़ोन में रहेगी और इसी अकाउंट से दोबारा लॉग इन करने पर चली जाएगी।'],
   logoutTrip: ['ট্রিপ চলছে। বের হলে অফিস আর গাড়ি দেখবে না।', 'A trip is running. If you log out the office no longer sees the vehicle.', 'ट्रिप चल रही है। लॉग आउट करने पर ऑफ़िस गाड़ी नहीं देखेगा।'],
 
   // what the phone shows outside the app
