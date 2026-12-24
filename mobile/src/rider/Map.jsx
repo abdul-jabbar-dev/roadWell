@@ -36,7 +36,7 @@ function TheMap() {
   const weak = useMemo(() => all_(others.map((l) => [l, pathOf(l)]).filter(([, p]) => p.length > 1).map(([l, p]) => geo(p, { color: l.color ?? '#5666b0' }))), [others]);
   const dots = useMemo(() => all_(others.flatMap((l) => l.stops).map((s) => ({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [s.lng, s.lat] } }))), [others]);
   const afoot = !!v.here && !!v.walkTo && metres(v.here, v.walkTo) < WALKED_M, asked = useCross((s) => s.way), byReal = usePref('cross') === 'real', left = afoot && byReal ? wayLeft(asked, v.here, v.walkTo) : null, found = left ? asked : null;
-  const walk = useMemo(() => line_(!afoot ? null : found ? [...found.path, [v.walkTo.lat, v.walkTo.lng]] : byReal ? null : [[v.here.lat, v.here.lng], [v.walkTo.lat, v.walkTo.lng]]), [afoot, found, byReal, v.here, v.walkTo?.lat, v.walkTo?.lng]); // eslint-disable-line
+  const walk = useMemo(() => (afoot && !byReal ? dashes(v.here, v.walkTo) : line_(found && [...found.path, [v.walkTo.lat, v.walkTo.lng]])), [afoot, found, byReal, v.here, v.walkTo?.lat, v.walkTo?.lng]); // eslint-disable-line
 
   const spot = useWaiting((s) => s.spot), stopId = useWaiting((s) => s.stopId), waitsAt = spot ?? (stopId != null ? lines.flatMap((l) => l.stops).find((s) => s.id === stopId) : null);
   const inBox = (p) => !seen.box || (p.lng >= seen.box[0] && p.lng <= seen.box[2] && p.lat >= seen.box[1] && p.lat <= seen.box[3]);
@@ -87,7 +87,7 @@ function TheMap() {
         <GeoJSONSource id="dots" data={dots}><Layer id="dots-circle" type="circle" minzoom={STOPS_ZOOM} paint={{ 'circle-radius': 4, 'circle-color': c.dark ? '#262626' : '#ffffff', 'circle-stroke-width': 2, 'circle-stroke-color': c.dark ? '#8a8a8a' : '#6b6b6b' }} /></GeoJSONSource>
         <Line id="edge" data={strong} paint={{ 'line-color': c.dark ? '#00000080' : ['get', 'edge'], 'line-width': wide(9) }} />
         <Line id="strong" data={strong} paint={{ 'line-color': ['get', 'color'], 'line-width': wide(5.5) }} />
-        <Line id="walk" data={walk} paint={{ 'line-color': '#2f6fe0', 'line-width': 4, 'line-opacity': 0.85, ...(found ? {} : { 'line-dasharray': [1.4, 1] }) }} />
+        <Line id="walk" data={walk} paint={{ 'line-color': '#2f6fe0', 'line-width': 4, 'line-opacity': 0.85 }} />
         {stops.map((s) => (s === own || room.has(`p${s.id}`)) && (
           <Marker key={s.id} id={`stop-${s.id}`} lngLat={[s.lng, s.lat]} onPress={() => !picking && setTapped({ stop: s })}><View collapsable={false} accessibilityLabel={s.name} style={{ width: s === own ? 28 : 18, height: s === own ? 28 : 18, borderRadius: 14, borderWidth: s === own ? 3 : 4, borderColor: s === own ? '#1a1a1a' : darker(color), backgroundColor: s === own ? '#f5b31b' : '#fff', alignItems: 'center', justifyContent: 'center' }}>{s === own && <Icon name="human-greeting-variant" size={16} c="#1a1a1a" />}</View></Marker>
         ))}
@@ -115,6 +115,11 @@ function TheMap() {
     </>
   );
 }
+/** A broken line, made of short ones: see Line. */
+const DASHES = 8, dashes = (a, b) => {
+  const at = (part) => [a.lat + (b.lat - a.lat) * part, a.lng + (b.lng - a.lng) * part];
+  return { type: 'FeatureCollection', features: Array.from({ length: DASHES }, (_, i) => line_([at(i / DASHES), at((i + 0.5) / DASHES)]).features[0]) };
+};
 /** The last bit on foot: straight across, or the real way. Straight is worked out here; the real way is asked for by a press only. */
 function Cross({ v, left, top }) {
   const t = useWords(), c = useColors(), byReal = usePref('cross') === 'real', { busy, error } = useCross();
