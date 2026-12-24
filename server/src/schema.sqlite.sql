@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS organizations (
   rules TEXT,                                -- JSON {"rest": {"level": "warn", "value": 30}}; NULL: as in rules.js
   costs INTEGER NOT NULL DEFAULT 0,          -- show costs, prices and cash on delivery
   secure_parcels INTEGER NOT NULL DEFAULT 0, -- a new parcel needs the code of its receiver
+  duty TEXT, -- JSON {on, shifts: [{name, from, to}]}, see duty.js
   created_at INTEGER NOT NULL                 -- epoch ms, like every time below
 );
 
@@ -373,6 +374,24 @@ CREATE TABLE IF NOT EXISTS riding (
   since INTEGER NOT NULL,
   state TEXT NOT NULL                      -- JSON {sure, proven, told}
 );
+
+-- The office duty of drivers (duty.js), for organizations that turn it on. The shift is copied: changing it later changes no old duty.
+CREATE TABLE IF NOT EXISTS duties (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  org_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  branch_id INTEGER REFERENCES branches(id) ON DELETE SET NULL,
+  driver_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  day TEXT NOT NULL,                       -- 'YYYY-MM-DD', on which the shift began: a night belongs to one day
+  shift TEXT, plan_from INTEGER, plan_to INTEGER,  -- NULL: the organization has no shifts
+  in_at INTEGER NOT NULL,
+  out_at INTEGER,                              -- NULL: on duty
+  auto INTEGER NOT NULL DEFAULT 0,         -- 1: began by itself with a trip
+  forgot INTEGER NOT NULL DEFAULT 0        -- 1: nobody checked out, so out_at is a guess
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_duties_open ON duties(driver_id) WHERE out_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_duties_day ON duties(org_id, day);
+CREATE INDEX IF NOT EXISTS idx_duties_driver ON duties(driver_id, in_at);
+CREATE INDEX IF NOT EXISTS idx_duties_branch ON duties(branch_id);
 
 CREATE TABLE IF NOT EXISTS notices (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

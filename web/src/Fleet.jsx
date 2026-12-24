@@ -16,11 +16,11 @@ import ConfirmModal from './ConfirmModal.jsx';
 import { Pic } from './media.jsx';
 
 const many = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
-const monthName = (m) => new Date(`${m}-15T12:00:00`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+export const monthName = (m) => new Date(`${m}-15T12:00:00`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
 const lastMonths = () => Array.from({ length: 12 }, (_, i) => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - i); return dayOf(d).slice(0, 7); });
-const MonthSelect = ({ value, onChange }) => <select aria-label="Month" value={value} onChange={(e) => onChange(e.target.value)}>{lastMonths().map((m) => <option key={m} value={m}>{monthName(m)}</option>)}</select>;
-const useMonth = () => useState(() => dayOf(Date.now()).slice(0, 7));
-const branchOf = (place) => (place.branch ? `&branch=${place.id}` : '');
+export const MonthSelect = ({ value, onChange }) => <select aria-label="Month" value={value} onChange={(e) => onChange(e.target.value)}>{lastMonths().map((m) => <option key={m} value={m}>{monthName(m)}</option>)}</select>;
+export const useMonth = () => useState(() => dayOf(Date.now()).slice(0, 7));
+export const branchOf = (place) => (place.branch ? `&branch=${place.id}` : '');
 /** The day that something was bought, as a time on that day; nothing for today, then the server takes now. */
 const timeOn = (d) => (!d || d === dayOf(Date.now()) ? undefined : endOfDay(d) - 43_200_000);
 

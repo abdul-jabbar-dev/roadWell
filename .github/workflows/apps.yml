@@ -6,7 +6,7 @@
 name: Apps
 on:
   push:
-    branches: [claude/sharp-cray-s3alap]
+    branches: [main]
     paths: [mobile/version.json, mobile/production.json, .github/workflows/apps.yml]
 permissions:
   contents: write

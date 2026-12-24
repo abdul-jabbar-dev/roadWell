@@ -14,6 +14,7 @@ import { useParcels } from './parcels.js';
 import Riders from './Riders.jsx';
 import Parcels from './Parcels.jsx';
 import Costs from './Costs.jsx';
+import Duty from './Duty.jsx';
 import Tester from './Tester.jsx';
 import { tester, useTester } from './tester.js';
 
@@ -50,6 +51,7 @@ export default function Trip() {
       <ScrollView refreshControl={pull} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 14, paddingBottom: 28, gap: 14 }}>
         {expired && <Btn icon="lock-outline" label={t.login} onPress={logout} />}
         {me?.developer && <Tester line={line} stops={stops} tripId={trip?.id} />}
+        {!sharing && <Duty />}
         {trip && <Card>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 10 }}><Hint>{t[type]}</Hint><Hint style={{ flexShrink: 1, textAlign: 'right' }}>{mine.name}</Hint></View>
           <T size={23} w={800}>{line?.name ?? trip.title}</T>

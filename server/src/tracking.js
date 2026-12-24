@@ -290,6 +290,7 @@ export async function reopen(d) {
   unfinished.delete(d.id);
   const trip = trips.get(d.bus_id);
   if (trip) await run('UPDATE trip_log SET ended = NULL WHERE bus_id = ? AND started = ?', d.bus_id, trip.start);
+  background(whenBegun(d.org_id, d.driver_id, Date.now()));
 }
 
 /** Where this trip is now, and when its present vehicle and driver began to drive it: for the change to others. */
@@ -327,6 +328,9 @@ function arrived(bus) {
 let whenClosed = () => {};
 /** Called after the end of any trip. */
 export const onClosed = (fn) => { whenClosed = fn; };
+let whenBegun = async () => {};
+/** Called with (orgId, driverId, at) when a driver sends the first position of a trip, or takes one over, or goes on with one. */
+export const onBegun = (fn) => { whenBegun = fn; };
 /** Trips on the road by how long after their time they still run, and how long nothing was heard from them. Instant trips have their own end. */
 export const silentTrips = (now) => [...active].filter(([, d]) => !d.plan?.instant && !d.plan?.open && now > d.expected_end).map(([busId, d]) => ({
   id: d.id, orgId: d.org_id, branchId: d.branch_id ?? null, busId, name: buses.find((b) => b.id === busId)?.name, driverId: d.driver_id, driver: names.users.get(d.driver_id)?.name, over: now - d.expected_end, begun: (lastFix.get(busId)?.ts ?? 0) >= d.created_at,
@@ -381,6 +385,7 @@ function typicalFor(routeId, stops) {
 function startTrip(bus, ts) {
   const trip = { ...newTrip(ts), routeId: bus.route_id, driverId: bus.driver_id, savedAt: ts };
   trips.set(bus.id, trip);
+  background(whenBegun(bus.org_id, bus.driver_id, ts));
   background(run(
     'INSERT INTO trip_log (org_id, branch_id, bus_id, started, last_seen, driver_id, driver_name, bus_name, plate, route_name, trip_type) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
     bus.org_id, active.get(bus.id)?.branch_id ?? bus.branch_id ?? null, bus.id, ts, ts, bus.driver_id, names.users.get(bus.driver_id)?.name ?? null, bus.name, bus.plate, names.routes.get(bus.route_id) ?? active.get(bus.id)?.plan?.title ?? null, active.get(bus.id)?.trip_type ?? null));

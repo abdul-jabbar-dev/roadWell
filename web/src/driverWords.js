@@ -8,6 +8,7 @@ export const unitFor = (units, unit, n) => (units === UNITS && n === 1 ? UNITS[u
 const MORE = {
   bn: {
     remind: { title: 'ট্রিপের আগে জানাবো?', text: 'ছাড়ার ৩০ মিনিট আগে একবার, অ্যাপ বন্ধ থাকলেও। বাড়তি কিছু পাঠানো হবে না।', on: 'হ্যাঁ, জানান', no: 'এখন না', denied: 'ফোনে এই অ্যাপের নোটিফিকেশন বন্ধ করা আছে। ফোনের সেটিংস থেকে চালু করুন।', install: 'আইফোনে আগে শেয়ার বাটন থেকে “Add to Home Screen” চাপুন, তারপর সেখান থেকে খুলুন।', isOn: 'ট্রিপের আগে জানাবে', isOff: 'ট্রিপের আগে জানাবে না' },
+    duty: { ask: 'অফিসে এসেছেন?', askMore: 'ট্রিপ থাকুক বা না থাকুক, আগে চেক ইন করুন।', on: 'চেক ইন', off: 'চেক আউট', since: 'ডিউটি শুরু', sure: 'ডিউটি শেষ করবেন?', sureMore: 'আজকের কাজ শেষ হলে চেক আউট করুন।', yes: 'হ্যাঁ, চেক আউট', no: 'না' }, dutyTrip: 'আগে ট্রিপ শেষ করুন, তারপর চেক আউট।',
     upNext: 'সামনের ট্রিপ', today: 'আজ', tomorrow: 'কাল', noNext: 'আগামী ৭ দিনে আপনার কোনো ট্রিপ নেই।', afterThis: 'এর পরের ট্রিপ', seeAll: 'সব দেখুন', inFuture: 'পরে', dayWord: 'দিন', hourWord: 'ঘণ্টা', minuteWord: 'মিনিট', nowLeaves: 'এখনই',
     menu: { map: 'আমার ট্রিপ', home: 'বাসের সময়', history: 'আগের ট্রিপ', timetable: 'রুট', me: 'আমার প্রোফাইল', logout: 'বের হন' },
     me: {
@@ -32,6 +33,7 @@ const MORE = {
   },
   en: {
     remind: { title: 'Remind you before a trip?', text: 'Once, 30 minutes before you leave, also when the app is closed. Nothing else is sent.', on: 'Yes, remind me', no: 'Not now', denied: 'Notifications of this app are blocked on your phone. Allow them in the settings of the phone.', install: 'On an iPhone, first press Share and “Add to Home Screen”, then open the app from there.', isOn: 'Reminders are on', isOff: 'Reminders are off' },
+    duty: { ask: 'Are you at the office?', askMore: 'Check in first, with or without a trip.', on: 'Check in', off: 'Check out', since: 'On duty since', sure: 'End your duty?', sureMore: 'Check out when your work of today is done.', yes: 'Yes, check out', no: 'No' }, dutyTrip: 'End your trip first, then check out.',
     upNext: 'Your next trips', today: 'Today', tomorrow: 'Tomorrow', noNext: 'You have no trip in the next 7 days.', afterThis: 'After this trip', seeAll: 'See all', dayWord: 'd', hourWord: 'h', minuteWord: 'min', nowLeaves: 'now',
     menu: { map: 'My trip', home: 'Bus schedule', history: 'My history', timetable: 'Routes', me: 'My profile', logout: 'Logout' },
     me: {
@@ -75,7 +77,7 @@ export function awayIn(t, lang, ms) {
   return lang === 'bn' ? `${parts} ${t.inFuture}` : `in ${parts}`;
 }
 
-const CODES = { wrong_code: 'wrongCode', locked: 'locked', full: 'noSeat', count: 'countFirst' };
+const CODES = { wrong_code: 'wrongCode', locked: 'locked', full: 'noSeat', count: 'countFirst', duty_trip: 'dutyTrip' };
 /** What to remember of an error: the key of our own words where there are some, or else the text of the server. */
 export const troubleOf = (e) => CODES[e.code] ?? (e instanceof TypeError ? 'offline' : e.message);
 /** The server speaks English; to someone who chose Bangla only the next step helps. */

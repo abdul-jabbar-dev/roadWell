@@ -232,7 +232,7 @@ export function delayIn(lang, seconds) {
   return Math.abs(m) <= 2 ? t.onTime : `${spanIn(lang, Math.abs(m) * 60_000)} ${m > 0 ? t.late : t.early}`;
 }
 
-const CODES = { wrong_code: 'wrongCode', locked: 'locked', full: 'noSeat', count: 'countFirst' };
+const CODES = { wrong_code: 'wrongCode', locked: 'locked', full: 'noSeat', count: 'countFirst', duty_trip: 'dutyTrip' };
 /** What to remember of an error: the key of our own words where there are some, or else the text of the server. */
 export const troubleOf = (e) => CODES[e.code] ?? e.key ?? (e.status === 0 ? (e.late ? 'slow' : 'offline') : e.status === 401 ? 'expired' : e.message);
 /** The server speaks English; to others only the next step helps. */

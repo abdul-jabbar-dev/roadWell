@@ -64,6 +64,18 @@ addWords({
   poke: ['অফিস আপনাকে খুঁজছে', 'The office is looking for you', 'ऑफ़िस आपको ढूँढ रहा है'],
   pokeMore: ['ইন্টারনেট আর লোকেশন চালু রাখুন।', 'Keep internet and location on.', 'इंटरनेट और लोकेशन चालू रखें।'],
 
+  // the office duty
+  dutyAsk: ['অফিসে এসেছেন?', 'Are you at the office?', 'ऑफ़िस आ गए?'],
+  dutyAskMore: ['ট্রিপ থাকুক বা না থাকুক, আগে চেক ইন করুন।', 'Check in first, with or without a trip.', 'ट्रिप हो या न हो, पहले चेक इन करें।'],
+  dutyIn: ['চেক ইন', 'Check in', 'चेक इन'],
+  dutyOut: ['চেক আউট', 'Check out', 'चेक आउट'],
+  dutyOn: ['ডিউটি শুরু', 'On duty since', 'ड्यूटी शुरू'],
+  dutySure: ['ডিউটি শেষ করবেন?', 'End your duty?', 'ड्यूटी ख़त्म करें?'],
+  dutySureMore: ['আজকের কাজ শেষ হলে চেক আউট করুন।', 'Check out when your work of today is done.', 'आज का काम पूरा हो तो चेक आउट करें।'],
+  dutyTrip: ['আগে ট্রিপ শেষ করুন, তারপর চেক আউট।', 'End your trip first, then check out.', 'पहले ट्रिप ख़त्म करें, फिर चेक आउट।'],
+  dutyOver: ['ডিউটির সময় শেষ', 'Your shift is over', 'ड्यूटी का समय पूरा'],
+  dutyOverMore: ['কাজ শেষ হলে অ্যাপে চেক আউট করুন।', 'Check out in the app when you are done.', 'काम पूरा हो तो ऐप में चेक आउट करें।'],
+
   // a trip the driver makes
   own: ['নিজে ট্রিপ শুরু করুন', 'Start a trip yourself', 'ख़ुद ट्रिप शुरू करें'],
   ownMore: ['অফিস ট্রিপ না দিলে, রুট আর গাড়ি বেছে নিন।', 'When the office gave you none: choose the route and the vehicle.', 'ऑफ़िस ने ट्रिप न दी हो तो रूट और गाड़ी चुनें।'],

@@ -85,4 +85,14 @@ export async function planReminders(ask = true) {
   }
   safe.set('reminders', sign);
 }
-export async function forgetAlerts() { quiet(); safe.drop('reminders'); await Notifications.cancelAllScheduledNotificationsAsync().catch(() => {}); }
+const DUTY = 'duty-out', AFTER = 15 * 60_000;
+/** Once, a little after the shift, when nobody has checked out by then; also when the app is closed. `duty` as in /me. */
+export async function planDutyEnd(duty) {
+  const at = getPrefs().remind && duty?.since != null && duty.to ? duty.to + AFTER : 0, t = words(), sign = at > Date.now() ? `${at} ${t.dutyOver}` : null;
+  if ((safe.get(DUTY) ?? null) === sign) return;
+  await Notifications.cancelScheduledNotificationAsync(DUTY).catch(() => {});
+  if (!sign) return void safe.drop(DUTY);
+  safe.set(DUTY, sign);
+  await Notifications.scheduleNotificationAsync({ identifier: DUTY, content: { title: t.dutyOver, body: t.dutyOverMore, sound: true }, trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at, channelId: 'remind' } }).catch(() => {});
+}
+export async function forgetAlerts() { quiet(); safe.drop('reminders'); safe.drop(DUTY); await Notifications.cancelAllScheduledNotificationsAsync().catch(() => {}); }

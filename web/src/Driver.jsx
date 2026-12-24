@@ -20,6 +20,7 @@ import { askNotice } from './rideNotice.js';
 import { clearPush } from './push.js';
 import { RemindCard } from './RemindMe.jsx';
 import DriverNext from './DriverNext.jsx';
+import DriverDuty from './DriverDuty.jsx';
 import Tester from './Tester.jsx';
 import { tester, useTester } from './tester.js';
 
@@ -356,6 +357,7 @@ export default function Driver({ focus, covered }) {
 
         <div className="dr-body">
           {me?.developer && <Tester line={tripLine} stops={stops} buses={list} tripId={tripId} onStarted={() => api('/me').then(setMe).catch(() => {})} />}
+          {me?.duty && !sharing && !ending && <DriverDuty duty={me.duty} t={t} lang={lang} onChange={() => api('/me').then(setMe)} />}
           {trip && <section className="dr-trip">
             <span className="dr-label">{t[type]} · {mine.name}</span>
             <h2>{line?.name ?? trip.title}</h2>
