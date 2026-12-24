@@ -1,13 +1,14 @@
 // The trip that this phone drives, from Start to the end. The GPS runs in an Android foreground service: it goes on with the
 // screen off, in another app, after the app is swiped away, and after Android had to restart it.
-// Every position and everything the driver does goes through the outbox, which keeps it until the server has it.
+// Every position and everything the driver does goes through the uplink, which keeps it until the server has it.
 import { AppState } from 'react-native';
 import * as Location from 'expo-location';
 import * as Network from 'expo-network';
 import * as TaskManager from 'expo-task-manager';
 import { api, ApiError, signedIn, sweep } from '../common/api.js';
-import { createFilter, createTrail, due, packed, toFix } from './gps.js';
-import { createOutbox } from './outbox.js';
+import { createFilter, createTrail, toFix } from './gps.js';
+import { createUplink } from './uplink/index.js';
+import { http } from './uplink/http.js';
 import { createStore, isAwake } from '../common/store.js';
 import { lineFile, safe } from '../common/disk.js';
 import { askToTell, got, quiet, receipts, ring } from './alerts.js';
@@ -31,36 +32,29 @@ const drive = createStore(FIRST);
 export const useDrive = drive.use, driving = drive.get;
 
 const filter = createFilter(), trail = createTrail();
-let sent = null, rough = null, stopping = false, made = false; // made: the tester makes the positions
+let rough = null, stopping = false, made = false; // made: the tester makes the positions
 let sosAt = 0;
 
-// ---------- what waits ----------
-let box = null, boxOf = null;
-function outbox() {
-  const id = signedIn()?.id ?? boxOf ?? 0; // a login that ended does not lose what waits
-  if (box && boxOf === id) return box;
-  boxOf = id;
-  box = createOutbox({
-    disk: lineFile(`outbox-${id}.jsonl`),
-    async post(items, signal) {
-      const news = receipts.next(), answer = await api('/driver/sync', { method: 'POST', signal, body: { sentAt: Date.now(), items, ...news.body } });
-      news.done();
-      if (answer?.messages) receipts.came(answer.messages.map((m) => m.id));
-      return answer;
-    },
-    first: (fix, signal) => api('/driver/live', { method: 'POST', signal, body: { sentAt: Date.now(), fix: { trip: fix.trip, ...packed(fix) } } }).catch((e) => { if (!e.status || e.status === 401) throw e; }),
-    onChange: (items) => drive.set(told(items)),
-    onSent: heard,
+// ---------- the way to the server ----------
+let link = null, linkOf = null;
+function uplink() {
+  const id = signedIn()?.id ?? linkOf ?? 0; // a login that ended does not lose what waits
+  if (link && linkOf === id) return link;
+  linkOf = id;
+  link = createUplink({
+    disk: lineFile(`outbox-${id}.jsonl`), by: http, receipts,
+    onWaiting: (items) => drive.set(told(items)),
+    onAnswer: heard,
     onError(e) {
       if (e.status === 401) return drive.set({ expired: true });
       if (e.status) return; // the server is busy or being renewed: it is kept and sent again
       const { sharing, trip } = drive.get();
       if (sharing && !safe.get(DOWN)) safe.set(DOWN, { trip, at: Date.now() });
-      if (box.age > 8000) drive.set({ net: false });
+      if (link.age > 8000) drive.set({ net: false });
     },
   });
-  drive.set(told(box.items));
-  return box;
+  drive.set(told(link.waiting));
+  return link;
 }
 const told = (items) => ({
   pending: items.length, ending: items.findLast((x) => x.k === 'end')?.trip ?? null,
@@ -71,7 +65,7 @@ function heard({ trip, messages }) {
   const down = safe.get(DOWN);
   if (down) {
     safe.drop(DOWN);
-    if (Date.now() - down.at >= OUTAGE_MS) outbox().add([{ k: 'net_lost', trip: down.trip, ts: down.at }, { k: 'net_back', trip: down.trip, ts: Date.now() }], true);
+    if (Date.now() - down.at >= OUTAGE_MS) uplink().put([{ k: 'net_lost', trip: down.trip, ts: down.at }, { k: 'net_back', trip: down.trip, ts: Date.now() }], true);
   }
   got(messages);
   const { sharing, trip: mine, report, startedAt } = drive.get();
@@ -84,12 +78,12 @@ function heard({ trip, messages }) {
 export function tick(soon = false) {
   sweep();
   ring();
-  const b = outbox(), { sharing, sos } = drive.get();
+  const up = uplink(), { sharing, sos } = drive.get();
   if (sos === 'waiting' && Date.now() - sosAt > SOS_MS) callForHelp();
-  return b.items.length || (soon && sharing) ? b.flush({ soon, ask: soon && sharing }) : Promise.resolve();
+  return up.waiting.length || (soon && sharing) ? up.flush({ soon, ask: soon && sharing }) : Promise.resolve();
 }
 setInterval(() => { if (isAwake()) tick(); }, 2000);
-AppState.addEventListener('change', (now) => (now === 'active' ? tick(true) : outbox().keep()));
+AppState.addEventListener('change', (now) => (now === 'active' ? tick(true) : uplink().keep()));
 let was = null;
 Network.addNetworkStateListener(({ type, isConnected }) => {
   const now = isConnected ? type : null, back = now && now !== was;
@@ -116,10 +110,10 @@ function take(locations) {
     if (gap) { event = true; items.push({ k: 'gps_lost', trip, ts: before.ts }, { k: 'gps_back', trip, ts: fix.ts }); }
     trail.add(fix);
     patch = { ...patch, fix, why: null, weak: null };
-    if (due(fix, sent)) { sent = fix; items.push({ k: 'fix', trip, ...packed(fix) }); }
+    items.push({ k: 'fix', trip, fix });
   }
   if (patch) drive.set({ ...patch, trail: trail.points });
-  if (items.length) outbox().add(items, event);
+  if (items.length) uplink().put(items, event);
 }
 
 TaskManager.defineTask(TASK, async ({ data, error }) => {
@@ -156,11 +150,11 @@ export async function start(trip, name, { goesOn = false, quietly = false } = {}
   if (!made) await mayLocate(quietly);
   if (!quietly) await askToTell(); // it works without, so a "no" is fine
   stopping = false;
-  filter.forget(); sent = rough = null;
+  filter.forget(); rough = null; uplink().fresh();
   if (!goesOn) trail.clear();
   const startedAt = (goesOn && safe.get(SHARE)?.at) || Date.now();
   safe.set(SHARE, { trip, name, at: startedAt }); // before the first position arrives
-  drive.set({ ...FIRST, ...told(outbox().items), sharing: true, trip, startedAt, trail: trail.points });
+  drive.set({ ...FIRST, ...told(uplink().waiting), sharing: true, trip, startedAt, trail: trail.points });
   if (made) return;
   const t = wordsOf(getPrefs().lang);
   try {
@@ -181,7 +175,7 @@ async function halt(patch) {
   safe.drop(SHARE); safe.drop(DOWN);
   drive.set({ sharing: false, trip: null, startedAt: null, fix: null, weak: null, why: null, report: undefined, sos: 'idle', ...patch });
   quiet();
-  outbox().keep();
+  uplink().keep();
   if (await Location.hasStartedLocationUpdatesAsync(TASK).catch(() => false)) await Location.stopLocationUpdatesAsync(TASK).catch(() => {});
 }
 const over = () => halt({ finished: true });
@@ -189,35 +183,35 @@ const over = () => halt({ finished: true });
 /** Ends the trip. Without internet it ends on this phone now, and the server hears of it later. */
 export async function end() {
   const { trip } = drive.get();
-  if (trip != null) outbox().add([{ k: 'end', trip, ts: Date.now() }], true); // behind the positions, so that the server gets those first
+  if (trip != null) uplink().put([{ k: 'end', trip, ts: Date.now() }], true); // behind the positions, so that the server gets those first
   await over();
-  await outbox().flush({ soon: true });
+  await uplink().flush({ soon: true });
 }
 /** Before somebody logs out. */
-export async function leave() { if (drive.get().sharing) await end(); box = null; drive.set(FIRST); trail.clear(); }
+export async function leave() { if (drive.get().sharing) await end(); link = null; drive.set(FIRST); trail.clear(); }
 
 /** After the app was opened: a trip that was running goes on. */
 export async function wake() {
   const s = safe.get(SHARE);
-  outbox();
+  uplink();
   if (s?.trip == null || drive.get().sharing) return;
   if (await Location.hasStartedLocationUpdatesAsync(TASK).catch(() => false)) { stopping = false; again(); return; }
-  outbox().add([{ k: 'restarted', trip: s.trip, ts: Date.now() }], true);
+  uplink().put([{ k: 'restarted', trip: s.trip, ts: Date.now() }], true);
   await start(s.trip, s.name, { goesOn: true, quietly: true });
 }
 
 // ---------- what the driver says ----------
 /** 'broken', 'empty', 'seats', 'full' or null. Kept like the positions, so it also arrives after a time without internet. */
 export function sayStatus(trip, value) {
-  outbox().add([{ k: 'status', trip, ts: Date.now(), value }], true);
-  return outbox().flush({ soon: true });
+  uplink().put([{ k: 'status', trip, ts: Date.now(), value }], true);
+  return uplink().flush({ soon: true });
 }
 /** This stop is left out: the next one is on. It also works without internet. */
 export function skipStop(trip, id) {
   const { skipped } = drive.get();
   drive.set({ skipped: { trip, ids: [...(skipped?.trip === trip ? skipped.ids : []), id] } });
-  outbox().add([{ k: 'skip', trip, ts: Date.now(), value: id }], true);
-  return outbox().flush({ soon: true });
+  uplink().put([{ k: 'skip', trip, ts: Date.now(), value: id }], true);
+  return uplink().flush({ soon: true });
 }
 /** What is still ahead of a trip. */
 export const aheadOf = (trip, etas, skipped) => (skipped?.trip === trip ? (etas ?? []).filter((e) => !skipped.ids.includes(e.stopId)) : etas ?? []);

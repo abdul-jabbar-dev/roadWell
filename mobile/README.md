@@ -9,7 +9,8 @@ Two Android apps from one Expo project, both in Bangla, English and Hindi, light
 How the driver app works:
 
 - `drive.js`: the trip. The GPS runs in an Android foreground service, so it goes on with the screen off. Every position is the clock for the rest.
-- `gps.js`: which readings are used. `outbox.js`: keeps what the server has not confirmed; nothing is lost without internet.
+- `gps.js`: which readings are used.
+- `uplink/`: what is sent and how. `index.js` is all that the rest of the app knows, `packets.js` packs, `outbox.js` keeps what the server has not confirmed (nothing is lost without internet), `receipts.js` is the news about messages, and `http.js` is the way there. **MQTT is planned:** it becomes one more file beside `http.js`, with the same two functions (see the top of `index.js`). So nothing outside `uplink/` may rely on HTTP for positions.
 - `alerts.js`: messages of the office and reminders. Made by the phone itself, there is no push service.
 
 How the rider app works:

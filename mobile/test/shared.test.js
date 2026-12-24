@@ -67,3 +67,14 @@ test('the app and its small updates come from the same server', () => {
   const at = (f) => fs.readFileSync(new URL(f, import.meta.url), 'utf8').match(/EXPO_PUBLIC_SERVER_URL \|\| '([^']+)'/)[1];
   assert.equal(at('../app.config.js'), at('../src/common/api.js'));
 });
+
+test('every picture that a screen names is in the font of the app', () => {
+  const known = JSON.parse(fs.readFileSync(new URL('../src/common/icons.json', import.meta.url))), src = new URL('../src/', import.meta.url), missing = [];
+  for (const file of fs.readdirSync(src, { recursive: true }).filter((f) => f.endsWith('.jsx'))) {
+    const text = fs.readFileSync(new URL(file, src), 'utf8');
+    for (const [, tag, plain, code] of text.matchAll(/(\bicon|<Icon name)=(?:"([^"]+)"|\{([^}]*)\})/g)) {
+      for (const name of plain ? [plain] : [...code.matchAll(/(?<!=== )'([a-z-]+)'/g)].map((m) => m[1])) if (!known[name]) missing.push(`${file}: ${tag} ${name}`);
+    }
+  }
+  assert.deepEqual(missing, []);
+});

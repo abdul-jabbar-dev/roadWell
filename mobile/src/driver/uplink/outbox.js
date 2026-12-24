@@ -3,7 +3,7 @@
 // With internet there are one or two items in it at a time, and they are never written to the phone's storage: a write
 // every two seconds for a whole day would wear it out. What stays longer is written, one line for each item.
 // No timers, because Android stops them while the screen is off: every new position is the clock.
-import { metres } from './gps.js';
+import { metres } from '../../common/line.js';
 
 export const BATCH = 200;       // the server takes no more at once
 export const MOST = 8000;       // about a day without internet, thinned; a megabyte or so

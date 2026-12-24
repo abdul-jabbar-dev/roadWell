@@ -31,6 +31,7 @@ export function T({ size = 16, w = 400, c = 'text', center, style, ...rest }) {
 }
 export function Icon({ name, size = 22, c = 'text', style }) {
   const colors = useColors();
+  if (!ICONS[name]) return null; // never a broken page because of a picture
   return <Text accessible={false} importantForAccessibility="no" allowFontScaling={false} style={[{ fontFamily: 'rwicons', fontSize: size, lineHeight: Math.round(size * 1.15), color: colors[c] ?? c }, style]}>{String.fromCodePoint(ICONS[name])}</Text>;
 }
 
