@@ -7,7 +7,6 @@ import { RouteRiders, RouteRules, RouteSight } from '../src/admin/pages/RouteMor
 import Places from '../src/admin/pages/Places.jsx';
 import Schedules from '../src/admin/pages/Schedules.jsx';
 import ScheduleCalendar from '../src/admin/pages/ScheduleCalendar.jsx';
-import InstantTrips from '../src/admin/pages/InstantTrips.jsx';
 import { dayKey } from '../src/admin/sums.js';
 
 
@@ -285,27 +284,4 @@ test('holidays of the whole organization', async () => {
   await fireEvent.press(screen.getAllByText('Add').at(-1));
   await was('POST', '/admin/holidays');
   expect(body('POST', '/admin/holidays')).toEqual({ date: '2027-12-16', name: 'Victory Day', branch_id: null });
-});
-
-test('instant trips: make a link, and cancel one', async () => {
-  await given();
-  usual();
-  on('GET', '/admin/instant', [{ id: 11, state: 'waiting', branchId: 1, type: 'Bus 40', vehicle: 'White microbus', plate: '', driverName: 'Karim', driverPhone: '01711000000', to: 'Savar depot', note: '', riders: false, createdAt: NOW - 60_000, expiresAt: NOW + 86_000_000, tripId: null, startAt: null, endedAt: null, carries: [] }]);
-  on('POST', '/admin/instant', { id: 12, token: 'tok123', expiresAt: NOW + 86_400_000, parcel: null }, 201);
-  on('DELETE', '/admin/instant/11', { ok: true });
-  await show(InstantTrips);
-  await sees('White microbus');
-  await fireEvent.press(screen.getByText('White microbus'));
-  await fireEvent.press(screen.getByText('Cancel the trip'));
-  await fireEvent.press(screen.getAllByText('Cancel the trip').at(-1));
-  await was('DELETE', '/admin/instant/11');
-
-  await fireEvent.press(screen.getByText('Make the link'));
-  await sees('What kind of vehicle?');
-  await fireEvent.press(screen.getByLabelText(/^Where to/));
-  await fireEvent.press(screen.getAllByText('Savar depot').at(-1));
-  await fireEvent.press(screen.getAllByText('Make the link').at(-1));
-  await was('POST', '/admin/instant');
-  expect(body('POST', '/admin/instant')).toEqual({ type_id: 1, vehicle: '', plate: '', driver_name: '', driver_phone: '', to: { name: 'Savar depot', lat: 23.85, lng: 90.26 }, note: '', riders: false, branch_id: null });
-  await sees(/#go\/tok123$/);
 });

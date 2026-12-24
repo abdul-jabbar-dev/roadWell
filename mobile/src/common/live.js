@@ -1,6 +1,6 @@
 // What the screens show of the office's side: who I am, the vehicles on the map, and the lists of the day.
 // One connection, and only while the app is open: in the pocket it costs neither battery nor internet.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import * as Network from 'expo-network';
 import { io } from 'socket.io-client';
@@ -156,8 +156,9 @@ export async function refreshAll() {
  * An answer of the server: first what is kept, then the new one. Asked again when the office changed something, when the app
  * comes back, and every `every` ms while it is open. `null` as the path asks nothing.
  */
-export function useGet(path, { every, lasting = true, on } = {}) {
-  const version = live.use((s) => s.version), linked = live.use((s) => s.linked);
+export function useGet(path, { every, lasting = true, on, paused = false } = {}) {
+  const version = live.use((s) => s.version), linked = live.use((s) => s.linked), still = useRef(paused);
+  still.current = paused; // `paused`: the clock asks nothing, without beginning anew (a page that is hidden)
   const [got, setGot] = useState(() => ({ path, data: path && kept(path), error: null, asked: false }));
   const [turn, setTurn] = useState(0);
   const reload = useCallback(() => setTurn((n) => n + 1), []);
@@ -167,8 +168,8 @@ export function useGet(path, { every, lasting = true, on } = {}) {
     setGot((g) => (g.path === path ? g : { path, data: kept(path), error: null, asked: false }));
     const ask = () => fresh(path, { lasting }).then((data) => mine && setGot({ path, data, error: null, asked: true }), (error) => mine && setGot((g) => ({ ...g, error, asked: true })));
     ask();
-    const clock = every && setInterval(() => isAwake() && ask(), every);
-    const back = AppState.addEventListener('change', (now) => now === 'active' && ask());
+    const clock = every && setInterval(() => isAwake() && !still.current && ask(), every);
+    const back = AppState.addEventListener('change', (now) => now === 'active' && !still.current && ask());
     return () => { mine = false; clearInterval(clock); back.remove(); };
   }, [path, version, turn, on, every, lasting, linked]);
   const right = got.path === path;

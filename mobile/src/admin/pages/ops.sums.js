@@ -133,8 +133,6 @@ export const thirtyMore = (until, now = Date.now()) => endOfDay(shiftDay(lastDay
 export const perTrip = (r) => (r.trips ? Math.round(r.cost / r.trips) : 0);
 /** What is left of the price of a trip, as a part of it; null without a price. */
 export const margin = (r) => (r.bill ? (r.bill - perTrip(r)) / r.bill : null);
-export const marginTone = (m) => (m == null ? 'done' : m < 0 ? 'bad' : m < 0.05 ? 'warn' : 'ok');
 /** The kinds of cost in their order, those that have an amount. */
 export const COST_KINDS = ['fuel', 'rent', 'allowance', 'toll', 'case', 'maintenance', 'other'];
-export const FUEL_CHECK = { ok: 'ok', watch: 'warn', review: 'bad', none: 'done', unset: 'done', nokm: 'done' };
 export const litres = (n) => Math.round((n ?? 0) * 10) / 10;

@@ -103,28 +103,9 @@ addWords({
   trFreeWord: ['খালি', 'free', 'ख़ाली'],
 
   // messages to the driver; the ready ones are sent in Bangla
-  trMessageTo: ['মেসেজ:', 'Message to', 'मैसेज:'],
   trOverNow: ['এই ট্রিপ শেষ।', 'This trip is over.', 'यह ट्रिप ख़त्म है।'],
-  trCallNow: ['এখনই পেতে কল বা SMS করুন।', 'To reach the driver now, call or send an SMS.', 'अभी बात करने को कॉल या SMS करें।'],
-  trSendNow: ['চাপলেই চলে যাবে', 'Press to send at once', 'दबाते ही जाएगा'],
-  trRing: ['শুধু ফোনে রিং দিন', 'Only ring the phone', 'सिर्फ़ फ़ोन बजाएँ'],
-  trSayCall: ['অফিসে ফোন করুন', 'অফিসে ফোন করুন (Call the office)', 'অফিসে ফোন করুন (ऑफ़िस को फ़ोन करें)'],
-  trSayNet: ['ইন্টারনেট চালু করুন', 'ইন্টারনেট চালু করুন (Turn on the internet)', 'ইন্টারনেট চালু করুন (इंटरनेट चालू करें)'],
-  trSayGps: ['লোকেশন চালু করুন', 'লোকেশন চালু করুন (Turn on the location)', 'লোকেশন চালু করুন (लोकेशन चालू करें)'],
-  trSayWhere: ['গাড়ি এখন কোথায়?', 'গাড়ি এখন কোথায়? (Where is the vehicle now?)', 'গাড়ি এখন কোথায়? (गाड़ी अभी कहाँ है?)'],
-  trOwnWords: ['নিজে লিখুন', 'Or write it yourself', 'या ख़ुद लिखें'],
-  trYourMessage: ['আপনার মেসেজ', 'Your message', 'आपका मैसेज'],
-  trSend: ['পাঠান', 'Send', 'भेजें'],
-  trOrCall: ['অথবা কল করুন', 'Or call', 'या कॉल करें'],
   trSms: ['SMS', 'SMS', 'SMS'],
   trWhatsapp: ['WhatsApp', 'WhatsApp', 'WhatsApp'],
-  trSent: ['এই ট্রিপে পাঠানো', 'Sent on this trip', 'इस ट्रिप में भेजे'],
-  trNoneSent: ['এখনো কিছু পাঠানো হয়নি।', 'Nothing was sent yet.', 'अभी कुछ नहीं भेजा।'],
-  trSeen: ['দেখেছে', 'Seen', 'देखा'],
-  trOnPhone: ['ফোনে পৌঁছেছে', 'On the phone', 'फ़ोन पर पहुँचा'],
-  trNotOnPhone: ['ফোনের অপেক্ষায়', 'Waits for the phone', 'फ़ोन का इंतज़ार'],
-  trSosSeen: ['SOS দেখা হয়েছে', 'SOS seen', 'SOS देखा गया'],
-  trRang: ['ফোনে রিং দেওয়া হয়েছে', 'Rang the phone', 'फ़ोन बजाया'],
 
   // the seat map
   trBooked: ['বুক করা', 'Booked', 'बुक'],

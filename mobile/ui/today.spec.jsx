@@ -154,14 +154,14 @@ test('with nothing on the road and a failing server Today still says something s
   await sees('Nothing now.');
 });
 
-test('the driver is told a ready message and its state shows', async () => {
+test('the driver is told a ready message, in Bangla as drivers read it, and its state shows', async () => {
   await given(); server(); await live();
   on('POST', '/admin/trips/77/messages', { id: 2, kind: 'text', text: 'Call the office' }, 201);
   await show(() => <Tell tripId={77} onClose={() => {}} />);
   await sees('Hello');
   await sees('On the phone');
   await pressAll('Call the office');
-  await waitFor(() => expect(sent('POST', '/admin/trips/77/messages')).toEqual([expect.objectContaining({ body: { text: 'Call the office' } })]));
+  await waitFor(() => expect(sent('POST', '/admin/trips/77/messages')).toEqual([expect.objectContaining({ body: { text: 'অফিসে ফোন করুন' } })]));
 });
 
 test('the live map lists the vehicles and opens one with its driver and a message', async () => {

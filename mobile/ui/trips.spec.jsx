@@ -4,7 +4,6 @@ import { setLive } from '../src/common/live.js';
 import Trips from '../src/admin/pages/Trips.jsx';
 import Trip from '../src/admin/pages/Trip.jsx';
 import TripForm from '../src/admin/pages/TripForm.jsx';
-import TripTalk from '../src/admin/pages/TripTalk.jsx';
 import Seats from '../src/admin/pages/Seats.jsx';
 import TripMove from '../src/admin/pages/TripMove.jsx';
 
@@ -195,23 +194,6 @@ test('a day without trips says so', async () => {
   await show(Trips);
   await press('Past trips');
   await sees('No trips on this day.');
-});
-
-test('a message to the driver: a ring, then their own words', async () => {
-  await given();
-  on('GET', '/admin/trips/9/messages', [{ id: 1, kind: 'text', text: 'Hello', by: 'Asha Admin', at: NOW - 60_000, deliveredAt: NOW - 50_000, seenAt: null }]);
-  on('POST', '/admin/trips/9/messages', (req) => ({ id: 2, kind: req.body.text ? 'text' : 'poke', text: req.body.text ?? null, by: 'Asha Admin', at: NOW }), 201);
-  await live(RUNNING);
-  await show(TripTalk, { id: 9 });
-  await sees('Hello');
-  await sees('On the phone');
-  await press('Only ring the phone');
-  await waitFor(() => expect(sent('POST', '/admin/trips/9/messages')[0]?.body).toEqual({}));
-  await press('অফিসে ফোন করুন (Call the office)');
-  await waitFor(() => expect(sent('POST', '/admin/trips/9/messages')[1]?.body).toEqual({ text: 'অফিসে ফোন করুন' }));
-  await fireEvent.changeText(screen.getByLabelText('Your message'), 'Wait at the gate');
-  await press('Send');
-  await waitFor(() => expect(sent('POST', '/admin/trips/9/messages')[2]?.body).toEqual({ text: 'Wait at the gate' }));
 });
 
 test('the seats: a free seat is given to a guest', async () => {

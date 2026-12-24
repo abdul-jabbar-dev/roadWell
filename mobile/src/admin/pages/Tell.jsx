@@ -4,12 +4,13 @@ import { useState } from 'react';
 import { Linking, View } from 'react-native';
 import { Btn, Card, Field, Hint, Input, Pill, Row, Rows, Sheet, T, Trouble, useWords } from '../../common/ui.jsx';
 import { api } from '../../common/api.js';
-import { troubleOf } from '../../common/words.js';
+import { troubleOf, wordsOf } from '../../common/words.js';
 import { useGet, useLive } from '../live.js';
 import { useAct } from '../kit.jsx';
 import { digits, messageState, smsLink, tripState, whatsappLink } from './today.sums.js';
 import '../words/today.js';
 
+// Ready messages go out in Bangla, as on the web: drivers read Bangla, whatever the office reads.
 const READY = ['tdReadyCall', 'tdReadyNet', 'tdReadyGps', 'tdReadyWhere'];
 const open = (url) => Linking.openURL(url).catch(() => {});
 export const call = (phone) => open(`tel:${digits(phone)}`);
@@ -39,7 +40,7 @@ export default function Tell({ tripId, onClose }) {
       <Field label={t.tdPressSend}>
         <View style={{ gap: 8 }}>
           <Btn small kind="plain" icon="bell-ring" label={t.tdRing} disabled={act.busy} onPress={() => tell()} />
-          {READY.map((k) => <Btn key={k} small kind="plain" label={t[k]} disabled={act.busy} onPress={() => tell(t[k])} />)}
+          {READY.map((k) => <Btn key={k} small kind="plain" label={t[k]} disabled={act.busy} onPress={() => tell(wordsOf('bn')[k])} />)}
         </View>
       </Field>
       <Field label={t.tdOwnWords}>

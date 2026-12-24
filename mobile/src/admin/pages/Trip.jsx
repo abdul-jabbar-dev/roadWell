@@ -18,7 +18,7 @@ import { movable } from './trips.sums.js';
 import TripBill from './TripBill.jsx';
 import TripChange from './TripChange.jsx';
 import TripMove from './TripMove.jsx';
-import TripTalk from './TripTalk.jsx';
+import Tell from './Tell.jsx';
 import Seats from './Seats.jsx';
 
 const findBus = (buses, id) => { for (const b of buses.values()) if (b.trip?.id === id) return b; return null; };
@@ -87,7 +87,7 @@ export default function Trip({ id, started }) {
 
       <Rows>
         {[
-          edit && live && { key: 'talk', icon: 'message-text', title: t.trMessage, sub: bus.link?.kind === 'net' ? t.trPhoneAway : undefined, onPress: () => nav.push(TripTalk, { id }) },
+          edit && live && { key: 'talk', icon: 'message-text', title: t.trMessage, sub: bus.link?.kind === 'net' ? t.trPhoneAway : undefined, onPress: () => setOpen('talk') },
           live && x?.seats && { key: 'seats', icon: 'seat-passenger', title: t.trSeatMap, onPress: () => nav.push(Seats, { id }) },
           edit && canMove && { key: 'move', icon: 'account-switch-outline', title: t.trMove, onPress: () => nav.push(TripMove, { id, name: bus?.name }) },
           edit && live && !x?.instant && !bus.trip.instant && { key: 'change', icon: 'bus-side', title: t.trChange, onPress: () => setOpen('change') },
@@ -111,6 +111,7 @@ export default function Trip({ id, started }) {
 
       {costs && <TripBill id={id} />}
 
+      {open === 'talk' && <Tell tripId={id} onClose={() => setOpen(null)} />}
       {open === 'change' && bus && <TripChange bus={bus} onClose={() => setOpen(null)} onDone={reload} />}
       {open === 'end' && bus && <Confirm title={`${t.trEndSure} ${bus.name}?`} text={t.trEndMore} label={t.trEnd} work={() => api(`/admin/trips/${id}/end`, { method: 'POST' })} onClose={() => setOpen(null)} onDone={reload} />}
     </Screen>

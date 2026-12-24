@@ -10,7 +10,9 @@ import Duty from './Duty.jsx';
 import History from './ReportHistory.jsx';
 import ShiftEta from './ReportShift.jsx';
 import Changes from './ReportChanges.jsx';
-import { Compliance, Cost, Fuel, Vendors } from './ReportFleet.jsx';
+import Vendors from './VendorList.jsx';
+import { CostPage as Cost, FuelPage as Fuel } from './FleetMoney.jsx';
+import Compliance from './FleetPapers.jsx';
 import '../words/ops.js';
 
 export default function Reports() {

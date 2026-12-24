@@ -11,7 +11,6 @@ import Reports from '../src/admin/pages/Reports.jsx';
 import History from '../src/admin/pages/ReportHistory.jsx';
 import ShiftEta from '../src/admin/pages/ReportShift.jsx';
 import Changes from '../src/admin/pages/ReportChanges.jsx';
-import { Compliance, Cost, Fuel, Vendors } from '../src/admin/pages/ReportFleet.jsx';
 
 const H = 3_600_000, now = Date.now();
 const parcel = (o) => ({
@@ -221,69 +220,4 @@ test('changes: who changed what, and older ones on asking', async () => {
   await press('Show older changes');
   await sees('Added the place Gate');
   expect(sent('GET', /before=51/)).toHaveLength(1);
-});
-
-test('vendors: the month of each, and a company admin adds one', async () => {
-  await given();
-  on('GET', /^\/admin\/reports\/vendors/, { month: '2026-12', vendors: [{ id: 1, name: 'Rahman Travels', phone: '', target: 95, penalty: 100, penaltyPer: 100, rate: 3000, buses: 2, trips: 20, measured: 18, percent: 88.9, broken: 1, missed: 2, delaySec: 240, bill: 59200, list: [] }] });
-  on('POST', '/admin/vendors', { id: 2 }, 201);
-  await show(Vendors);
-  await sees('Rahman Travels');
-  await sees('Below target');
-  await press('Add a vendor');
-  await type('Name', 'Karim Bus');
-  await press('Save');
-  await waitFor(() => expect(sent('POST', '/admin/vendors')).toHaveLength(1));
-  expect(sent('POST', '/admin/vendors')[0].body).toEqual({ name: 'Karim Bus', phone: '', target: 95, penalty: 0, rate: 0 });
-});
-
-test('fuel is written down for a bus', async () => {
-  await given();
-  await act(async () => setLive({ buses: new Map([[1, { busId: 1, name: 'Bus 1', branchId: 1, guest: false }]]) }));
-  on('GET', /^\/admin\/reports\/fuel/, { buses: [{ id: 1, name: 'Bus 1', km: 300, litres: 40, cost: 4000, kmPerL: 10, check: 'review', expected: 30, over: 0.33 }], logs: [] });
-  on('POST', '/admin/fuel', { id: 4 }, 201);
-  await show(Fuel);
-  await sees('+33%');
-  await press('Write down fuel');
-  await type('Fuel (L)', '40');
-  await type('Paid (৳)', '4000');
-  await press('Save');
-  await waitFor(() => expect(sent('POST', '/admin/fuel')).toHaveLength(1));
-  expect(sent('POST', '/admin/fuel')[0].body).toEqual({ bus_id: 1, litres: 40, cost: 4000, odometer: null });
-});
-
-test('trip cost shows what it was spent on, and the margin of each route', async () => {
-  await given();
-  on('GET', /^\/admin\/reports\/cost/, { month: '2026-12', trips: 4, total: 10000, km: 200, riders: 100, kinds: { fuel: 6000, toll: 4000 }, loose: 0, routes: [{ id: 2, name: 'North line', trips: 4, cost: 10000, bill: 3000 }], costs: [] });
-  await show(Cost);
-  await sees('North line');
-  await sees('+17%');
-  expect(screen.getAllByText('Toll').length).toBeGreaterThan(0);
-});
-
-test('compliance: a bus whose service ends soon can be blocked', async () => {
-  await given();
-  on('GET', '/admin/compliance', [{ key: 's1', kind: 'service', title: 'Service', id: 1, name: 'Bus 1', branchId: 1, until: now + 3 * 86_400_000, blocked: false }, { key: 'a2', kind: 'access', title: 'Driver access', id: 21, name: 'Rahim', branchId: 1, until: now - 1000, phone: '01711000000' }]);
-  on('PATCH', '/admin/buses/1', { ok: true });
-  on('PATCH', '/admin/users/21', { ok: true });
-  await show(Compliance);
-  await sees('Block trips');
-  await press('Block trips');
-  await waitFor(() => expect(sent('PATCH', '/admin/buses/1')).toHaveLength(1));
-  expect(sent('PATCH', '/admin/buses/1')[0].body).toEqual({ blocked: true });
-  await press('30 days more');
-  await waitFor(() => expect(sent('PATCH', '/admin/users/21')).toHaveLength(1));
-  expect(sent('PATCH', '/admin/users/21')[0].body.access_until).toBeGreaterThan(now + 29 * 86_400_000);
-});
-
-test('a branch admin sees the vendors but only a company admin adds or changes one', async () => {
-  await given({ ...DISPATCHER, name: 'Bina Branch', level: 'branch', can: ['view', 'routes', 'buses', 'people', 'approve', 'trips', 'branch'] });
-  on('GET', /^\/admin\/reports\/vendors/, { month: '2026-12', vendors: [{ id: 1, name: 'Rahman Travels', phone: '', target: 95, penalty: 0, penaltyPer: 0, rate: 0, buses: 1, trips: 2, measured: 0, percent: null, broken: 0, missed: 0, delaySec: null, bill: 0, list: [] }] });
-  await show(Vendors);
-  await sees('Rahman Travels');
-  expect(screen.queryByText('Add a vendor')).toBeNull();
-  await press('Rahman Travels');
-  await sees('no trip measured');
-  expect(screen.queryByText('Edit')).toBeNull();
-  expect(sent('GET', /^\/admin\/reports\/vendors\?month=\d{4}-\d{2}$/).length).toBeGreaterThan(0);
 });

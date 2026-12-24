@@ -1,7 +1,7 @@
 // The sums of the pages of routes, places, schedules and instant trips (src/admin/pages/routes.sums.js), without a phone.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addStop, busyUntil, changesToday, dayCounts, dayNeed, dayState, flipDay, instantActs, instantLink, metres, moveStop, planBody, planForm, planReady, removeStop, renameStop, routeBody, routeFault, rulesFault, shiftStop, sightBody, splitRoute, usualName, waypointsOf, weekFrom } from '../src/admin/pages/routes.sums.js';
+import { addStop, busyUntil, changesToday, dayCounts, dayNeed, dayState, flipDay, metres, moveStop, planBody, planForm, planReady, removeStop, renameStop, routeBody, routeFault, rulesFault, shiftStop, sightBody, splitRoute, usualName, waypointsOf, weekFrom } from '../src/admin/pages/routes.sums.js';
 
 const BASE = { name: 'Campus', lat: 23.75, lng: 90.39 };
 const ROUTE = { id: 5, branch_id: 1, stops: [{ id: 51, name: 'Depot', lat: 23.87, lng: 90.4 }, { id: 52, name: 'Mirpur', lat: 23.8, lng: 90.36, via: [[23.82, 90.37]] }, { id: 53, name: 'Farmgate', lat: 23.76, lng: 90.39 }, { id: 54, name: 'Campus', lat: 23.7501, lng: 90.3901 }] };
@@ -88,10 +88,7 @@ test('one day: what needs somebody, the state, and who is busy', () => {
   assert.deepEqual(weekFrom('2026-12-30'), ['2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03', '2027-01-04', '2027-01-05']);
 });
 
-test('instant links, rules and who sees', () => {
-  assert.equal(instantLink('https://x.test', 'abc'), 'https://x.test/#go/abc');
-  assert.deepEqual(instantActs({ state: 'expired' }), { link: true, cancel: false });
-  assert.deepEqual(instantActs({ state: 'ended' }), { link: false, cancel: false });
+test('rules and who sees', () => {
   assert.equal(rulesFault({ kinds: [], types: null }), 'rtRulesEmpty');
   assert.equal(rulesFault({ kinds: ['parcel'], types: null, drivers: null }), '');
   assert.deepEqual(sightBody({ others: 'none', hideNew: false, people: [{ id: 1, says: 'show' }, { id: 2, says: 'hide' }] }), { others: 'none', hideNew: false, show: [1], hide: [2] });

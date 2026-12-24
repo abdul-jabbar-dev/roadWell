@@ -125,7 +125,6 @@ export function splitPeople(users) {
   return { waiting: list.filter((u) => u.status === 'pending'), members: list.filter((u) => u.status !== 'pending' && u.role !== 'admin') };
 }
 export const countRole = (list, role) => list.filter((u) => u.role === role).length;
-export const personFits = (q, u) => fits(q, u.name, u.email, u.memberId, u.phone, u.tripPhone);
 /** A new driver, as POST /admin/users wants it. Returns { fault } or { body }. */
 export function driverBody(f, branch, now = Date.now()) {
   const kind = f.kind ?? 'permanent';

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { allWords } from '../src/common/words.js';
 import '../src/admin/words.js';
 import '../src/admin/words/ops.js';
-import { arrival, atStop, cashToday, countOf, csv, dayFigures, dutyRows, dutyTotals, endCounts, endState, gapOf, hhmm, isPhone, lastMonths, margin, marginTone, msOf, nextShift, parcelBody, parcelState, perTrip, rowsFor, shiftDay, shiftState, shownParcels, startOfShift, stopNames, thirtyMore, typedBack } from '../src/admin/pages/ops.sums.js';
+import { arrival, atStop, cashToday, countOf, csv, dayFigures, dutyRows, dutyTotals, endCounts, endState, gapOf, hhmm, isPhone, lastMonths, margin, msOf, nextShift, parcelBody, parcelState, perTrip, rowsFor, shiftDay, shiftState, shownParcels, startOfShift, stopNames, thirtyMore, typedBack } from '../src/admin/pages/ops.sums.js';
 
 const H = 3_600_000, DAY = 86_400_000;
 
@@ -102,7 +102,7 @@ test('what ends, and money per trip', () => {
   assert.deepEqual(endCounts([{ until: now - 1 }, { until: now + DAY }, { until: now + 40 * DAY }], now), { ended: 1, week: 1, later: 1 });
   assert.equal(perTrip({ cost: 1000, trips: 3 }), 333); assert.equal(perTrip({ cost: 5, trips: 0 }), 0);
   assert.equal(margin({ cost: 900, trips: 1, bill: 1000 }), 0.1); assert.equal(margin({ cost: 900, trips: 1, bill: null }), null);
-  assert.equal(marginTone(-0.1), 'bad'); assert.equal(marginTone(0.02), 'warn'); assert.equal(marginTone(0.2), 'ok'); assert.equal(marginTone(null), 'done');
+ 
 });
 
 test('every word of these pages is there, in Bangla, English and Hindi', () => {
@@ -112,7 +112,7 @@ test('every word of these pages is there, in Bangla, English and Hindi', () => {
   const keys = new Set();
   for (const f of files) for (const [, k] of fs.readFileSync(new URL(f, dir), 'utf8').matchAll(/\b(?:t|w)\.(op[A-Z]\w*)/g)) keys.add(k);
   for (const f of files) for (const [, k] of fs.readFileSync(new URL(f, dir), 'utf8').matchAll(/'(op[A-Z]\w*)'/g)) keys.add(k);
-  const dynamic = { opDt: ['permanent', 'contract', 'temporary'], opE: ['pause', 'skip', 'end', 'status', 'net_lost', 'net_back', 'speeding', 'gps_lost', 'gps_back', 'restarted'], opF: ['ok', 'watch', 'review', 'none', 'unset', 'nokm'], opK: ['fuel', 'rent', 'allowance', 'toll', 'case', 'maintenance', 'other'], opU: ['piece', 'carton', 'sack', 'roll', 'dozen', 'kg'] };
+  const dynamic = { opDt: ['permanent', 'contract', 'temporary'], opE: ['pause', 'skip', 'end', 'status', 'net_lost', 'net_back', 'speeding', 'gps_lost', 'gps_back', 'restarted'], opK: ['fuel', 'rent', 'allowance', 'toll', 'case', 'maintenance', 'other'], opU: ['piece', 'carton', 'sack', 'roll', 'dozen', 'kg'] };
   for (const [head, tails] of Object.entries(dynamic)) for (const tail of tails) keys.add(head + tail);
   for (const k of keys) {
     if (Object.hasOwn(dynamic, k)) continue;

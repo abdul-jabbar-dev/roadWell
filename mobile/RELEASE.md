@@ -1,11 +1,11 @@
 # Releases of the apps
 
-Two releases, one command each, always both apps. After it: commit and push, the rest goes by itself.
+Two releases, one command each, always all three apps (rider, driver, admin). After it: commit and push, the rest goes by itself.
 
     node scripts/release.mjs development   # in mobile/: to the apps for testing
     node scripts/release.mjs production    # what is in the apps for testing now, to everybody
 
-- **Development** only reaches the apps called "Routewell Dev" and "Routewell Driver Dev" (red icon). They stand beside the real ones on
+- **Development** only reaches the apps called "Routewell Dev", "Routewell Driver Dev" and "Routewell Admin Dev" (red icon). They stand beside the real ones on
   the same phone and use the same server, so what is done in them is real.
 - **Production** reaches everybody. It sends exactly what was tested, nothing newer.
 
@@ -26,5 +26,5 @@ GitHub, Settings, Secrets and variables, Actions: `ROUTEWELL_KEYSTORE` (the key 
 Without them GitHub only tries the build. Every APK must have the same key: Android refuses anything else. Never put the key in the code.
 
 An APK can also be made by hand and attached to a release: the tag is `rider-1.0.4`, the names are `Routewell-Rider-1.0.4.apk`,
-`Routewell-Rider-Dev-1.0.4.apk`, `Routewell-Driver-1.0.5.apk`, `Routewell-Driver-Dev-1.0.5.apk`.
-Somebody without the app loads it from `/api/app/rider/file` or `/api/app/driver/file` of the server (`?channel=development` for testing).
+`Routewell-Rider-Dev-1.0.4.apk`, `Routewell-Driver-1.0.5.apk`, `Routewell-Driver-Dev-1.0.5.apk`, `Routewell-Admin-1.0.0.apk`, `Routewell-Admin-Dev-1.0.0.apk`.
+Somebody without the app loads it from `/api/app/rider/file`, `/api/app/driver/file` or `/api/app/admin/file` of the server (`?channel=development` for testing).

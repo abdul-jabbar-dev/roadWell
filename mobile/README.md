@@ -1,10 +1,11 @@
 # Routewell on the phone
 
-Two Android apps from one Expo project, both in Bangla, English and Hindi, light and dark.
+Three Android apps from one Expo project, all in Bangla, English and Hindi, light and dark.
 
 - **Driver app** (`src/driver/`): everything of the web's driver page.
 - **Rider app** (`src/rider/`): everything of the web's rider page. Built with `EXPO_PUBLIC_APP=rider`.
-- **Both** (`src/common/`): login, connection, words, colours, map pieces, seat plan, schedule cards.
+- **Admin app** (`src/admin/`): everything of the web's admin panel, for every admin level (company, branch, dispatcher). Built with `EXPO_PUBLIC_APP=admin`.
+- **All of them** (`src/common/`): login, connection, words, colours, map pieces, seat plan, schedule cards.
 
 How the driver app works:
 
@@ -12,6 +13,17 @@ How the driver app works:
 - `gps.js`: which readings are used.
 - `uplink/`: what is sent and how. `index.js` is all that the rest of the app knows, `packets.js` packs, `outbox.js` keeps what the server has not confirmed (nothing is lost without internet), `receipts.js` is the news about messages, and `http.js` is the way there. **MQTT is planned:** it becomes one more file beside `http.js`, with the same two functions (see the top of `index.js`). So nothing outside `uplink/` may rely on HTTP for positions.
 - `alerts.js`: messages of the office and reminders. Made by the phone itself, there is no push service.
+
+How the admin app works:
+
+- `App.jsx`: five tabs (Today, Map, Trips, Manage, Me). `nav.jsx`: pages open over each other inside a tab; Back closes them.
+- `place.js`: where the admin works (the whole organization or one branch) and what `/me.can` allows; the menu shows only that.
+  The server decides (`server/src/scope.js`); the app only hides what would be refused.
+- `live.js`: the vehicles, help calls, costs and messages, while the app is open. Its `useGet` asks again only while the page
+  is on the screen: a page under another one, or a tab that is not open, costs no data.
+- `kit.jsx`: what every page is made of (page with Back, forms, choosing, "sure?"). `pages/`: one file or a few per page of the
+  web, with its sums in `pages/*.sums.js` (tested with `npm test`) and its words in `words/*.js`.
+- The screens are tested with `npm run test:ui` (Jest, a pretend server in `ui/server.js`).
 
 How the rider app works:
 
@@ -27,7 +39,9 @@ npm install
 npm test
 npm run apk            # driver; android/app/build/outputs/apk/release
 npm run apk:rider      # rider; the same folder, so copy the first one away
-npm run android -- -rd # build, install and start on a connected phone (-dr: driver)
+npm run apk:admin      # admin; the same folder too
+npm run test:ui        # the admin screens
+npm run android -- -rd # build, install and start on a connected phone (-dr: driver, -ad: admin)
 ```
 
 `EXPO_PUBLIC_SERVER_URL` names another server. For a signed release set `ROUTEWELL_KEYSTORE`, `ROUTEWELL_KEYSTORE_PASSWORD`

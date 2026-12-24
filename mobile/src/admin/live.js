@@ -1,6 +1,8 @@
 // What the office hears beside the vehicles (common/live.js): help calls, costs that drivers wrote down, messages of trips,
 // parcels that changed, where riders wait. Only while the app is open, like the rest.
-import { extend, liveNow, setLive } from '../common/live.js';
+import { extend, liveNow, setLive, useGet as useGetAlways } from '../common/live.js';
+import { useRef } from 'react';
+import { useSeen } from './nav.jsx';
 
 export * from '../common/live.js';
 const KEPT = 30;
@@ -18,3 +20,13 @@ extend({
     s.on('riders', (riders) => setLive({ riders }));
   },
 });
+
+/**
+ * An answer of the server, as in common/live.js, but asked again every `every` ms only while its page is on the screen:
+ * a page under another one, or in a tab that is not open, costs neither data nor battery. When it comes back it asks once.
+ */
+export function useGet(path, { every, ...rest } = {}) {
+  const seen = useSeen(), back = useRef({ seen, n: 0 });
+  if (seen !== back.current.seen) back.current = { seen, n: back.current.n + (seen ? 1 : 0) }; // counts only coming back
+  return useGetAlways(path, { ...rest, every, paused: !seen, on: `${rest.on ?? ''}|${back.current.n}` });
+}

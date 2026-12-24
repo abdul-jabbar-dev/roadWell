@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   DAY, endOfDay, lastDayOf, shiftDay, endState, thirtyMore, lastMonths, numberFault, phoneFault, busBody, seatsOutAfter, typeBody, vendorBody,
-  spendBody, timeOn, fuelLook, perTrip, margin, kindsOf, csv, endCounts, splitPeople, countRole, personFits, driverBody, notNamed, busesHere, serviceSoon, factsOf,
+  spendBody, timeOn, fuelLook, perTrip, margin, kindsOf, csv, endCounts, splitPeople, countRole, driverBody, notNamed, busesHere, serviceSoon, factsOf,
 } from '../src/admin/pages/fleet.sums.js';
 
 test('a last day is kept as the next midnight, and read back as that day', () => {
@@ -115,7 +115,6 @@ test('people: who waits, who is counted, a new driver', () => {
   assert.deepEqual(waiting.map((u) => u.id), [1]);
   assert.deepEqual(members.map((u) => u.id), [2, 4]);
   assert.equal(countRole(members, 'rider'), 1);
-  assert.ok(personFits('s-4', users[3]) && personFits('0171', users[1]) && !personFits('zzz', users[1]));
   const now = new Date(2026, 5, 10).getTime();
   const f = { name: 'Jamal', phone: '01555000000', email: 'J@X.test ', password: 'secret12' };
   assert.deepEqual(driverBody(f, 1, now).body, { name: 'Jamal', email: 'j@x.test', phone: '01555000000', password: 'secret12', role: 'driver', branch_id: 1, driver_type: 'permanent' });

@@ -151,11 +151,6 @@ export function weekFrom(today) {
 }
 
 // ---------- instant trips ----------
-export const INSTANT_STATE = { waiting: ['plan', 'rtInWaiting'], running: ['ok', 'rtInRunning'], ended: ['done', 'rtInEnded'], cancelled: ['done', 'rtInCancelled'], expired: ['warn', 'rtInExpired'] };
-/** The private link of an instant trip. What comes after # never reaches a server's log. */
-export const instantLink = (server, token) => `${server}/#go/${token}`;
-/** What may be done with it now. */
-export const instantActs = (r) => ({ link: ['waiting', 'running', 'expired'].includes(r?.state), cancel: ['waiting', 'running'].includes(r?.state) });
 
 // ---------- rules and who sees ----------
 /** A list of the rules that is chosen but empty: the server would take it as "any". */
