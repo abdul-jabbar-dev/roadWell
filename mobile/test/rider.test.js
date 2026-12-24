@@ -1,56 +1,59 @@
-import test from 'node:test';
+// The rider's side: what is near, which bus, and when to go. All without a phone.
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { advice, remindAt } from '../src/rider/advice.js';
-import { around } from '../src/rider/near.js';
-import { linesOf, plannedAt, samePlace } from '../src/rider/lines.js';
+import { advice, around, look, plannedAt, remindAt, samePlace, walkMinutes } from '../src/rider/pick.js';
+import { linesOf } from '../src/common/line.js';
+import { allWords, LANGS } from '../src/rider/words.js';
 
-const stops = [{ id: 1, name: 'A', lat: 23.88, lng: 90.30 }, { id: 2, name: 'B', lat: 23.88, lng: 90.34 }, { id: 3, name: 'C', lat: 23.88, lng: 90.38 }];
-const path = stops.map((s) => [s.lat, s.lng]);
-const route = { id: 7, name: 'R', color: '#112233', stops, path, back: path.toReversed() };
+const at = (lat, lng = 90.4) => ({ lat, lng });
+const stops = [{ id: 1, name: 'Tongi', ...at(23.8) }, { id: 2, name: 'Airport', ...at(23.85) }, { id: 3, name: 'Base', ...at(23.9) }];
+const north = { id: 7, name: 'North', color: '#dc2626', stops, path: [[23.8, 90.4], [23.85, 90.4], [23.9, 90.4]] };
+const west = { id: 8, name: 'West', color: '#2563eb', stops: [{ id: 11, name: 'Savar', ...at(23.9, 90.2) }, { id: 12, name: 'Base', ...at(23.9003) }], path: [[23.9, 90.2], [23.9, 90.4]] };
+const bus = (o) => ({ busId: 1, name: 'One', routeId: 7, online: true, lat: 23.81, lng: 90.4, trip: { id: 50 }, etas: [{ stopId: 2, seconds: 600 }, { stopId: 3, seconds: 1200 }], ...o });
+const trip = (o) => ({ id: 50, routeId: 7, routeName: 'North', active: true, direction: 'incoming', stops: stops.map((s, i) => ({ ...s, at: 1_000_000 + i * 600_000 })), path: null, ...o });
+const seen = (o = {}, now = 0) => { const trips = o.trips ?? [trip()], routes = [north, west]; return look({ lines: linesOf(routes, trips).lines, routes, trips, buses: [bus()], here: null, route: null, stopId: null, picked: null, walk: 5, ...o }, now); };
 
-test('the advice goes from later, to now, to run', () => {
-  assert.equal(advice(1200, 5).go, false);
-  assert.equal(advice(330, 5).text, 'Leave now');
-  assert.match(advice(150, 5).text, /Run/);
+test('nothing chosen and no place known: no stop is guessed', () => { const v = seen(); assert.equal(v.stop, null); assert.equal(v.bus, null); assert.equal(v.planned, null); assert.equal(v.near.length, 0); });
+test('from the place of the rider: the nearest stop, the walk and the bus', () => {
+  const v = seen({ here: at(23.852) });
+  assert.equal(v.stop.name, 'Airport'); assert.equal(v.own, null); assert.equal(v.known, walkMinutes(222.6)); assert.equal(v.bus.eta.seconds, 600); assert.equal(v.walk, v.known);
+  assert.deepEqual(v.near.map((r) => r.name), ['North', 'West']);
 });
-
-test('the reminder for a closed app comes a minute before leaving, or not at all', () => {
-  assert.equal(remindAt(1200, 5, 0), (1200 - 300 - 60) * 1000);
-  assert.equal(remindAt(300, 5, 0), null);
+test('beside the road between two stops: when the bus passes there', () => {
+  const [r] = around(at(23.83, 90.4005), linesOf([north, west], [trip()]).lines, [bus()], 0);
+  assert.ok(r.roadWalk < 60); assert.ok(r.atRoad.seconds > 200 && r.atRoad.seconds < 400, `${r.atRoad.seconds}`);
+  const v = seen({ here: at(23.83, 90.4005) }); assert.ok(Math.abs(v.walkTo.lat - 23.83) < 0.001);
 });
-
-test('a running trip replaces its route, with its own direction', () => {
-  const trip = { id: 9, routeId: 7, active: true, direction: 'outgoing', routeName: 'R', color: '#112233', stops: stops.toReversed(), path: null };
-  const { lines, lineOf } = linesOf([route], [trip, { ...trip, id: 8, active: false }]);
-  assert.deepEqual(lines.map((l) => l.key), ['trip-9']);
-  assert.deepEqual(lines[0].path, route.back);
-  assert.equal(lineOf({ trip: { id: 9 } }).key, 'trip-9');
-  assert.equal(lineOf({ routeId: 7 }).key, 'route-7');
+test('my own stop wins over the nearest, and a place with several routes counts for all of them', () => {
+  const far = seen({ here: at(23.8), stopId: 3 }); assert.equal(far.stop.name, 'Base'); assert.equal(far.known, null); assert.equal(far.walk, 5);
+  assert.deepEqual([...samePlace(stops[2], [north, west])], [3, 12]);
+  const v = seen({ stopId: 12 }); assert.equal(v.bus.busId, 1); assert.equal(v.bus.eta.seconds, 1200);
+  assert.equal(seen({ stopId: 12, route: 8 }).bus, null); // I only take my route
 });
-
-test('the bus passes the road in front of you between the times of two stops', () => {
-  const bus = { busId: 1, routeId: 7, online: true, lat: 23.88, lng: 90.30, etas: [{ stopId: 2, seconds: 600 }, { stopId: 3, seconds: 1200 }] };
-  const [near] = around({ lat: 23.881, lng: 90.32 }, linesOf([route], []).lines, [bus]);
-  assert.ok(Math.abs(near.atRoad.seconds - 300) < 10);
-  assert.ok(near.roadWalk > 90 && near.roadWalk < 130);
+test('a stop that no longer exists is as if none was chosen', () => assert.equal(seen({ stopId: 999 }).stop, null));
+test('the advice is for a bus that still has room; one without signal or not started gives no time', () => {
+  const two = [bus({ status: 'full' }), bus({ busId: 2, name: 'Two', trip: { id: 51 }, etas: [{ stopId: 2, seconds: 900 }] })];
+  const v = seen({ stopId: 2, buses: two }); assert.equal(v.bus.name, 'Two'); assert.equal(v.after.name, 'One');
+  assert.equal(seen({ stopId: 2, buses: [two[0]] }).bus.name, 'One');
+  assert.equal(seen({ stopId: 2, buses: [bus({ online: false })] }).bus, null); assert.equal(seen({ stopId: 2, buses: [bus({ waiting: true })] }).bus, null);
 });
-
-test('the next planned time skips what is over', () => {
-  const trips = [{ routeName: 'R', stops: [{ id: 2, at: 100 }] }, { routeName: 'Q', stops: [{ id: 2, at: 900 }] }];
-  assert.deepEqual(plannedAt(trips, new Set([2]), 500), { at: 900, route: 'Q' });
-  assert.equal(plannedAt(trips, new Set([2]), 1000), null);
+test('without a bus the timetable: the next time that is still to come, in the right direction', () => {
+  const trips = [trip(), trip({ id: 51, stops: stops.map((s) => ({ ...s, at: 5_000_000 })), direction: 'outgoing' }), trip({ id: 52, endedAt: 1, stops: stops.map((s) => ({ ...s, at: 1_700_000 })) })], ids = new Set([2]);
+  assert.equal(plannedAt(trips, ids, {}, 0).at, 1_600_000); assert.equal(plannedAt(trips, ids, {}, 1_650_000).at, 5_000_000);
+  assert.equal(plannedAt(trips, ids, { direction: 'outgoing' }, 0).at, 5_000_000); assert.equal(plannedAt(trips, ids, { routeId: 8 }, 0), null); assert.equal(plannedAt(null, ids), null);
 });
-
-test('no array functions that the phone engine (Hermes) does not have', async () => {
-  const { readdirSync, readFileSync } = await import('node:fs');
-  const src = new URL('../src/', import.meta.url);
-  for (const f of readdirSync(src, { recursive: true }).filter((x) => /\.jsx?$/.test(x))) {
-    assert.doesNotMatch(readFileSync(new URL(f, src), 'utf8'), /\.(toSorted|toReversed|toSpliced)\(/, f);
-  }
+test('when to go: later, now, run, or it is there', () => {
+  assert.deepEqual(advice(1200, 5), { say: 'later', minutes: 14, go: false });
+  assert.equal(advice(400, 5).say, 'now'); assert.equal(advice(200, 5).say, 'run'); assert.deepEqual(advice(30, 5), { say: 'there', go: false });
+  assert.deepEqual(advice(30, 0), { say: 'soon', go: true });
 });
-
-test('the same place on another route counts as my stop', () => {
-  const other = { ...route, id: 8, stops: [{ id: 11, lat: 23.8803, lng: 90.3801 }, { id: 12, lat: 23.9, lng: 90.3 }] };
-  assert.deepEqual([...samePlace(stops[2], [route, other])], [3, 11]);
-  assert.equal(samePlace(undefined, [route]).size, 0);
+test('the alarm is a minute before the time to go, and none when it is too late', () => {
+  assert.equal(remindAt(1200, 5, 0), 840_000); assert.equal(remindAt(300, 5, 0), null);
+});
+test('every word of the rider app is there in every language', () => { for (const [k, v] of allWords()) assert.ok(v.length === LANGS.length && v.every((x) => typeof x === 'string' && x.trim()), k); });
+test('five hundred riders\' worth of drawing: many routes and vehicles are quick', () => {
+  const routes = Array.from({ length: 40 }, (_, i) => ({ ...north, id: i, stops: stops.map((s) => ({ ...s, id: s.id + i * 10, lng: s.lng + i * 0.01 })), path: Array.from({ length: 600 }, (_x, k) => [23.8 + k * 0.0002, 90.4 + i * 0.01]) }));
+  const { lines } = linesOf(routes, []), buses = Array.from({ length: 200 }, (_, i) => bus({ busId: i, routeId: i % 40, trip: null, etas: [{ stopId: 2 + (i % 40) * 10, seconds: 60 + i }] }));
+  const one = () => look({ lines, routes, trips: [], buses, here: at(23.852), route: null, stopId: null, picked: null, walk: 5 }, 0);
+  one(); const t0 = performance.now(); for (let i = 0; i < 10; i++) one(); const ms = (performance.now() - t0) / 10; assert.ok(ms < 60, `${ms} ms`);
 });

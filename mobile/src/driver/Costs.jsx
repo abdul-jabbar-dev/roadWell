@@ -1,12 +1,12 @@
 // What the driver paid on the way, trip by trip: one button for each thing, one small form, and a picture of the receipt if they like.
 import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { Card, Field, Foot, Head, Hint, Icon, Input, Rows, Row, Sheet, T, Tile, Tiles, Trouble, useOnce, useWords } from './ui.jsx';
-import { useColors } from './look.js';
-import { api, sendPicture } from './api.js';
+import { Card, Field, Foot, Head, Hint, Icon, Input, Rows, Row, Sheet, T, Tile, Tiles, Trouble, useOnce, useWords } from '../common/ui.jsx';
+import { useColors } from '../common/look.js';
+import { api, sendPicture } from '../common/api.js';
 import { plainDigits, troubleOf } from './words.js';
 import { useGet } from './live.js';
-import { PhotoPick, usePhoto } from './photo.jsx';
+import { PhotoPick, usePhoto } from '../common/photo.jsx';
 import { Money } from './Parcels.jsx';
 
 const KINDS = [['fuel', 'gas-station'], ['toll', 'boom-gate'], ['case', 'gavel'], ['maintenance', 'hammer-wrench'], ['other', 'dots-horizontal']];

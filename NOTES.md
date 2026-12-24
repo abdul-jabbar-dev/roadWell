@@ -42,7 +42,7 @@ GitHub-er `miu_transport_server`, `_web`, `_app` repo public. Server repo-te `.e
 - [ ] Apnar thik kora baki: dam (ekhon ৳400/bus, onuman), `server/.env`-e `PAY_TO` (bKash/Nagad number).
 
 - [x] **Driver phone app (`mobile/src/driver`):** notun kore lekha: web-er driver page-er sob, 3 ta bhasha, sada/kalo. Dekho `mobile/README.md`.
-- [ ] **Rider phone app (`mobile/src/rider`):** ekhono purono customer-er jonno banano (`bd.unibus.student`).
+- [x] **Rider phone app (`mobile/src/rider`):** notun kore lekha: web-er rider page-er sob, 3 ta bhasha, sada/kalo. Play Store-e deyar age `USE_EXACT_ALARM` bad dite hobe (`mobile/README.md`).
 - [ ] **External GPS device (Traccar):** design ache, code nai. Age ekta asol device diye test. Thik korte hobe: driver chhara device trip shuru korte parbe kina.
 - [ ] **Customer jachai:** 5-10 ta bus-wala protishthan-e kotha bola, ontoto 2 ta taka dite raji kina.
 - [ ] **MIU theke malikana / byabosha korar likhito onumoti.**

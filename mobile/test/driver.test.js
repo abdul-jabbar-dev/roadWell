@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createFilter, createTrail, due, metres, packed, toFix } from '../src/driver/gps.js';
 import { createOutbox } from '../src/driver/outbox.js';
-import { awayIn, dayIn, KEYS, LANGS, numberIn, plainDigits, say, takaIn, timeIn, troubleOf, wordsOf } from '../src/driver/words.js';
+import { allWords, awayIn, dayIn, LANGS, numberIn, plainDigits, say, takaIn, timeIn, troubleOf, wordsOf } from '../src/driver/words.js';
 import { byStop, counted, marked, seated, sortParcels } from '../src/driver/sums.js';
 
 const at = (o = {}) => ({ lat: 23.8, lng: 90.4, accuracy: 8, speed: 10, heading: 90, ts: 10_000, mocked: false, ...o });
@@ -75,7 +75,7 @@ test('a day without internet stays a small file, and what the driver did is all 
   assert.ok(o.items.length <= 8001); assert.equal(o.items.filter((x) => x.k === 'status').length, 9); assert.equal(o.items.at(-1).ts, 43_199 * 2000);
 });
 
-test('every word is there in every language', () => { for (const [k, v] of KEYS) assert.ok(v.length === LANGS.length && v.every((x) => typeof x === 'string' && x.trim()), k); });
+test('every word is there in every language', () => { for (const [k, v] of allWords()) assert.ok(v.length === LANGS.length && v.every((x) => typeof x === 'string' && x.trim()), k); });
 test('numbers, times and money as people write them', () => {
   const ms = new Date(2026, 0, 1, 13, 5).getTime();
   assert.equal(timeIn('bn', ms), 'দুপুর ১:০৫'); assert.equal(timeIn('en', ms), '1:05 PM');

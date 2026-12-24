@@ -1,19 +1,18 @@
 // The driver about themselves: picture, phone, what the office knows, their past days, and how this phone is set.
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, AppState, BackHandler, Linking, Platform, Pressable, Switch, View } from 'react-native';
+import { AppState, BackHandler, Platform, Switch, View } from 'react-native';
 import * as Battery from 'expo-battery';
 import * as IntentLauncher from 'expo-intent-launcher';
 import * as Location from 'expo-location';
-import { Btn, Card, Choice, Empty, Foot, Head, Hint, Icon, Input, Page, Pill, Row, Rows, Sheet, T, Trouble, useWords } from './ui.jsx';
-import { useColors } from './look.js';
-import { api, changesPassword, logout, sendPicture, setPassword } from './api.js';
-import { LANGS, plainDigits, troubleOf } from './words.js';
-import { setPref, usePref } from './prefs.js';
+import { Btn, Card, Empty, Foot, Head, Hint, Page, Pill, Row, Rows, Sheet, T, Trouble, useWords } from '../common/ui.jsx';
+import { useColors } from '../common/look.js';
+import { changesPassword, logout } from '../common/api.js';
+import { troubleOf } from './words.js';
+import { setPref, usePref } from '../common/prefs.js';
 import { askToTell, channels, forgetAlerts, mayTell, planReminders } from './alerts.js';
 import { leave, mayLocate, useDrive } from './drive.js';
 import { reloadMe, useGet, useLive } from './live.js';
-import { pick, ServerPicture } from './photo.jsx';
-import { usePull } from './Plan.jsx';
+import { Face, Looks, openSettings, Password, Phone, usePull } from '../common/person.jsx';
 
 const SOON = 30 * 86_400_000;
 export default function Me() { const [past, setPast] = useState(false); return past ? <History onBack={() => setPast(false)} /> : <Mine onHistory={() => setPast(true)} />; }
@@ -40,26 +39,6 @@ function Mine({ onHistory }) {
   );
 }
 
-function Face({ me }) {
-  const t = useWords(), c = useColors(), [open, setOpen] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState('');
-  const choose = async (from) => {
-    setError('');
-    try { const uri = await pick(from, { longest: 256, square: true }); if (!uri) return; setBusy(true); await sendPicture(`/files/avatar/${me.id}`, uri); await reloadMe(); setOpen(false); } catch (e) { setError(troubleOf(e)); }
-    setBusy(false);
-  };
-  const face = { width: 76, height: 76, borderRadius: 38 };
-  return (
-    <>
-      <Pressable accessibilityRole="button" accessibilityLabel={t.picture} disabled={!me} onPress={() => setOpen(true)} style={[face, { backgroundColor: c.soft, alignItems: 'center', justifyContent: 'center' }]}>
-        <ServerPicture path={me?.avatar ? `/files/${me.avatar}` : null} style={face} fallback={<T size={30} w={800} c="accent">{me?.name?.slice(0, 1)}</T>} />
-        <View style={{ position: 'absolute', right: -2, bottom: -2, width: 28, height: 28, borderRadius: 14, backgroundColor: c.brand, alignItems: 'center', justifyContent: 'center' }}><Icon name="camera" size={16} c="onBrand" /></View>
-      </Pressable>
-      {open && <Sheet title={t.picture} busy={busy} onClose={() => setOpen(false)}>{busy ? <ActivityIndicator size="large" color={c.accent} /> : <><Btn kind="plain" icon="camera" label={t.camera} onPress={() => choose('camera')} /><Btn kind="plain" icon="image-outline" label={t.gallery} onPress={() => choose('gallery')} /></>}<Trouble text={error} /></Sheet>}
-    </>
-  );
-}
-
-const openSettings = () => Linking.openSettings().catch(() => {});
 /** What must be allowed so that a trip never stops in a pocket. Only what is missing is shown. */
 function Ready() {
   const t = useWords(), [bad, setBad] = useState([]), sharing = useDrive((s) => s.sharing);
@@ -79,29 +58,17 @@ function Ready() {
 }
 
 function Settings() {
-  const t = useWords(), c = useColors(), lang = usePref('lang'), look = usePref('look'), remind = usePref('remind'), [denied, setDenied] = useState(false);
+  const t = useWords(), c = useColors(), remind = usePref('remind'), [denied, setDenied] = useState(false);
   useEffect(() => { mayTell().then((ok) => setDenied(!ok)); const s = AppState.addEventListener('change', (n) => n === 'active' && mayTell().then((ok) => setDenied(!ok))); return () => s.remove(); }, []);
   const turn = async (on) => { setPref({ remind: on }); if (on) setDenied(!(await askToTell())); planReminders(); };
   return (
     <>
-      <Head>{t.language}</Head><Choice options={LANGS} value={lang} onChange={(k) => { setPref({ lang: k }); channels(); planReminders(false); }} />
-      <Head>{t.look}</Head><Choice options={[['light', t.light], ['dark', t.dark], ['auto', t.likePhone]]} value={look} onChange={(k) => setPref({ look: k })} />
+      <Looks onLang={() => { channels(); planReminders(false); }} />
       <Rows><Row first icon="bell-outline" title={t.remindOn} sub={t.remindText} chevron={false} right={<Switch accessibilityLabel={t.remindOn} value={remind} onValueChange={turn} trackColor={{ true: c.brand, false: c.line }} thumbColor="#fff" />} />{remind && denied && <Row icon="bell-off-outline" title={t.remindDenied} tone="badFg" onPress={async () => { if (await askToTell()) setDenied(false); else openSettings(); }} />}</Rows>
     </>
   );
 }
 
-function Phone({ now, onClose, onDone }) {
-  const t = useWords(), [text, setText] = useState(now), [error, setError] = useState(''), [busy, setBusy] = useState(false);
-  const save = async () => { setBusy(true); setError(''); try { await api('/me/profile', { method: 'PATCH', body: { phone: plainDigits(text).trim() } }); onDone(); } catch (e) { setError(e.status === 400 ? 'badPhone' : troubleOf(e)); setBusy(false); } };
-  return <Sheet title={t.phone} lead={t.phoneWhy} busy={busy} onClose={onClose} foot={<Foot error={error} onBack={onClose} busy={busy} disabled={!text.trim()} label={t.save} onPress={save} />}><Input accessibilityLabel={t.phone} keyboardType="phone-pad" autoComplete="tel" autoFocus maxLength={20} value={text} onChangeText={(v) => { setError(''); setText(v); }} style={{ fontSize: 24 }} /></Sheet>;
-}
-function Password({ onClose }) {
-  const t = useWords(), [text, setText] = useState(''), [seen, setSeen] = useState(false), [error, setError] = useState(''), [busy, setBusy] = useState(false), [done, setDone] = useState(false);
-  const save = async () => { setBusy(true); setError(''); try { await setPassword(text); setDone(true); } catch (e) { setError(troubleOf(e)); } setBusy(false); };
-  if (done) return <Sheet title={t.newPassword} onClose={onClose}><Empty good icon="check-circle" title={t.passwordSaved} /><Btn label={t.gotIt} onPress={onClose} /></Sheet>;
-  return <Sheet title={t.newPassword} lead={t.passwordRule} busy={busy} onClose={onClose} foot={<Foot error={error} onBack={onClose} busy={busy} disabled={text.length < 8} label={t.save} onPress={save} />}><Input accessibilityLabel={t.newPassword} secureTextEntry={!seen} autoCapitalize="none" autoCorrect={false} autoComplete="new-password" autoFocus maxLength={72} value={text} onChangeText={setText} /><Btn small kind="quiet" icon={seen ? 'eye-off-outline' : 'eye-outline'} label={seen ? t.hide : t.show} onPress={() => setSeen(!seen)} /></Sheet>;
-}
 function Logout({ onClose }) {
   const t = useWords(), sharing = useDrive((s) => s.sharing), [busy, setBusy] = useState(false);
   const go = async () => { setBusy(true); await leave().catch(() => {}); await forgetAlerts().catch(() => {}); await logout(); };

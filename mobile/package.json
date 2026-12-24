@@ -1,5 +1,5 @@
 {
-  "name": "routewell-driver",
+  "name": "routewell-mobile",
   "version": "1.0.0",
   "private": true,
   "main": "index.js",
@@ -8,13 +8,12 @@
     "usb": "adb reverse tcp:3000 tcp:3000 && adb reverse tcp:8081 tcp:8081",
     "android": "node scripts/android.mjs",
     "android:expo": "expo run:android",
-    "apk": "expo prebuild --platform android && cd android && ./gradlew assembleRelease",
-    "apk:student": "export EXPO_PUBLIC_APP=rider && expo prebuild --platform android && cd android && ./gradlew assembleRelease -PunibusApp=student",
+    "apk": "export EXPO_PUBLIC_APP=driver && expo prebuild --platform android --clean && cd android && ./gradlew assembleRelease",
+    "apk:rider": "export EXPO_PUBLIC_APP=rider && expo prebuild --platform android --clean && cd android && ./gradlew assembleRelease",
     "test": "node --test"
   },
   "dependencies": {
     "@maplibre/maplibre-react-native": "^11.5.2",
-    "@supabase/supabase-js": "^2.120.1",
     "expo": "^58.1.4",
     "expo-battery": "~58.0.4",
     "expo-build-properties": "~58.0.12",
@@ -28,7 +27,6 @@
     "expo-network": "~58.0.6",
     "expo-notifications": "~58.0.11",
     "expo-secure-store": "~58.0.4",
-    "expo-status-bar": "~58.0.6",
     "expo-task-manager": "~58.0.16",
     "react": "19.3.0",
     "react-native": "0.88.2",

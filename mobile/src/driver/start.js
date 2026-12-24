@@ -5,7 +5,7 @@ import { createElement, useEffect } from 'react';
 import { channels, planReminders } from './alerts.js';
 import { wake } from './drive.js';
 import { begin } from './live.js';
-import { report, signedIn } from './api.js';
+import { report, signedIn } from '../common/api.js';
 import App from './App.jsx';
 
 const before = global.ErrorUtils?.getGlobalHandler?.();

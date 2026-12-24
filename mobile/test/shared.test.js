@@ -1,36 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { reject, refine, toFix, metres } from '../src/gps.js';
-import { declutter } from '../src/declutter.js';
-import { detours, locate, measure, piece, stopsAt, motion } from '../src/line.js';
-import { nearestBus, notFree, settle, turn, usualDirection } from '../src/ride.js';
-import { directionAt } from '../src/base.js';
+import { declutter } from '../src/common/declutter.js';
+import { detours, locate, measure, piece, stopsAt, motion } from '../src/common/line.js';
 
 const fix = (o) => ({ lat: 23.88, lng: 90.31, accuracy: 8, speed: 10, heading: 90, ts: 10_000, mocked: false, ...o });
-
-test('rough, fake, old and jumping positions are refused', () => {
-  const prev = fix({});
-  assert.equal(reject(fix({ accuracy: 25_000 })), 'rough');
-  assert.equal(reject(fix({ accuracy: null })), 'rough');
-  assert.equal(reject(fix({ mocked: true })), 'fake');
-  assert.equal(reject(fix({}), prev), 'old');
-  assert.equal(reject(fix({ ts: 12_000, lat: 23.90 }), prev), 'jump'); // 2 km in 2 s
-  assert.equal(reject(fix({ ts: 12_000, lat: 23.8802 }), prev), null);
-  assert.equal(reject(fix({ ts: 50_000, lat: 23.90 }), prev), null); // after a long gap
-});
-
-test('a parked bus is steadied, a moving one is left alone', () => {
-  const prev = fix({ speed: 0 });
-  const wander = refine(fix({ ts: 12_000, speed: 0, lat: 23.88004, heading: 200 }), prev);
-  assert.ok(metres(prev, wander) < metres(prev, fix({ lat: 23.88004 })));
-  assert.equal(wander.heading, 90);
-  assert.equal(refine(fix({ ts: 12_000, lat: 23.88004 }), prev).lat, 23.88004);
-});
-
-test('negative speed and heading from Android mean unknown', () => {
-  const f = toFix({ coords: { latitude: 1, longitude: 2, accuracy: 5, speed: -1, heading: -1 }, timestamp: 3 });
-  assert.deepEqual([f.speed, f.heading], [null, null]);
-});
 
 test('the position on the route, its stops and the driven piece', () => {
   const line = [[0, 0], [0, 0.01], [0, 0.02], [0, 0.03]], cum = measure(line); // 1113 m each
@@ -55,43 +28,6 @@ test('only the parts that left the route are detours', () => {
   const line = [[0, 0], [0, 0.03]], cum = measure(line);
   const trail = [[0.0001, 0], [0.001, 0.01], [0.001, 0.011], [0.0001, 0.02], [0.001, 0.025]];
   assert.deepEqual(detours(line, cum, trail, 40), [[[0.001, 0.01], [0.001, 0.011]]]);
-});
-
-test('the nearest bus counts only within 1 km and when live', () => {
-  const me = { lat: 0, lng: 0 }, bus = (lng, o) => ({ lat: 0, lng, online: true, ...o });
-  assert.equal(nearestBus(me, [bus(0.02)], metres), null);
-  assert.equal(nearestBus(me, [bus(0.001, { online: false }), bus(0.008), bus(0.005, { name: 'B' })], metres).bus.name, 'B');
-});
-
-test('the panel rests at the closest place, or the next one when flicked', () => {
-  const tops = [0, 300, 600];
-  assert.equal(settle(tops, 280, 0), 1);
-  assert.equal(settle(tops, 560, -1), 1);
-  assert.equal(settle(tops, 320, 1), 2);
-  assert.equal(settle(tops, 10, -1), 0);
-});
-
-test('only a working bus that nobody drives can be chosen', () => {
-  const bus = { status: null, trip: null, online: false, driverId: 9 };
-  assert.equal(notFree(bus, 2), null);
-  assert.equal(notFree({ ...bus, online: true }, 2), 'In use');
-  assert.equal(notFree({ ...bus, online: true, driverId: 2 }, 2), null);
-  assert.equal(notFree({ ...bus, trip: { driverName: 'Karim' } }, 2), 'With Karim');
-  assert.equal(notFree({ ...bus, status: 'broken' }, 2), 'Broken');
-});
-
-test('the bus turns the short way round; mornings go to the base', () => {
-  assert.equal(turn(350, 10), 20);
-  assert.equal(turn(10, 350), -20);
-  assert.equal(usualDirection(new Date(2026, 0, 5, 7)), 'incoming');
-  assert.equal(usualDirection(new Date(2026, 0, 5, 16)), 'outgoing');
-});
-
-test('at the base the ride leaves it; elsewhere it goes to it, whatever the hour', () => {
-  const base = { lat: 23.8779, lng: 90.3124 }, away = { lat: 23.8103, lng: 90.4125 };
-  assert.equal(usualDirection(new Date(2026, 0, 5, 7), base), 'outgoing');
-  assert.equal(usualDirection(new Date(2026, 0, 5, 16), away), 'incoming');
-  assert.equal(directionAt({ lat: 23.9, lng: 90.3124 }), 'incoming'); // 2.4 km north: not on the base
 });
 
 test('names and pins never lie on each other; the important ones win', () => {

@@ -2,11 +2,11 @@
 // so there is no push service, no account and no extra connection behind it.
 import { PermissionsAndroid, Platform, Vibration } from 'react-native';
 import * as Notifications from 'expo-notifications';
-import { createStore, isAwake } from './store.js';
-import { getPrefs } from './prefs.js';
-import { safe } from './disk.js';
+import { createStore, isAwake } from '../common/store.js';
+import { getPrefs } from '../common/prefs.js';
+import { safe } from '../common/disk.js';
 import { wordsOf, timeIn } from './words.js';
-import { kept, fresh } from './api.js';
+import { kept, fresh } from '../common/api.js';
 
 const { AndroidImportance: LOUD } = Notifications;
 const words = () => wordsOf(getPrefs().lang);

@@ -5,13 +5,13 @@ import { AppState } from 'react-native';
 import * as Location from 'expo-location';
 import * as Network from 'expo-network';
 import * as TaskManager from 'expo-task-manager';
-import { api, ApiError, signedIn, sweep } from './api.js';
+import { api, ApiError, signedIn, sweep } from '../common/api.js';
 import { createFilter, createTrail, due, packed, toFix } from './gps.js';
 import { createOutbox } from './outbox.js';
-import { createStore, isAwake } from './store.js';
-import { lineFile, safe } from './disk.js';
+import { createStore, isAwake } from '../common/store.js';
+import { lineFile, safe } from '../common/disk.js';
 import { askToTell, got, quiet, readIds, ring } from './alerts.js';
-import { getPrefs } from './prefs.js';
+import { getPrefs } from '../common/prefs.js';
 import { wordsOf } from './words.js';
 
 const TASK = 'routewell-location', SHARE = 'share', DOWN = 'net-down'; // SHARE: the trip that is driven. Still there after a crash or an empty battery

@@ -2,9 +2,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Btn, Card, Choice, Field, Foot, Head, Hint, Icon, Row, Rows, Sheet, T, Tile, Tiles, Trouble, useEvery, useWords } from './ui.jsx';
-import { useColors } from './look.js';
-import { api, logout } from './api.js';
+import { Btn, Card, Choice, Field, Foot, Head, Hint, Icon, Row, Rows, Sheet, T, Tile, Tiles, Trouble, useEvery, useWords } from '../common/ui.jsx';
+import { useColors } from '../common/look.js';
+import { api, logout } from '../common/api.js';
 import { troubleOf } from './words.js';
 import { callForHelp, end, sayReport, sayStatus, start, useDrive } from './drive.js';
 import { reloadMe, useGet, useLines, useLive } from './live.js';

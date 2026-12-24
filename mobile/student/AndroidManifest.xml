@@ -1,8 +1,0 @@
-<!-- Laid over the main manifest when the student app is built. -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
-  <!-- Only the driver shares a location in the background. -->
-  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" tools:node="remove"/>
-  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" tools:node="remove"/>
-  <!-- "Time to go" must not come minutes late. -->
-  <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>
-</manifest>

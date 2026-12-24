@@ -1,0 +1,137 @@
+// The first page answers one question: when is the bus at my stop, and when do I have to go? Below it what else is near and running.
+import { useEffect, useState } from 'react';
+import { Pressable, Share, Switch, View } from 'react-native';
+import { Btn, Card, Empty, Head, Hint, Icon, Page, Pill, Row, Rows, Sheet, T, Trouble, useEvery, useWords } from '../common/ui.jsx';
+import { useColors } from '../common/look.js';
+import { openSettings, usePull } from '../common/person.jsx';
+import { setPref, usePref } from '../common/prefs.js';
+import { useShown } from '../common/Shell.jsx';
+import { Dot, Notice } from '../common/trips.jsx';
+import { reloadMe, useLive } from '../common/live.js';
+import { troubleOf } from './words.js';
+import { alertOff, alertOn, mayTell } from './alerts.js';
+import { advice, walkMinutes, WALKED_M } from './pick.js';
+import { find, forgetHere, hereNow, useHere } from './here.js';
+import { chooseRoute, goTo, nav, useLook } from './live.js';
+import { notOn, useWaiting, wait } from './waiting.js';
+import BusCard, { REPORT, until } from './BusCard.jsx';
+import Picker from './Picker.jsx';
+
+const NEAR = 3, WALKS = [0, 2, 5, 10, 15, 20];
+export default function Home() {
+  const t = useWords(), v = useLook(), pull = usePull(v.reload, () => reloadMe().catch(() => {}), () => find()), [sheet, setSheet] = useState(null), [all, setAll] = useState(false), shown = useShown(), [, tick] = useState(0);
+  const linked = useLive((s) => s.linked), online = useLive((s) => s.online), expired = useLive((s) => s.expired), here = useHere(), ride = useWaiting((s) => s.ride);
+  useEvery(20_000, () => shown && tick((n) => n + 1)); // the times of the timetable and "no signal"
+  const trips = v.list.filter((b) => b.trip), idle = v.list.filter((b) => !b.trip && b.online), notice = v.notices?.find((n) => !n.route_id || !v.route || n.route_id === v.route), near = all ? v.near : v.near.slice(0, NEAR);
+  return (
+    <Page title={t.tabHome} refresh={pull} right={<Pill tone={linked ? 'ok' : 'warn'}>{linked ? t.live : online ? t.linking : t.noNet}</Pill>}>
+      {expired && <Trouble text="expired" />}
+      {ride && <Ride ride={ride} />}
+      {v.stop ? <StopCard v={v} onChange={() => setSheet('stop')} onWalk={() => setSheet('walk')} /> : <Begin v={v} here={here} onChoose={() => setSheet('stop')} />}
+      {notice && <Pressable accessibilityRole="button" onPress={() => goTo('plan')}><Notice n={notice} /></Pressable>}
+
+      {(v.near.length > 0 || v.stop) && <Near v={v} here={here} list={near} />}
+      {v.near.length > NEAR && <Btn small kind="quiet" icon={all ? 'chevron-up' : 'chevron-down'} label={all ? t.less : `${t.more} (${t.n(v.near.length - NEAR)})`} onPress={() => setAll(!all)} />}
+
+      {v.routes?.length > 0 && <Head right={v.routes.length > 1 && <Pressable accessibilityRole="button" accessibilityLabel={t.myRoute} onPress={() => setSheet('route')} hitSlop={10} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1 }}><T w={600} c="accent" numberOfLines={1} style={{ flexShrink: 1 }}>{v.route ? v.byId.get(v.route)?.name ?? t.allRoutes : t.allRoutes}</T><Icon name="chevron-down" size={18} c="accent" /></Pressable>}>{t.running}</Head>}
+      {v.routes && !trips.length && !idle.length && <Card><Empty icon="bus-side" title={v.route ? t.noneRoute : t.noneRuns} /></Card>}
+      {trips.map((b) => <BusCard key={b.trip.id} b={b} line={v.lineOf(b)} ids={v.ids} stopId={v.stop?.id} star={(v.trips?.find((x) => x.id === b.trip.id)?.audience ?? b.audience) === 'priority'} />)}
+      {idle.length > 0 && <Rows>{idle.map((b, i) => <Row key={b.busId} first={!i} icon="bus-side" title={b.name} sub={[v.lineOf(b)?.name, b.offRoute ? t.offRoute : `${t.n(Math.round((b.speed ?? 0) * 3.6))} ${t.kmh}`, t.delay(b.delaySec)].filter(Boolean).join(', ')} right={b.eta ? <T w={800}>{until(t, b.eta.seconds)}</T> : null} />)}</Rows>}
+      {!v.routes && (v.error ? <Trouble text={troubleOf(v.error)} /> : <Hint center>{t.loading}</Hint>)}
+      {v.routes?.length === 0 && <Card><Empty icon="routes" title={t.noRoutes} /></Card>}
+
+      {['stop', 'route'].includes(sheet) && <Picker only={sheet === 'route'} v={v} onClose={() => setSheet(null)} />}
+      {sheet === 'walk' && <Walk onClose={() => setSheet(null)} />}
+    </Page>
+  );
+}
+
+/** Nothing chosen and no place known: the two ways to begin. */
+function Begin({ v, here, onChoose }) {
+  const t = useWords();
+  return (
+    <Card>
+      <Empty icon="map-marker-question-outline" title={t.findStop} more={t.findStopMore} />
+      <Trouble text={{ denied: t.gpsDenied, closed: t.gpsOff }[here.state]} />
+      <Btn icon="crosshairs-gps" label={here.state === 'finding' ? t.finding : t.useHere} busy={here.state === 'finding'} onPress={() => locate(here)} />
+      <Btn kind="plain" icon="map-marker" label={t.chooseStop} disabled={!v.routes?.length} onPress={onChoose} />
+    </Card>
+  );
+}
+/** Asks for the place; when Android no longer asks, its settings are opened. */
+const locate = (here) => { const denied = here.state === 'denied'; find(true).then(() => { if (denied && hereNow().state === 'denied') openSettings(); }).catch(() => {}); };
+
+function StopCard({ v, onChange, onWalk }) {
+  const t = useWords(), c = useColors(), { stop, own, bus, after, planned, known, walk, tooFar } = v;
+  const waiting = useLive((s) => s.waiting), w = useWaiting(), alert = usePref('alert') ?? false, [mute, setMute] = useState(false);
+  const count = [...v.ids].reduce((n, id) => n + (waiting[id] ?? 0), 0), waits = w.stopId != null && v.ids.has(w.stopId);
+  useEffect(() => { if (alert) mayTell().then((ok) => setMute(!ok)); }, [alert]);
+  const a = bus && !tooFar ? advice(bus.eta.seconds, walk) : null, tone = !a ? 'plan' : a.say === 'later' ? 'ok' : 'warn';
+  const words = !bus ? null : tooFar ? t.sayFar : { later: t.leaveIn.replace('#', t.span((a?.minutes ?? 0) * 60_000)), now: t.sayNow, run: t.sayRun, there: t.sayThere, soon: t.saySoon }[a.say];
+  const flip = async (on) => { if (!on) return alertOff(); setMute(!(await alertOn(bus?.trip?.direction ?? planned?.direction))); return undefined; };
+  const share = () => Share.share({ message: `${bus.name}, ${stop.name}: ${t.shareText} ${t.at(Date.now() + bus.eta.seconds * 1000)}` }).catch(() => {});
+  const box = { plan: [c.plan, c.onPlan], ok: [c.ok, c.onOk], warn: [c.warn, c.onWarn] }[tone];
+  return (
+    <Card strong>
+      <Pressable accessibilityRole="button" accessibilityLabel={`${stop.name}. ${t.change}`} onPress={onChange} android_ripple={{ color: c.ripple }} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 }}>
+        <Icon name="map-marker" size={24} /><View style={{ flex: 1 }}><T size={20} w={800}>{stop.name}</T><Hint size={14}>{own ? t.myStop : t.nearest}</Hint></View><T w={600} c="accent">{t.change}</T>
+      </Pressable>
+
+      {bus ? (
+        <>
+          <View accessible><T size={38} w={800}>{until(t, bus.eta.seconds)}</T><T c="muted" numberOfLines={2}><T w={600}>{bus.name}</T>{bus.eta.meters != null ? `, ${t.far(bus.eta.meters)} ${t.awayFrom}` : ''}</T></View>
+          <View accessibilityLiveRegion="polite" style={{ backgroundColor: box[0], borderRadius: 12, padding: 12 }}><T size={tooFar ? 16 : 20} w={tooFar ? 600 : 800} c={box[1]}>{words}</T></View>
+          {bus.report && t[REPORT[bus.report.kind]] ? <T w={600}>{t[REPORT[bus.report.kind]]}: {t.mayLast}</T> : null}
+          {bus.status ? <Pill tone={bus.status === 'broken' ? 'bad' : bus.status === 'full' ? 'warn' : 'ok'}>{t[bus.status]}</Pill> : null}
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><View style={{ flex: 1 }}>{after ? <Hint>{t.afterThat}: {after.name}, {until(t, after.eta.seconds)}</Hint> : null}</View><Btn small kind="quiet" icon="share-variant" label={t.share} onPress={share} style={{ paddingHorizontal: 4 }} /></View>
+        </>
+      ) : (
+        <View style={{ gap: 2 }}>{planned ? <><Hint>{t.noBus}. {t.planned}:</Hint><T size={30} w={800}>{t.at(planned.at)}</T>{planned.route ? <Hint>{planned.route}</Hint> : null}</> : <T w={600}>{t.noMore}</T>}</View>
+      )}
+
+      <View style={{ borderTopWidth: 1, borderColor: c.line, marginHorizontal: -14 }}>
+        <Row first icon="walk" title={known != null ? (known ? `${t.n(known)} ${t.minute} ${t.walkThere}` : t.atStop) : `${t.walkNeed}: ${walk ? `${t.n(walk)} ${t.minute}` : t.walkNone}`} onPress={known == null ? onWalk : undefined} />
+        <Row icon={alert ? 'bell-ring' : 'bell-outline'} title={t.alert} sub={alert ? (mute ? t.alertDenied : t.alertMore) : null} onPress={alert && mute ? openSettings : undefined} chevron={false} right={<Switch accessibilityLabel={t.alert} value={alert} onValueChange={flip} trackColor={{ true: c.brand, false: c.line }} thumbColor="#fff" />} />
+      </View>
+      {waits ? <View style={{ gap: 8 }}><View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, justifyContent: 'center' }}><Icon name="check-circle" c="okFg" /><T w={600} c="okFg">{t.waitOn}</T></View><Btn small kind="plain" busy={w.busy} label={t.waitOff} onPress={() => wait(null)} /></View>
+        : <Btn icon="hand-back-left-outline" busy={w.busy} label={t.waitHere} onPress={() => wait(stop.id)} />}
+      <Trouble text={w.error} />
+      {count > 0 && <Hint center>{t.n(count)} {t.waitingHere}</Hint>}
+    </Card>
+  );
+}
+function Ride({ ride }) {
+  const t = useWords(), busy = useWaiting((s) => s.busy);
+  return <Card style={{ flexDirection: 'row', alignItems: 'center' }}><Icon name="bus-side" size={30} c="okFg" /><View style={{ flex: 1 }}><T w={800} c="okFg">{t.onBus}</T><T>{ride.busName}</T></View><Btn small kind="plain" busy={busy} label={t.notOn} onPress={notOn} style={{ maxWidth: '45%' }} /></Card>;
+}
+function Walk({ onClose }) {
+  const t = useWords(), walk = usePref('walk') ?? 5;
+  return <Sheet title={t.walkSheet} onClose={onClose}><Rows>{WALKS.map((m, i) => <Row key={m} first={!i} title={m ? `${t.n(m)} ${t.minute}` : t.walkNone} chevron={false} right={m === walk ? <Icon name="check" c="accent" /> : null} onPress={() => { setPref({ walk: m }); onClose(); }} />)}</Rows></Sheet>;
+}
+
+/** The routes around the rider: when a bus is at the nearest stop, and when it passes on the road beside them. */
+function Near({ v, here, list }) {
+  const t = useWords(), c = useColors(), place = here.at;
+  const tap = (r) => { nav.set({ picked: r.key }); if (v.route) chooseRoute(r.routeId, v.routes); if (v.own) setPref({ stop: r.stop.id }); };
+  return (
+    <>
+      <Head>{t.nearMe}</Head>
+      {here.state === 'denied' || here.state === 'closed' ? <Rows><Row first icon="crosshairs-gps" title={here.state === 'denied' ? t.gpsDenied : t.gpsOff} sub={here.state === 'denied' ? t.gpsDeniedMore : t.gpsOffMore} onPress={() => locate(here)} /></Rows> : null}
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <Btn small kind="plain" icon="crosshairs-gps" busy={here.state === 'finding'} label={t.useHere} onPress={() => { if (place && !place.manual) forgetHere(); locate(here); }} style={{ flex: 1 }} />
+        <Btn small kind="plain" icon="map-marker" label={t.onMap} onPress={() => goTo('map', { picking: true })} style={{ flex: 1 }} />
+      </View>
+      {place?.manual && <Hint size={14}>{t.placeSet}</Hint>}
+      {list.length > 0 && <Rows>{list.map((r, i) => {
+        const near = r.roadWalk < r.walk - 150 && r.roadWalk <= WALKED_M, at = r.atStop?.seconds ?? null;
+        return (
+          <Pressable key={r.key} accessibilityRole="button" accessibilityState={{ selected: r === v.chosen }} onPress={() => tap(r)} android_ripple={{ color: c.ripple }} style={{ paddingHorizontal: 14, paddingVertical: 12, gap: 3, borderTopWidth: i ? 1 : 0, borderColor: c.line, backgroundColor: r === v.chosen ? c.soft : undefined }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Dot color={r.color} /><T w={600} style={{ flex: 1 }}>{r.name ?? t.noFixed}{r.outgoing ? ` (${t.fromBase})` : ''}</T>{at != null ? <T w={800}>{until(t, at)}</T> : r.planned ? <T w={600} c="muted">{t.at(r.planned)}</T> : null}</View>
+            <Hint size={14}>{r.stop.name}, {t.far(r.walk)}{r.walk <= WALKED_M ? `, ${t.n(walkMinutes(r.walk))} ${t.minute} ${t.walkThere}` : ''}</Hint>
+            {near && <Hint size={14}>{t.passes}: {t.far(r.roadWalk)}{r.atRoad ? `, ${until(t, r.atRoad.seconds)}` : ''}</Hint>}
+          </Pressable>
+        );
+      })}</Rows>}
+    </>
+  );
+}

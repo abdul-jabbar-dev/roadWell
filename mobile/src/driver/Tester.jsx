@@ -1,9 +1,9 @@
 // The debug driver's panel: made-up positions. Only for the developer, so it speaks English only.
 import { useEffect, useState } from 'react';
 import { Switch, View } from 'react-native';
-import { Btn, Card, Choice, Hint, Input, T } from './ui.jsx';
-import { useColors } from './look.js';
-import { pathOf } from '../line.js';
+import { Btn, Card, Choice, Hint, Input, T } from '../common/ui.jsx';
+import { useColors } from '../common/look.js';
+import { pathOf } from '../common/line.js';
 import { useDrive } from './drive.js';
 import { tester, useTester } from './tester.js';
 

@@ -1,5 +1,8 @@
 // Which readings of the GPS are used, and how. The same rules as web/src/accuracy.js, but timed by the clock of the GPS,
 // because Android can hand over a reading a little late while the screen is off. No phone code in here: it is tested.
+import { metres } from '../common/line.js';
+
+export { metres };
 export const MAX_ERROR_M = 50;  // a position whose error radius is larger is never used
 export const EVERY_MS = 2000;   // one position in this time while driving
 export const PARKED_MS = 10_000; // and one in this time while standing: the server calls a phone silent after 25 s
@@ -8,7 +11,6 @@ const AGREE = 3;                // readings in a row at another place that make 
 const TRUST_PREV_MS = 30_000;   // after this long the old position says nothing any more
 const SLOW = 1.5;               // m/s: walking pace, where the direction of the GPS is only noise
 
-export const metres = (a, b) => 111_320 * Math.hypot(b.lat - a.lat, (b.lng - a.lng) * Math.cos((a.lat * Math.PI) / 180));
 const round = (x, places) => Math.round(x * 10 ** places) / 10 ** places;
 const known = (x) => x != null && x >= 0; // Android says -1 when it does not know
 

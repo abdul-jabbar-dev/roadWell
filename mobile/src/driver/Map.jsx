@@ -1,66 +1,20 @@
 // The map of a driver: the road of the trip, its stops, this vehicle and the others. It exists only while somebody looks at it:
 // a map is the most expensive thing in the app, for the memory and for the battery.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Linking, Pressable, View } from 'react-native';
-import { Camera, GeoJSONSource, Layer, Map as MapView, Marker, OfflineManager } from '@maplibre/maplibre-react-native';
+import { ActivityIndicator, Linking, View } from 'react-native';
+import { Camera, Map as MapView, Marker } from '@maplibre/maplibre-react-native';
 import { useKeepAwake } from 'expo-keep-awake';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { along, darker, locate, measure, motion, pathOf, piece } from '../line.js';
-import { declutter, nameWidth } from '../declutter.js';
-import STREETS from '../streets.json';
-import DARK from './streets-dark.json';
-import { Icon, T, useWords } from './ui.jsx';
-import { useColors } from './look.js';
+import { along, darker, locate, measure, pathOf, piece } from '../common/line.js';
+import { declutter, nameWidth } from '../common/declutter.js';
+import { DARK, LIGHT, Line, line_, Tool, useAwakeScreen, Vehicle, wide } from '../common/mapbits.jsx';
+import { Icon, T, useWords } from '../common/ui.jsx';
+import { useColors } from '../common/look.js';
 import { useDrive } from './drive.js';
 import { useLines, useLive, usual } from './live.js';
 import { tester, useTester } from './tester.js';
 
-/** Houses lie flat: standing ones hide the road and are a lot of drawing for a cheap phone. */
-const LIGHT = { ...STREETS, layers: STREETS.layers.filter((l) => l.type !== 'fill-extrusion').map((l) => { if (l.id !== 'building') return l; const { maxzoom, ...flat } = l; return flat; }) };
-
-OfflineManager.setMaximumAmbientCacheSize(30_000_000).catch(() => {}); // pieces already seen are not downloaded again
 const OFF_M = 60, FOLLOW_ZOOM = 16;
-const ROUND = { 'line-cap': 'round', 'line-join': 'round' };
-const wide = (n) => ['interpolate', ['linear'], ['zoom'], 11, n * 0.6, 17, n * 1.5];
-const line_ = (points) => ({ type: 'FeatureCollection', features: points?.length > 1 ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: points.map(([lat, lng]) => [lng, lat]) } }] : [] });
-const Line = ({ id, data, paint }) => <GeoJSONSource id={id} data={data} tolerance={0.1} maxzoom={20}><Layer id={`${id}-line`} type="line" layout={ROUND} paint={paint} /></GeoJSONSource>;
-
-/** Drives to each new position along the road, instead of jumping there. */
-function useGlide(lat, lng, heading, line, cum) {
-  const [at, setAt] = useState({ lat, lng, heading }), now = useRef(at), last = useRef(0);
-  useEffect(() => {
-    const began = Date.now(), ms = Math.min(2500, Math.max(600, began - last.current)), way = motion(now.current, { lat, lng, heading }, line, cum);
-    last.current = began;
-    let frame, drawn = 0;
-    const step = () => {
-      const time = Date.now(), k = Math.min(1, (time - began) / ms);
-      if (time - drawn >= 48 || k === 1) { // 20 pictures a second are smooth enough and spare a weak phone
-        drawn = time;
-        const p = way(k), old = now.current;
-        if (p.lat !== old.lat || p.lng !== old.lng || p.heading !== old.heading) { now.current = p; setAt(p); }
-      }
-      if (k < 1) frame = requestAnimationFrame(step);
-    };
-    frame = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(frame);
-  }, [lat, lng, heading, line]); // eslint-disable-line
-  return at;
-}
-/** The icon itself points to the north-east, hence the 45 degrees. */
-function Vehicle({ id, lat, lng, heading, mine, color, bearing, name, line = [], cum = [] }) {
-  const at = useGlide(lat, lng, heading ?? 0, line, cum), size = mine ? 44 : 30;
-  return (
-    <Marker id={id} lngLat={[at.lng, at.lat]}>
-      <View collapsable={false} style={{ alignItems: 'center', width: 120 }}>
-        {name ? <T size={11} style={{ opacity: 0 }}> </T> : null}
-        <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: color, borderWidth: 3, borderColor: '#fff', alignItems: 'center', justifyContent: 'center', elevation: 5, transform: [{ rotate: `${Math.round(at.heading - bearing - 45)}deg` }] }}><Icon name="navigation-variant" size={size * 0.55} c="#fff" /></View>
-        {name ? <T size={11} w={600} c="#1a1a1a" numberOfLines={1} style={{ backgroundColor: '#ffffffe6', borderRadius: 6, paddingHorizontal: 6, overflow: 'hidden' }}>{name}</T> : null}
-      </View>
-    </Marker>
-  );
-}
-
-const useAwakeScreen = () => { const [on, setOn] = useState(AppState.currentState !== 'background'); useEffect(() => { const s = AppState.addEventListener('change', (n) => setOn(n !== 'background')); return () => s.remove(); }, []); return on; };
 const KeepOn = () => { useKeepAwake('map'); return null; };
 
 export default function MapPage() {
@@ -150,8 +104,4 @@ function TheMap() {
       </View>
     </>
   );
-}
-function Tool({ icon, label, on, onPress }) {
-  const c = useColors();
-  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: !!on }} onPress={onPress} android_ripple={{ color: c.ripple }} style={{ width: 54, height: 54, borderRadius: 27, backgroundColor: on ? c.brand : c.card, borderWidth: 1, borderColor: on ? c.brand : c.line, alignItems: 'center', justifyContent: 'center', elevation: 3, overflow: 'hidden' }}><Icon name={icon} size={26} c={on ? 'onBrand' : 'text'} /></Pressable>;
 }

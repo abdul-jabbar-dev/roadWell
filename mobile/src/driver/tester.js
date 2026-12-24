@@ -1,7 +1,7 @@
 // Tester mode for the debug driver (the server sends `developer: true`): made-up GPS, so a trip can be driven from a chair.
 // The vehicle follows the route, a path drawn on the map, or a straight line. The same as web/src/tester.js.
-import { locate, measure } from '../line.js';
-import { createStore } from './store.js';
+import { locate, measure } from '../common/line.js';
+import { createStore } from '../common/store.js';
 import { feed, makePlaces } from './drive.js';
 
 const M = 111_320;

@@ -1,13 +1,13 @@
 // A trip with parcels: one card for each, the goods to count, and one small form to hand it over.
 import { useState } from 'react';
 import { Linking, Pressable, Vibration, View } from 'react-native';
-import { Btn, Card, Empty, Field, Foot, Head, Hint, Icon, Input, Pill, Sheet, T, Tile, Tiles, Trouble, useWords } from './ui.jsx';
-import { useColors } from './look.js';
-import { api, sendPicture } from './api.js';
+import { Btn, Card, Empty, Field, Foot, Head, Hint, Icon, Input, Pill, Sheet, T, Tile, Tiles, Trouble, useWords } from '../common/ui.jsx';
+import { useColors } from '../common/look.js';
+import { api, sendPicture } from '../common/api.js';
 import { plainDigits, troubleOf } from './words.js';
 import { useCount } from './parcels.js';
 import { same } from './sums.js';
-import { PhotoPick, ServerPicture, usePhoto } from './photo.jsx';
+import { PhotoPick, ServerPicture, usePhoto } from '../common/photo.jsx';
 import { useLive } from './live.js';
 
 // The office reads the reason in English; the driver sees a picture and their own words.

@@ -1,0 +1,120 @@
+// What the rider wants to know, worked out on the phone: what is around them, the next bus at their stop, and when to set off.
+// The same rules as web/src/near.js, advice.js and RiderMap.jsx. No phone code in here, so that it can be tested.
+import { locate, measure, metres, stopsAt } from '../common/line.js';
+
+const WALK_M_PER_MIN = 75;
+const DETOUR = 1.3;      // streets are longer than a straight line
+const SAME_M = 80;       // two stops this close are one place: every route has stops of its own
+export const WALKED_M = 3000;   // farther away nobody walks: then the chosen time counts
+const FAR_MIN = 20;      // nobody runs for a bus that far away
+export const walkMinutes = (m) => Math.max(0, Math.round((m * DETOUR) / WALK_M_PER_MIN));
+
+// ---------- what is around ----------
+// The length along a road is worked out once for each road, and where the rider is on it once for each place.
+const roads = new WeakMap();
+function roadOf(l) {
+  if (!roads.has(l)) {
+    const path = l.path ?? l.stops.map((s) => [s.lat, s.lng]), cum = measure(path);
+    roads.set(l, { path, cum, along: path.length > 1 ? stopsAt(path, cum, l.stops) : [], me: null, at: null });
+  }
+  return roads.get(l);
+}
+function placeOn(l, me) {
+  const r = roadOf(l);
+  if (r.path.length < 2) return null;
+  if (r.me?.lat !== me.lat || r.me?.lng !== me.lng) {
+    const stop = l.stops.reduce((a, b) => (metres(me, b) < metres(me, a) ? b : a)), road = locate(r.path, r.cum, [me.lat, me.lng]);
+    r.me = me; r.at = { stop, road, walk: Math.round(metres(me, stop)) };
+  }
+  return { ...r, ...r.at };
+}
+/** Seconds until the bus passes `at` metres along the line, from its times at the stops ahead. Null once it has passed. */
+function etaAt(line, cum, stops, along, bus, at) {
+  const from = locate(line, cum, [bus.lat, bus.lng]);
+  if (from.off > 150 || at < from.at - 60) return null;
+  let before = { at: from.at, seconds: 0 };
+  for (const [i, stop] of stops.entries()) {
+    const seconds = bus.etas.find((e) => e.stopId === stop.id)?.seconds;
+    if (seconds == null || along[i] < from.at - 60) continue;
+    if (along[i] >= at) {
+      const part = along[i] > before.at ? Math.max(0, Math.min(1, (at - before.at) / (along[i] - before.at))) : 1;
+      return Math.round(before.seconds + (seconds - before.seconds) * part);
+    }
+    before = { at: along[i], seconds };
+  }
+  return null;
+}
+const soonest = (list) => list.filter((x) => x.seconds != null).sort((a, b) => a.seconds - b.seconds)[0] ?? null;
+
+/** `lines`: routes and running trips as drawn. Nearest first; one entry for each route and direction. */
+export function around(me, lines, buses, now = Date.now()) {
+  const found = new Map();
+  for (const l of lines) {
+    const on = l.stops.length ? placeOn(l, me) : null;
+    if (!on) continue;
+    const { path, cum, along, stop, road, walk } = on;
+    const key = `${l.id ?? `trip${l.tripId}`}-${l.direction ?? 'incoming'}`;
+    const entry = found.get(key) ?? {
+      key, routeId: l.id, name: l.name, color: l.color, outgoing: l.direction === 'outgoing', stop, walk, roadWalk: Math.round(road.off), point: { lat: road.point[0], lng: road.point[1] },
+      stopBuses: [], roadBuses: [], planned: null,
+    };
+    for (const bus of buses) {
+      if (!bus.online || bus.waiting || bus.lat == null || !(l.tripId ? bus.trip?.id === l.tripId : !bus.trip && bus.routeId === l.id)) continue;
+      const atStop = bus.etas?.find((e) => e.stopId === stop.id);
+      if (atStop) entry.stopBuses.push({ bus, seconds: atStop.seconds });
+      entry.roadBuses.push({ bus, seconds: etaAt(path, cum, l.stops, along, bus, road.at) });
+    }
+    const at = l.stops.find((s) => s.id === stop.id)?.at;
+    if (at > now && (!entry.planned || at < entry.planned)) entry.planned = at;
+    found.set(key, entry);
+  }
+  return [...found.values()].map(({ stopBuses, roadBuses, ...e }) => ({ ...e, atStop: soonest(stopBuses), atRoad: soonest(roadBuses) }))
+    .sort((a, b) => a.walk - b.walk || (a.atStop?.seconds ?? 1e9) - (b.atStop?.seconds ?? 1e9));
+}
+
+// ---------- the rider's stop ----------
+/** One place, like the base, is a stop of several routes. The ids of all of them. */
+export const samePlace = (stop, lines) => new Set(stop ? [stop.id, ...lines.flatMap((l) => l.stops).filter((s) => metres(s, stop) <= SAME_M).map((s) => s.id)] : []);
+/** The next planned time at a place today: { at, route, direction }, or null. */
+export const plannedAt = (trips, ids, { routeId = null, direction = null } = {}, now = Date.now()) => (trips ?? [])
+  .filter((t) => !t.endedAt && (!routeId || t.routeId === routeId) && (!direction || t.direction === direction))
+  .flatMap((t) => t.stops.filter((s) => ids.has(s.id) && s.at > now).map((s) => ({ at: s.at, route: t.routeName, direction: t.direction })))
+  .sort((a, b) => a.at - b.at)[0] ?? null;
+
+/**
+ * Everything the first page and the map show.
+ * `route`, `stopId`: what the rider chose for good. `picked`: what they tapped in the list of what is near. `walk`: the minutes they said they need.
+ */
+export function look({ lines, routes, trips, buses, here, route, stopId, picked, walk }, now = Date.now()) {
+  const near = here ? around(here, lines, buses, now) : [];
+  const chosen = near.find((r) => r.key === picked) ?? near.find((r) => r.routeId === route) ?? near[0] ?? null;
+  const own = stopId == null ? null : [...(routes ?? []), ...lines].flatMap((r) => r.stops).find((s) => s.id === stopId) ?? null;
+  const stop = own ?? chosen?.stop ?? null, ids = samePlace(stop, lines);
+  const toStop = here && stop ? metres(here, stop) : null;
+  const known = toStop != null && toStop <= WALKED_M ? walkMinutes(toStop) : null; // from where the rider is, when that is known
+  const walkTo = !here || !stop ? null : own || !chosen ? stop : chosen.roadWalk < chosen.walk - 150 ? chosen.point : chosen.stop;
+  const all = buses.map((b) => ({ ...b, eta: (b.online && !b.waiting && b.etas?.find((e) => ids.has(e.stopId))) || null })).sort((a, b) => (a.eta?.seconds ?? 1e9) - (b.eta?.seconds ?? 1e9));
+  const list = route ? all.filter((b) => b.routeId === route) : all;
+  const coming = (own ? list : all).filter((b) => b.eta?.seconds != null);
+  // Full or broken ones still come first in the list, but the advice is for one that can take you.
+  const bus = coming.find((b) => b.status !== 'full') ?? coming[0] ?? null;
+  return {
+    near, chosen, own, stop, ids, walkTo, known, walk: known ?? walk, tooFar: known > FAR_MIN, list, bus, after: coming.find((b) => b !== bus) ?? null,
+    planned: stop ? plannedAt(trips, ids, { routeId: own ? route : null }, now) : null,
+  };
+}
+
+// ---------- when to go ----------
+const SPARE_S = 120; // spare time below which it is "go now" rather than "go later"
+/** `eta`: seconds until the bus is at the stop. `walk`: minutes to get there. `go`: tell them now. */
+export function advice(eta, walk) {
+  const spare = eta - walk * 60;
+  if (spare > SPARE_S) return { say: 'later', minutes: Math.round((spare - SPARE_S / 2) / 60), go: false };
+  if (spare >= -30) return { say: walk ? 'now' : 'soon', go: true };
+  return eta <= 60 ? { say: walk ? 'there' : 'soon', go: walk === 0 } : { say: 'run', go: true };
+}
+/** When to remind someone who has left the app: a minute before they must set off. Null when it is too late to help. */
+export function remindAt(eta, walk, now = Date.now()) {
+  const at = now + (eta - walk * 60 - 60) * 1000;
+  return at > now + 10_000 ? at : null;
+}
