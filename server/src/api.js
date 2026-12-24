@@ -18,7 +18,7 @@ import { addLog } from './logs.js';
 import { baseOf, orgOf, orgByCode, loadOrgs, newJoinCode } from './orgs.js';
 import { toOrg, busUpdate, dropUser } from './realtime.js';
 import { may, permissions, isScoped, inScope, canSee, scopeSql, busesFor, ridersFor, riderDetailFor, isRider, forRiders, audienceOf } from './scope.js';
-import { TRIP_TYPES, fillTrip } from './transport.js';
+import { TRIP_TYPES, fillTrip, phoneSeats } from './transport.js';
 import { shared } from './answers.js';
 import { routeRules } from './rules.js';
 import { examine } from './checks.js';
@@ -809,6 +809,8 @@ async function riderOf(req, profile = {}, wants = false) {
   const row = await get('SELECT * FROM users WHERE id = ?', req.user.id); // the admin decides who is a priority rider, not the phone
   return { id: req.user.id, orgId: req.user.orgId, branchId: req.user.branchId, name: req.user.name, email: row?.email ?? null, profile: { ...profile, memberId: row?.member_id ?? profile.memberId, avatarUrl: row?.avatar_url, phone: row?.phone, priority: !!row?.priority }, wants };
 }
+/** The driver's list of seats follows. A failure there is not the rider's: their next place tries again. */
+const tellSeats = (req) => riders.tellSeats(req.user.id, phoneSeats).catch((e) => console.error('[seats]', e.message));
 const hereSchema = z.object({
   ...coordinates,
   accuracy: z.number().min(0).nullish(), // metres
@@ -819,6 +821,7 @@ api.post('/here', requireAuth(['rider']), async (req, res) => {
   const d = parse(hereSchema, req.body, res);
   if (!d) return;
   const out = riders.update(await riderOf(req, d.profile, d.waiting), d, busesFor(req.user));
+  await tellSeats(req);
   res.json({ ...out, stopId: waitingAt(req.user.id), ...riders.summary(req.user.orgId) });
 });
 // "I am on this bus", by hand
@@ -827,10 +830,15 @@ api.post('/here/board', requireAuth(['rider']), async (req, res) => {
   if (!d) return;
   const out = riders.boardByHand(await riderOf(req), d.busId, d.lat != null && d.lng != null ? d : null, busesFor(req.user));
   if (!out) return res.status(409).json({ error: 'You are not near this bus, or its trip is over', code: 'not_there' });
+  await tellSeats(req);
   res.json(out);
 });
 api.delete('/here', requireAuth(['rider']), (req, res) => { riders.remove(req.user.id); res.json({ ok: true }); });
-api.post('/here/missed', requireAuth(['rider']), (req, res) => res.json({ ok: riders.missed(req.user.id), ...riders.summary(req.user.orgId) }));
+api.post('/here/missed', requireAuth(['rider']), async (req, res) => {
+  const ok = riders.missed(req.user.id);
+  await tellSeats(req);
+  res.json({ ok, ...riders.summary(req.user.orgId) });
+});
 api.get('/here', requireAuth(['rider']), (req, res) => {
   const r = riders.mine(req.user.id);
   res.json({ active: !!r, wants: !!r?.wants, state: r?.state ?? null, busId: r?.busId ?? null, tripId: r?.tripId ?? null, busName: r?.busId != null ? busesFor(req.user).find((b) => b.busId === r.busId)?.name ?? null : null, sure: !!r?.sure, ...riders.summary(req.user.orgId) });

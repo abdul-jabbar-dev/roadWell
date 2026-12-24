@@ -13,6 +13,7 @@ import { seatLabels, seatsOut, offeredSeats, freeSeats } from './seats.js';
 import { toOrg, busUpdate } from './realtime.js';
 import { rulesOf, routeRules } from './rules.js';
 import { note, diff } from './activity.js';
+import { provenOn } from './riders.js';
 import { gotOff, countOff, parcelBack } from './carried.js';
 import { sendFile, removeFiles } from './files.js';
 import { rawPicture, addFile, dropFiles } from './media.js';
@@ -225,7 +226,7 @@ transportApi.post('/trips/:id/seat', requireAuth(['rider']), async (req, res) =>
     const [me, route, regular] = await Promise.all([get('SELECT id, name, member_id, priority FROM users WHERE id = ?', req.user.id), d.route_id && get('SELECT rules FROM routes WHERE id = ?', d.route_id), d.route_id && get('SELECT 1 AS x FROM route_riders WHERE route_id = ? AND user_id = ?', d.route_id, req.user.id)]);
     if (route && routeRules(route).members_only && !regular) return no(403, 'Seats on this route are for its regular riders. Ask the office to add you.');
     if (parsePlan(d.plan)?.audience === 'priority' && !me.priority) return no(403, 'This trip is for priority riders');
-    return seat(t, { user_id: me.id, name: me.name, member_id: me.member_id, stop: stopName(d, b.stop_id) }, b.seat);
+    return seat(t, { user_id: me.id, name: me.name, member_id: me.member_id, stop: stopName(d, b.stop_id), here: provenOn(me.id, d.id) }, b.seat);
   }, false);
 });
 /** Takes one booking away. */
@@ -264,24 +265,40 @@ transportApi.put('/trips/:id/seats/:seat', anyUser, tapSeat);
 const markBooking = async (req, res) => {
   const b = parse(z.object({ seat: seatSchema.optional(), state: z.enum(['reserved', 'boarded', 'absent']).optional() }), req.body, res);
   if (b) await inTrip(req, res, async (t) => {
-    const { d, plan } = t, cur = t.rows.find((r) => r.id === idOf(req.params.booking));
-    if (!cur || !plan) return no(404, 'No such booking');
-    if (!runs(d)) return overNow;
-    let label = b.seat ?? cur.seat;
-    const state = b.state ?? cur.state;
-    if (!plan.labels.includes(label)) return no(400, 'No such seat');
-    if (state !== 'absent') {
-      const others = present(t).filter((r) => r !== cur), used = new Set([...plan.out, ...others.map((r) => r.seat)]);
-      if (cur.state === 'absent' && !b.seat && used.has(label)) label = plan.labels.find((s) => !used.has(s)) ?? label; // came after all, but somebody else sits there now
-      if (plan.out.includes(label)) return no(409, 'This seat is out of service');
-      if (others.some((r) => r.seat === label || (cur.user_id && r.user_id === cur.user_id))) return no(409, 'This seat is taken. Choose another one.');
-      if (cur.state === 'absent' && !freeNow(t)) return no(409, 'No seat is free any more', 'full');
-    }
-    const next = { seat: label, state, boarded_at: state === 'boarded' ? cur.boarded_at ?? Date.now() : null };
-    await run('UPDATE trip_seats SET seat = ?, state = ?, boarded_at = ? WHERE id = ?', next.seat, next.state, next.boarded_at, cur.id);
-    Object.assign(cur, next);
-    publish(t);
+    const cur = t.rows.find((r) => r.id === idOf(req.params.booking));
+    return cur && t.plan ? mark(t, cur, b) : no(404, 'No such booking');
   });
+};
+/** Another seat or another state for a booking. Returns an error, or nothing. The caller holds the turn of the trip. */
+async function mark(t, cur, b) {
+  const { d, plan } = t;
+  if (!runs(d)) return overNow;
+  let label = b.seat ?? cur.seat;
+  const state = b.state ?? cur.state;
+  if (!plan.labels.includes(label)) return no(400, 'No such seat');
+  if (state !== 'absent') {
+    const others = present(t).filter((r) => r !== cur), used = new Set([...plan.out, ...others.map((r) => r.seat)]);
+    if (cur.state === 'absent' && !b.seat && used.has(label)) label = plan.labels.find((s) => !used.has(s)) ?? label; // came after all, but somebody else sits there now
+    if (plan.out.includes(label)) return no(409, 'This seat is out of service');
+    if (others.some((r) => r.seat === label || (cur.user_id && r.user_id === cur.user_id))) return no(409, 'This seat is taken. Choose another one.');
+    if (cur.state === 'absent' && !freeNow(t)) return no(409, 'No seat is free any more', 'full');
+  }
+  const next = { seat: label, state, boarded_at: state === 'boarded' ? cur.boarded_at ?? Date.now() : null };
+  await run('UPDATE trip_seats SET seat = ?, state = ?, boarded_at = ? WHERE id = ?', next.seat, next.state, next.boarded_at, cur.id);
+  Object.assign(cur, next);
+  publish(t);
+}
+/** The seat of a rider whose phone says they are on the bus, or that they are not after all (see riders.js). Only what nobody else has changed meanwhile. */
+export const phoneSeats = {
+  tick: (tripId, userId) => inTurn(`trip${tripId}`, async () => {
+    const t = await aboard(tripId), cur = t?.plan && t.rows.findLast((r) => r.user_id === userId);
+    if (!cur || cur.state === 'boarded' || await mark(t, cur, { state: 'boarded' })) return null;
+    return cur.boarded_at;
+  }),
+  untick: (tripId, userId, at) => inTurn(`trip${tripId}`, async () => {
+    const t = await aboard(tripId), cur = t?.plan && t.rows.find((r) => r.user_id === userId && r.state === 'boarded' && r.boarded_at === at);
+    if (cur) await mark(t, cur, { state: 'reserved' });
+  }),
 };
 transportApi.patch('/trips/:id/seats/:booking', anyUser, markBooking);
 transportApi.delete('/trips/:id/seats/:booking', anyUser, (req, res) => inTrip(req, res, async (t) => {

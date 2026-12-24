@@ -186,6 +186,26 @@ test('seats: book, board, move, absent, people without a booking', async () => {
   assert.equal((await trip({ route_id: S.route, driver_id: U.driver1, bus_id: bus.small, seats: 5 })).status, 400, 'one seat is out of service');
 });
 
+test('the phone of a rider on the bus ticks their seat; the driver has the last word', async () => {
+  const { id } = (await trip({ route_id: S.route, driver_id: U.driver1, bus_id: bus.small, seats: 4 })).data;
+  const seat = async (name) => { const m = await ok('GET', `/trips/${id}/seats`, T.driver1); return [...m.seats.map((s) => s.booking), ...m.absent].find((b) => b?.name.startsWith(name)); };
+  await ok('POST', `/trips/${id}/seat`, T.rider2, { seat: '1B' });
+  await ok('POST', '/driver/live', T.driver1, { sentAt: Date.now(), fix: { trip: id, ...A, lng: 90.30, ts: Date.now(), speed: 0, accuracy: 5 } });
+  const here = { busId: bus.small, lat: A.lat, lng: A.lng, accuracy: 5 }, { s, heard } = await listen(T.driver1);
+  await ok('POST', '/here/board', T.rider2, { busId: bus.small }); assert.equal((await seat('rider2')).state, 'reserved', 'no place, no proof');
+  await ok('POST', '/here/board', T.rider2, here); assert.equal((await seat('rider2')).state, 'boarded');
+  await wait(100); assert.ok(heard.some(([, d]) => JSON.stringify(d).includes(`"rev"`)), 'the open page of the driver hears of it'); s.close();
+  await ok('POST', '/here/missed', T.rider2); assert.equal((await seat('rider2')).state, 'reserved', 'not on it after all');
+  await ok('POST', '/here/board', T.rider2, here); const b = await seat('rider2'); assert.equal(b.state, 'boarded');
+  await ok('PATCH', `/trips/${id}/seats/${b.id}`, T.driver1, { state: 'absent' });
+  await ok('POST', '/here/board', T.rider2, here); assert.equal((await seat('rider2')).state, 'absent', 'the driver said so after the tick');
+  await ok('POST', '/here/missed', T.rider2); assert.equal((await seat('rider2')).state, 'absent');
+  await ok('POST', '/here/board', T.rider, here); assert.equal((await ok('GET', `/trips/${id}/seats`, T.driver1)).boarded, 0, 'without a booking there is nothing to tick');
+  await ok('POST', `/trips/${id}/seat`, T.rider, { seat: '1C' }); assert.equal((await ok('GET', `/trips/${id}/seats`, T.driver1)).boarded, 1, 'who books on the bus sits already');
+  for (const t of [T.rider, T.rider2]) await ok('DELETE', '/here', t);
+  await end(id);
+});
+
 test('a seat that breaks on the way is not free', async () => {
   await ok('PUT', `/admin/buses/${bus.small}/seats-out`, T.boss, { seats: [] });
   const { id } = (await trip({ route_id: S.route, driver_id: U.driver1, bus_id: bus.small })).data;

@@ -20,6 +20,7 @@ const QUIET_MS = 3 * 60_000;           // no place for this long: the phone is o
 const OLD_MS = 10_000;                 // a bus that was last heard of this long ago is somewhere else by now
 const RIDE_QUIET_MS = 60 * 60_000;     // on a bus the phone is often in a pocket: that is no reason to be off it
 const TOO_FAR_M = 700;                 // "I am on this bus" from here cannot be true
+const UNDO_MS = 3 * 60_000;            // off the bus this soon after the seat list was ticked: they never rode with it
 export const MISSED_MS = 5 * 60_000;   // after "I am not on this bus", that bus does not count this person for this long
 
 const riders = new Map(); // user id -> record
@@ -45,6 +46,10 @@ const rideable = (b) => b && b.online && b.trip && b.lat != null && b.lng != nul
 const slack = (b, now) => Math.min(100, Math.min(b.speed ?? 0, 30) * Math.min(Math.max(0, now - (b.ts ?? now)) / 1000, 6));
 const place = ({ lat, lng }) => ({ lat, lng });
 
+/** Beside this bus right now, as far as two places can say. */
+const isBeside = (fix, b, now) => rideable(b) && now - (b.ts ?? now) <= OLD_MS && !(fix.accuracy > ROUGH_M)
+  && haversine(fix, b) <= RANGE_M + KEEP_M + Math.min((fix.accuracy ?? 0) / 2, 15) + slack(b, now);
+
 /** Which bus this person is on by now, or null. Remembers in `r.beside` how long each bus has been beside them. */
 function boarding(r, fix, buses, now) {
   if (fix.accuracy > ROUGH_M) return null;
@@ -64,11 +69,16 @@ function boarding(r, fix, buses, now) {
   return (driven && ms >= MOVING_MS) || ms >= STILL_MS ? { bus: best.bus, sure: driven } : null;
 }
 /** `sure`: it is certain, so there is nothing to take back. `had`: what they were doing before. */
-function board(r, bus, sure, now) {
+function board(r, bus, sure, now, fix) {
   const stopId = waitingAt(r.id);
-  Object.assign(r, { state: 'onboard', busId: bus.busId, tripId: bus.trip.id, sure, had: { wants: r.wants, stopId }, from: place(bus), beside: null, far: null, since: now, wants: false });
+  Object.assign(r, { state: 'onboard', busId: bus.busId, tripId: bus.trip.id, sure, had: { wants: r.wants, stopId }, from: place(bus), me: fix && place(fix), proven: !!fix && isBeside(fix, bus, now), beside: null, far: null, since: now, wants: false });
   setWaiting(r.id, null); // served: not waiting at any stop any more
 }
+/** Off the bus so soon after the tick: the seat list has to be told. */
+const takeBack = (r, now) => {
+  if (r.told?.tripId !== r.tripId || !r.told.mark || now - r.told.at > UNDO_MS) return;
+  r.undo = r.told; r.told = null;
+};
 const off = (r, now, wants = false) => Object.assign(r, { state: 'waiting', busId: null, tripId: null, beside: null, far: null, since: now, wants });
 
 function riding(r, fix, buses, now) {
@@ -76,7 +86,12 @@ function riding(r, fix, buses, now) {
   if (bus?.trip?.id !== r.tripId) return off(r, now); // the trip is over
   if (!rideable(bus) || now - (bus.ts ?? now) > OLD_MS || fix.accuracy > ROUGH_M) return r; // no signal of one of the two says nothing
   const gone = haversine(fix, bus) > LEAVE_M + slack(bus, now), drove = haversine(r.from, bus) >= DRIVEN_M;
-  if (!gone) { r.far = null; if (drove) r.sure = true; return r; }
+  if (!gone) {
+    r.far = null;
+    if (drove && r.me && haversine(r.me, fix) >= DRIVEN_M) r.sure = true; // both went: somebody who stays at the stop is still near while the bus pulls out
+    if (isBeside(fix, bus, now)) r.proven = true;
+    return r;
+  }
   r.far ??= { since: now, n: 0 };
   r.far.n++;
   if (!r.sure && drove && r.far.n > 1) { // it left without them: as if nothing had been said
@@ -85,7 +100,9 @@ function riding(r, fix, buses, now) {
     if (stopId != null) setWaiting(r.id, stopId, r.orgId);
     return r;
   }
-  return now - r.far.since >= LEAVE_MS ? off(r, now) : r;
+  if (now - r.far.since < LEAVE_MS) return r;
+  takeBack(r, now);
+  return off(r, now);
 }
 
 function recordOf(user, now) {
@@ -111,7 +128,7 @@ export function update(user, fix, buses, now = Date.now()) {
   const old = riders.get(user.id), wasState = old?.state, wasWants = old?.wants, r = recordOf(user, now);
   r.lat = fix.lat; r.lng = fix.lng;
   if (r.state === 'onboard') riding(r, fix, buses, now);
-  else { const on = boarding(r, fix, buses, now); if (on) board(r, on.bus, on.sure, now); }
+  else { const on = boarding(r, fix, buses, now); if (on) board(r, on.bus, on.sure, now, fix); }
   if (r.state !== wasState || (r.state === 'waiting' && r.wants !== wasWants)) listener(r.orgId);
   return answer(r, buses);
 }
@@ -124,7 +141,7 @@ export function boardByHand(user, busId, fix, buses, now = Date.now()) {
   const r = recordOf(user, now);
   if (fix) { r.lat = fix.lat; r.lng = fix.lng; }
   r.missed = null;
-  board(r, bus, true, now);
+  board(r, bus, true, now, fix);
   listener(r.orgId);
   return answer(r, buses);
 }
@@ -134,9 +151,29 @@ export function missed(userId, now = Date.now()) {
   const r = riders.get(userId);
   if (!r || r.state !== 'onboard') return false;
   r.missed = { busId: r.busId, until: now + MISSED_MS };
+  takeBack(r, now);
   off(r, now);
   listener(r.orgId);
   return true;
+}
+
+/** Certainly on this trip: sure of it, and their place was beside the bus. Only then is a seat ticked: a tick that is missing costs the driver one tap, a wrong one leaves somebody behind. */
+export const provenOn = (userId, tripId) => { const r = riders.get(userId); return r?.state === 'onboard' && r.sure && r.proven && r.tripId === tripId; };
+/**
+ * Brings the seat list up to what is known of this person. `seats`: tick(tripId, userId) gives back a mark or null, untick(tripId, userId, mark).
+ * A trip is ticked once: what the driver changes after that stays.
+ */
+export async function tellSeats(userId, seats, now = Date.now()) {
+  const r = riders.get(userId);
+  if (!r) return;
+  if (r.undo) {
+    const u = r.undo;
+    r.undo = null;
+    await seats.untick(u.tripId, userId, u.mark).catch((e) => { r.undo = u; throw e; }); // the next place tries again
+  }
+  if (!provenOn(userId, r.tripId) || r.told?.tripId === r.tripId) return;
+  const told = r.told = { tripId: r.tripId, at: now, mark: null };
+  await seats.tick(told.tripId, userId).then((mark) => { told.mark = mark; }, (e) => { if (r.told === told) r.told = null; throw e; });
 }
 
 export function remove(userId) {
