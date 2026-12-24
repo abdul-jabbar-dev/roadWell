@@ -75,6 +75,8 @@ export async function token() {
   return session?.token ?? null;
 }
 
+/** Where links in emails lead: the address the server names (PUBLIC_URL), else the server's own. */
+const backHere = () => `${config?.site || SERVER}/`;
 async function wakeUp() {
   const c = await ask(`${SERVER}/api/config`, { ms: WAKE_MS });
   if (c.status !== 200 || !c.data) throw new ApiError('No server', 0);
@@ -95,7 +97,7 @@ export async function login(email, password) {
 export async function register(name, email, password) {
   await wakeUp();
   if (config.auth === 'supabase') {
-    const d = await gate(`signup?redirect_to=${encodeURIComponent(`${SERVER}/`)}`, { email, password, data: { name } });
+    const d = await gate(`signup?redirect_to=${encodeURIComponent(backHere())}`, { email, password, data: { name } });
     if (!d.access_token) return false;
     await enter(lasting(d));
   } else {
@@ -119,7 +121,7 @@ async function enter(pass) {
 export async function forgotPassword(email) {
   config ??= (await ask(`${SERVER}/api/config`, { ms: WAKE_MS })).data;
   if (config?.auth !== 'supabase') throw new ApiError('Ask the office', 400, { key: 'forgotOffice' });
-  await gate(`recover?redirect_to=${encodeURIComponent(`${SERVER}/`)}`, { email });
+  await gate(`recover?redirect_to=${encodeURIComponent(backHere())}`, { email });
 }
 export const setPassword = async (password) => { await gate('user', { password }, { method: 'PUT', bearer: await token() }); };
 export async function logout() {
