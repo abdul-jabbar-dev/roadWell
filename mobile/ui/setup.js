@@ -24,7 +24,8 @@ jest.mock('expo-updates', () => ({ isEmbeddedLaunch: true, manifest: null, check
 jest.mock('@maplibre/maplibre-react-native', () => {
   const React = require('react'), { View } = require('react-native');
   const Box = ({ children }) => React.createElement(View, null, children);
-  return new Proxy({ __esModule: true }, { get: (o, k) => (k in o ? o[k] : k === 'default' ? Box : Box) });
+  const OfflineManager = { setMaximumAmbientCacheSize: async () => {}, clearAmbientCache: async () => {} };
+  return new Proxy({ __esModule: true, OfflineManager }, { get: (o, k) => (k in o ? o[k] : Box) });
 });
 global.fetch = (...a) => require('./server.js').answer(...a);
 // Signed in as a company admin of a pretend organization, before any part of the app is loaded.
