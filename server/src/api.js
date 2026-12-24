@@ -25,7 +25,7 @@ import { shared } from './answers.js';
 import { routeRules } from './rules.js';
 import { examine } from './checks.js';
 import { note, diff } from './activity.js';
-import { dutyNow, dutyOf, dutySchema } from './duty.js';
+import { dutyNow, dutyOf, dutySchema, openDuties } from './duty.js';
 import { pickBranch, accessSchema, badAccess, giveAccess } from './branches.js';
 
 export const api = express.Router();
@@ -418,10 +418,15 @@ api.patch('/admin/org', admin, async (req, res) => {
   const d = parse(z.object({ name: name80.min(2).optional(), new_code: z.literal(true).optional(), costs: z.boolean().optional(), secure_parcels: z.boolean().optional(), duty: dutySchema.optional() }), req.body, res);
   if (!d) return;
   const o = orgOf(req.user.orgId);
+  // Off while drivers are on duty would leave their duty open with nobody to end it: the office checks them out first.
+  if (d.duty && !d.duty.on && dutyOf(o.id).on) {
+    const open = await openDuties(o.id);
+    if (open.length) return res.status(409).json({ error: `${open.length === 1 ? `${open[0].name} is` : `${open.length} drivers are`} still on duty. Check them out first.`, code: 'duty_open' });
+  }
   await run('UPDATE organizations SET name = ?, join_code = ?, costs = ?, secure_parcels = ?, duty = ? WHERE id = ?', d.name ?? o.name, d.new_code ? newJoinCode() : o.join_code, bool(d.costs ?? o.costs), bool(d.secure_parcels ?? o.secure_parcels), d.duty ? JSON.stringify(d.duty) : o.duty, o.id);
   await loadOrgs();
   await changed(req);
-  const what = [await diff(o, { name: d.name ?? o.name, costs: d.costs, secure_parcels: d.secure_parcels }, { name: 'Name', costs: ['Costs and cash on delivery', 'yes'], secure_parcels: ['Code for new parcels', 'yes'] }), d.duty && `Driver duty: ${d.duty.on ? 'on' : 'off'}${d.duty.shifts.map((s) => `, ${s.name} ${s.from} to ${s.to}`).join('')}`, d.new_code && 'A new join code'].filter(Boolean).join('. ');
+  const what = [await diff(o, { name: d.name ?? o.name, costs: d.costs, secure_parcels: d.secure_parcels }, { name: 'Name', costs: ['Costs and cash on delivery', 'yes'], secure_parcels: ['Code for new parcels', 'yes'] }), d.duty && `Driver duty: ${d.duty.on ? 'on' : 'off'}${d.duty.shifts.map((s) => `, ${s.name} ${s.from} to ${s.to}`).join('')}${d.duty.checkout ? `, usual check-out ${d.duty.checkout.kind === 'time' ? d.duty.checkout.at : `after ${d.duty.checkout.hours} h`}` : ''}`, d.new_code && 'A new join code'].filter(Boolean).join('. ');
   if (what) await note(req.user, null, `Changed the organization. ${what}`);
   res.json({ ok: true });
 });

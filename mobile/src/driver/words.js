@@ -72,6 +72,7 @@ addWords({
   dutyOn: ['ডিউটি শুরু', 'On duty since', 'ड्यूटी शुरू'],
   dutySure: ['ডিউটি শেষ করবেন?', 'End your duty?', 'ड्यूटी ख़त्म करें?'],
   dutySureMore: ['আজকের কাজ শেষ হলে চেক আউট করুন।', 'Check out when your work of today is done.', 'आज का काम पूरा हो तो चेक आउट करें।'],
+  dutyWaiting: ['ইন্টারনেট নেই। ইন্টারনেট এলে নিজে থেকে পাঠানো হবে।', 'No internet. It is sent by itself when the internet is back.', 'इंटरनेट नहीं है। इंटरनेट आने पर अपने-आप भेजा जाएगा।'],
   dutyTrip: ['আগে ট্রিপ শেষ করুন, তারপর চেক আউট।', 'End your trip first, then check out.', 'पहले ट्रिप ख़त्म करें, फिर चेक आउट।'],
   dutyOver: ['ডিউটির সময় শেষ', 'Your shift is over', 'ड्यूटी का समय पूरा'],
   dutyOverMore: ['কাজ শেষ হলে অ্যাপে চেক আউট করুন।', 'Check out in the app when you are done.', 'काम पूरा हो तो ऐप में चेक आउट करें।'],

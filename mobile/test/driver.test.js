@@ -5,6 +5,7 @@ import { createUplink } from '../src/driver/uplink/index.js';
 import { createOutbox } from '../src/driver/uplink/outbox.js';
 import { due, packed } from '../src/driver/uplink/packets.js';
 import { createReceipts } from '../src/driver/uplink/receipts.js';
+import { createDutyQueue } from '../src/driver/dutyQueue.js';
 import { allWords, awayIn, dayIn, LANGS, numberIn, plainDigits, say, takaIn, timeIn, troubleOf, wordsOf } from '../src/driver/words.js';
 import { byPhone, byStop, counted, marked, seated, sortParcels } from '../src/driver/sums.js';
 
@@ -149,4 +150,22 @@ test('when the phone clock is set back, the trip goes on and positions are sent 
   assert.ok(back.fix && back.clock, 'not "old" for ever');
   assert.ok(f.take(at({ ts: 12_000, lat: 23.8002 })).fix);
   assert.equal(due(back.fix, first), true);
+});
+test('a check-in without the internet waits with its own time, and goes when it can', async () => {
+  let kept = null, net = false, sent = [], clock = 1_000;
+  const make = () => createDutyQueue({ load: () => kept, save: (v) => { kept = v; }, now: () => clock, send: async (at) => { if (!net) throw Object.assign(new Error('No internet'), { status: 0 }); sent.push(at); } });
+  let q = make();
+  assert.equal(await q.checkIn(), 'waiting');
+  assert.deepEqual(kept, { at: 1_000 });
+  clock = 5_000; assert.equal(await q.checkIn(), 'waiting', 'pressed again: still the first time');
+  q = make(); assert.equal(q.get(), 1_000, 'kept when the app closes');
+  assert.equal(await q.flush(), null);
+  net = true;
+  const [a, b] = await Promise.all([q.flush(), q.flush()]);
+  assert.deepEqual([a, b, sent, q.get(), kept], ['sent', 'sent', [1_000], null, null], 'sent once');
+  assert.equal(await q.checkIn(), 'sent');
+  // The server says no: nothing waits any more, and the driver hears why.
+  q = createDutyQueue({ load: () => null, save: () => {}, send: async () => { throw Object.assign(new Error('Your office does not use this'), { status: 409 }); } });
+  await assert.rejects(q.checkIn(), /does not use/);
+  assert.equal(q.get(), null);
 });
