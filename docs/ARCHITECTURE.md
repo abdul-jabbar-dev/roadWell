@@ -319,7 +319,7 @@ The work grows with vehicles x viewers inside one customer, so many small custom
 | The same: a driver's position is confirmed after, p50 / max | 5.0 / 23.5 s | 0.01 / 5.2 s |
 | The server ends without a word: everybody is back after | 16.6 s | 15.6 s |
 
-What keeps it there: the web app is zipped while it is built, not by the server; live messages are zipped once for all; pictures that come, papers that come and files that go have 24 MB of memory each, and the next ones wait up to 20 seconds (`room` in `files.js`); the server is started without npm. 50 vehicles with 300 riders used about half of the core. With more, take a plan with more core before one with more memory.
+What keeps it there: the web app is zipped while it is built, not by the server; live messages are zipped once for all; pictures that come, papers that come and files that go have 24 MB of memory each, and the next ones wait up to 20 seconds (`room` in `files.js`). npm, which starts the server, stays beside it with about 50 MB; the numbers above are without it. 50 vehicles with 300 riders used about half of the core. With more, take a plan with more core before one with more memory.
 
 The estimate below was made before the measurement, from assumptions.
 
