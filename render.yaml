@@ -1,0 +1,25 @@
+# Runs the server and the web app together on Render: https://render.com/docs/blueprint-spec
+# Values with "sync: false" are secret. Render asks for them once, when the service is made. Never write them here.
+services:
+  - type: web
+    name: routewell
+    runtime: node
+    plan: free
+    region: frankfurt # near the database, which is in London
+    buildCommand: npm ci --include=dev --prefix web && npm run build --prefix web && npm ci --prefix server
+    startCommand: cd server && npm run db:setup && npm start
+    healthCheckPath: /readyz
+    envVars:
+      - key: NODE_VERSION
+        value: 22.24.0
+      - key: TZ
+        value: Asia/Dhaka
+      # These two are public by design: every browser gets them from /api/config.
+      - key: SUPABASE_URL
+        value: https://dkxnifilsncpudzmyzyn.supabase.co
+      - key: SUPABASE_PUBLISHABLE_KEY
+        value: sb_publishable_W5_Ae05gEB8KEVKkJQRIQQ_zFe5YWVz
+      - key: DATABASE_URL
+        sync: false
+      - key: SUPABASE_SECRET_KEY
+        sync: false
