@@ -118,3 +118,6 @@ export function remindAt(eta, walk, now = Date.now()) {
   const at = now + (eta - walk * 60 - 60) * 1000;
   return at > now + 10_000 ? at : null;
 }
+
+/** Is a running bus so near that I may be getting on it? Wide on purpose: the server is the one that decides. */
+export const besideBus = (at, buses) => at.accuracy <= 60 && buses.some((b) => metres(at, b) < 60 + Math.min(b.speed ?? 0, 30) * 4);

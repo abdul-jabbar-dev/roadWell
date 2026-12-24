@@ -1,12 +1,13 @@
 // One vehicle on its way. Closed: which one, where to, when it is at my stop, and is there room. Open: everything else.
 import { memo, useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { Btn, Card, Hint, Icon, Pill, T, useWords } from '../common/ui.jsx';
+import { Btn, Card, Hint, Icon, Pill, T, Trouble, useWords } from '../common/ui.jsx';
 import { useColors } from '../common/look.js';
 import { ServerPicture } from '../common/photo.jsx';
 import { Call, Dot, Stops } from '../common/trips.jsx';
 import { useGet, usual } from '../common/live.js';
 import { goTo } from './live.js';
+import { board, useWaiting } from './waiting.js';
 import MySeat from './MySeat.jsx';
 
 export const until = (t, seconds) => (seconds < 60 ? t.arriving : t.span(seconds * 1000));
@@ -43,7 +44,7 @@ export default memo(function BusCard({ b, line, ids, stopId, star }) {
   );
 });
 function Open({ b, line, way, end, stops, ids }) {
-  const t = useWords(), { trip } = b, photo = useGet('/files?kind=bus').data?.find((f) => f.ownerId === b.busId);
+  const t = useWords(), { trip } = b, { ride, busy, error } = useWaiting(), photo = useGet('/files?kind=bus').data?.find((f) => f.ownerId === b.busId);
   const facts = [[null, b.plate], [null, way], [null, trip.type === 'charter' ? t.whole : null], [null, trip.type === 'mixed' ? t.hasParcels : null], [t.free, trip.seats && `${t.n(trip.seats.free)} / ${t.n(trip.seats.offered)}`], [Date.now() < trip.startAt ? t.leaves : t.started, t.at(trip.startAt)], [t.arrives, end && t.at(end)]].filter(([, v]) => v);
   return (
     <>
@@ -53,6 +54,8 @@ function Open({ b, line, way, end, stops, ids }) {
       <Stops list={stops} passed={b.passed} mine={ids} />
       <Call name={trip.driverName} phone={trip.driverPhone} />
       {!trip.driverPhone && trip.driverName ? <Hint>{t.driver}: {trip.driverName}</Hint> : null}
+      {!b.waiting && ride?.busId !== b.busId && <Btn small kind="plain" icon="check" busy={busy} label={t.gotOnThis} onPress={() => board(b)} />}
+      <Trouble text={error} />
       {b.lat != null && <Btn small kind="plain" icon="map-outline" label={t.showMap} onPress={() => goTo('map', { focus: { trip: trip.id, bus: b.busId } })} />}
     </>
   );

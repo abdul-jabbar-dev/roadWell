@@ -1,7 +1,7 @@
 // The rider's side: what is near, which bus, and when to go. All without a phone.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { advice, around, look, plannedAt, remindAt, samePlace, walkMinutes } from '../src/rider/pick.js';
+import { advice, around, besideBus, look, plannedAt, remindAt, samePlace, walkMinutes } from '../src/rider/pick.js';
 import { linesOf } from '../src/common/line.js';
 import { allWords, LANGS } from '../src/rider/words.js';
 
@@ -61,4 +61,8 @@ test('a trip that has ended since the timetable came is not the next one', async
   const { withEnded } = await import('../src/common/ended.js');
   const trips = [trip(), trip({ id: 51 })]; assert.equal(withEnded(trips, []), trips); assert.equal(withEnded(trips, [99]), trips); assert.equal(withEnded(undefined, [50]), undefined);
   assert.equal(plannedAt(withEnded(trips, [50, 51]), new Set([2]), {}, 0), null); assert.equal(plannedAt(withEnded(trips, [50]), new Set([2]), {}, 0).at, 1_600_000);
+});
+test('the phone only tells the server its place beside a bus: wide for a fast one, never from a rough place', () => {
+  const me = { ...at(23.8), accuracy: 10 }, b = (m, speed) => ({ lat: 23.8 + m / 111_320, lng: 90.4, speed });
+  assert.ok(besideBus(me, [b(50)])); assert.ok(!besideBus(me, [b(90)])); assert.ok(besideBus(me, [b(110, 15)])); assert.ok(!besideBus({ ...me, accuracy: 100 }, [b(5)])); assert.ok(!besideBus(me, []));
 });

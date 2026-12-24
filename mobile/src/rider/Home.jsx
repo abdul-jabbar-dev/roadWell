@@ -5,6 +5,7 @@ import { Btn, Card, Empty, Head, Hint, Icon, Page, Pill, Row, Rows, Sheet, T, Tr
 import { useColors } from '../common/look.js';
 import { openSettings, usePull } from '../common/person.jsx';
 import { setPref, usePref } from '../common/prefs.js';
+import { metres } from '../common/line.js';
 import { useShown } from '../common/Shell.jsx';
 import { Dot, Notice } from '../common/trips.jsx';
 import { reloadMe, useLive } from '../common/live.js';
@@ -13,7 +14,7 @@ import { alertOff, alertOn, mayTell } from './alerts.js';
 import { advice, walkMinutes, WALKED_M } from './pick.js';
 import { find, forgetHere, hereNow, useHere } from './here.js';
 import { chooseRoute, goTo, nav, useLook } from './live.js';
-import { notOn, useWaiting, wait } from './waiting.js';
+import { board, calm, notOn, useWaiting, wait } from './waiting.js';
 import BusCard, { REPORT, until } from './BusCard.jsx';
 import Picker from './Picker.jsx';
 
@@ -26,8 +27,9 @@ export default function Home() {
   return (
     <Page title={t.tabHome} refresh={pull} right={<Pill tone={linked ? 'ok' : 'warn'}>{linked ? t.live : online ? t.linking : t.noNet}</Pill>}>
       {expired && <Trouble text="expired" />}
-      {ride && <Ride ride={ride} />}
+      {ride && <Ride ride={ride} bus={v.list.find((b) => b.busId === ride.busId)} />}
       {v.stop ? <StopCard v={v} onChange={() => setSheet('stop')} onWalk={() => setSheet('walk')} /> : <Begin v={v} here={here} onChoose={() => setSheet('stop')} />}
+      {!ride && trips.some(underWay) && <Btn small kind="plain" icon="bus-side" label={t.gotOn} onPress={() => { calm(); setSheet('bus'); }} />}
       {notice && <Pressable accessibilityRole="button" onPress={() => goTo('plan')}><Notice n={notice} /></Pressable>}
 
       {(v.near.length > 0 || v.stop) && <Near v={v} here={here} list={near} />}
@@ -41,6 +43,7 @@ export default function Home() {
       {v.routes?.length === 0 && <Card><Empty icon="routes" title={t.noRoutes} /></Card>}
 
       {['stop', 'route'].includes(sheet) && <Picker only={sheet === 'route'} v={v} onClose={() => setSheet(null)} />}
+      {sheet === 'bus' && <WhichBus v={v} buses={trips.filter(underWay)} onClose={() => { calm(); setSheet(null); }} />}
       {sheet === 'walk' && <Walk onClose={() => setSheet(null)} />}
     </Page>
   );
@@ -94,15 +97,27 @@ function StopCard({ v, onChange, onWalk }) {
         <Row icon={alert ? 'bell-ring' : 'bell-outline'} title={t.alert} sub={alert ? (mute ? t.alertDenied : t.alertMore) : null} onPress={alert && mute ? openSettings : undefined} chevron={false} right={<Switch accessibilityLabel={t.alert} value={alert} onValueChange={flip} trackColor={{ true: c.brand, false: c.line }} thumbColor="#fff" />} />
       </View>
       {waits ? <View style={{ gap: 8 }}><View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, justifyContent: 'center' }}><Icon name="check-circle" c="okFg" /><T w={600} c="okFg">{t.waitOn}</T></View><Btn small kind="plain" busy={w.busy} label={t.waitOff} onPress={() => wait(null)} /></View>
-        : <Btn icon="hand-back-left-outline" busy={w.busy} label={t.waitHere} onPress={() => wait(stop.id)} />}
+        : !w.ride && <Btn icon="hand-back-left-outline" busy={w.busy} label={t.waitHere} onPress={() => wait(stop.id)} />}
       <Trouble text={w.error} />
       {count > 0 && <Hint center>{t.n(count)} {t.waitingHere}</Hint>}
     </Card>
   );
 }
-function Ride({ ride }) {
-  const t = useWords(), busy = useWaiting((s) => s.busy);
-  return <Card style={{ flexDirection: 'row', alignItems: 'center' }}><Icon name="bus-side" size={30} c="okFg" /><View style={{ flex: 1 }}><T w={800} c="okFg">{t.onBus}</T><T>{ride.busName}</T></View><Btn small kind="plain" busy={busy} label={t.notOn} onPress={notOn} style={{ maxWidth: '45%' }} /></Card>;
+const underWay = (b) => b.trip && !b.waiting;
+/** Said by hand. The nearest one is on top, for most often it is that one. */
+function WhichBus({ v, buses, onClose }) {
+  const t = useWords(), { busy, error } = useWaiting(), far = (b) => (v.here && b.lat != null ? metres(v.here, b) : Infinity);
+  const list = buses.map((b) => [far(b), b]).sort(([a, x], [b, y]) => (a === b ? x.name.localeCompare(y.name) : a - b));
+  return <Sheet title={t.whichBus} lead={t.autoOn} busy={busy} onClose={onClose}><Trouble text={error} /><Rows>{list.map(([m, b], i) => <Row key={b.busId} first={!i} icon="bus-side" title={b.name} sub={v.lineOf(b)?.name} right={m < Infinity ? t.far(m) : ''} chevron={false} onPress={() => !busy && board(b).then((ok) => ok && onClose())} />)}</Rows></Sheet>;
+}
+function Ride({ ride, bus }) {
+  const t = useWords(), busy = useWaiting((s) => s.busy), next = bus?.online ? bus.etas?.[0] : null;
+  return (
+    <Card>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}><Icon name="bus-side" size={30} c="okFg" /><View style={{ flex: 1 }}><T size={18} w={800} c="okFg">{t.onBus}</T><T>{ride.busName}</T>{next && <Hint>{t.next}: {next.name}{next.seconds != null ? `, ${until(t, next.seconds)}` : ''}</Hint>}</View></View>
+      <Btn small kind="plain" busy={busy} label={t.notOn} onPress={notOn} />
+    </Card>
+  );
 }
 function Walk({ onClose }) {
   const t = useWords(), walk = usePref('walk') ?? 5;

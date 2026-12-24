@@ -86,7 +86,12 @@ addWords({
   waitOn: ['ড্রাইভার জানে আপনি আছেন', 'The driver knows you are here', 'ड्राइवर को पता है आप यहाँ हैं'],
   waitOff: ['আর দাঁড়িয়ে নেই', 'I am not waiting any more', 'अब इंतज़ार नहीं'],
   onBus: ['আপনি বাসে উঠেছেন', 'You are on the bus', 'आप बस में हैं'],
-  notOn: ['আমি এই বাসে নেই', 'I am not on this bus', 'मैं इस बस में नहीं'],
+  notOn: ['নেমেছি / এই বাসে নেই', 'Got off, or not on it', 'उतर गया / इस बस में नहीं'],
+  gotOn: ['আমি বাসে উঠেছি', 'I am on a bus', 'मैं बस में हूँ'],
+  gotOnThis: ['আমি এই বাসে উঠেছি', 'I am on this bus', 'मैं इस बस में हूँ'],
+  whichBus: ['কোন বাসে উঠেছেন?', 'Which bus are you on?', 'आप किस बस में हैं?'],
+  autoOn: ['লোকেশন চালু আর অ্যাপ খোলা থাকলে নিজে থেকেই ধরা পড়ে, আধা থেকে এক মিনিটে।', 'With the location on and the app open it is noticed by itself, in half a minute to a minute.', 'लोकेशन चालू और ऐप खुला हो तो आधे से एक मिनट में अपने आप पता चलता है।'],
+  notThere: ['আপনি এই বাসের কাছে নেই, বা ট্রিপ শেষ।', 'You are not near this bus, or its trip is over.', 'आप इस बस के पास नहीं हैं, या ट्रिप ख़त्म है।'],
 
   // near me
   nearMe: ['আপনার কাছে', 'Near you', 'आपके पास'],
@@ -141,7 +146,7 @@ addWords({
   idTaken: ['এই আইডি অন্য কেউ নিয়েছে। অফিসে জানান।', 'Another account already has this ID. Tell the office.', 'यह आईडी किसी और के पास है। ऑफ़िस को बताएँ।'],
   add: ['যোগ করুন', 'Add', 'जोड़ें'],
   location: ['লোকেশন', 'Location', 'लोकेशन'],
-  locationMore: ['শুধু এই ফোনে থাকে। “দাঁড়িয়ে আছি” চাপলে তবেই যায়।', 'It stays on this phone. It is sent only while you are waiting for a bus.', 'सिर्फ़ इस फ़ोन में रहती है। “इंतज़ार” दबाने पर ही जाती है।'],
+  locationMore: ['শুধু এই ফোনে থাকে। বাসের জন্য দাঁড়ালে, বাসের পাশে বা বাসে থাকলে তবেই যায়।', 'It stays on this phone. It is sent only while you wait for a bus, are beside one or on it.', 'सिर्फ़ इस फ़ोन में रहती है। बस का इंतज़ार करते, उसके पास या उसमें हों तभी जाती है।'],
   on: ['চালু', 'On', 'चालू'],
   off: ['বন্ধ', 'Off', 'बंद'],
 });

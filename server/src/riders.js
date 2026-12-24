@@ -1,20 +1,25 @@
-// "I am waiting here" and automatic boarding. Live only: kept in memory, never in the database.
+// "I am waiting here" and who is on which bus. Live only: kept in memory, never in the database.
 //
-// A rider who taps "I'm waiting here" sends a position every few seconds. If that position stays within
-// 100 ft (30.48 m) of a running bus for 10 seconds, the rider is counted as ON THE BUS and is no longer
-// "waiting". Nobody has to press a button. A phone may also send its position WITHOUT saying "I'm waiting"
-// (`wants: false`): nobody sees that person until they are on a bus, then they show as on that bus, like everyone else.
-// Whoever boards is no longer "waiting" anywhere. When the rider drifts away from the bus (or the trip ends,
-// or the phone goes quiet) the rider is removed again.
+// Nobody has to press a button to be on a bus. A phone that is beside a running bus sends its place every few seconds:
+//   - both drive the same way together:  on the bus after 30 seconds. Somebody who stays at the stop cannot do that.
+//   - both stand still beside each other: on the bus after a minute, but not sure yet. If the bus then leaves without them,
+//     it is taken back at once and they wait again as before.
+//   - two buses beside each other: nothing is decided until one of them is clearly the closer one.
+// One bad reading changes nothing, and a rough one does not count. "I am on this bus" by hand is always possible.
+// A phone may send its place WITHOUT saying "I am waiting" (`wants: false`): nobody sees that person until they are on a bus.
 import { haversine } from './geo.js';
-import { setWaiting } from './waiting.js';
+import { setWaiting, waitingAt } from './waiting.js';
 
-const BOARD_RADIUS_M = 30.48;   // 100 ft
-const BOARD_AFTER_MS = 10_000;  // stay this close for this long -> on the bus
-const LEAVE_RADIUS_M = 100;     // clearly away from the bus it was on ...
-const LEAVE_AFTER_MS = 30_000;  // ... for this long -> got off
-const QUIET_MS = 3 * 60_000;
-export const MISSED_MS = 5 * 60_000;  // after "I missed this bus", that bus does not count this person for this long    // no position for this long: the phone is off or the app closed
+const RANGE_M = 30, KEEP_M = 15;       // as far as a bus is long, and both places are a little wrong; who is in range may be a bit further
+const ROUGH_M = 60;                    // a place that is worse than this says nothing about one bus
+const DRIVEN_M = 80;                   // both went this far together: that is not somebody beside the road
+const MOVING_MS = 30_000, STILL_MS = 60_000;
+const READINGS = 4, GAP_MS = 20_000;   // so many places in that time, and no longer pause between them
+const LEAVE_M = 100, LEAVE_MS = 30_000; // so far from the bus for so long: got off
+const QUIET_MS = 3 * 60_000;           // no place for this long: the phone is off or the app closed
+const RIDE_QUIET_MS = 60 * 60_000;     // on a bus the phone is often in a pocket: that is no reason to be off it
+const TOO_FAR_M = 700;                 // "I am on this bus" from here cannot be true
+export const MISSED_MS = 5 * 60_000;   // after "I am not on this bus", that bus does not count this person for this long
 
 const riders = new Map(); // user id -> record
 let listener = () => {};
@@ -35,59 +40,100 @@ function cleanProfile(raw = {}, fallbackName = '') {
 /** A bus a person could be on: running a trip and sending its position. */
 const rideable = (b) => b && b.online && b.trip && b.lat != null && b.lng != null;
 
-const nearest = (fix, buses) => {
-  let best = null;
-  for (const b of buses.filter(rideable)) {
-    const dist = haversine(fix, b);
-    if (!best || dist < best.dist) best = { bus: b, dist };
-  }
-  return best;
-};
+/** The last place of a bus is some seconds old, and it has driven on since. */
+const slack = (b, now) => Math.min(100, Math.min(b.speed ?? 0, 30) * Math.min(Math.max(0, now - (b.ts ?? now)) / 1000, 6));
+const place = ({ lat, lng }) => ({ lat, lng });
 
-/**
- * The rider sent a position. `buses` are the current bus views.
- * Returns { state: 'waiting' | 'onboard', busId, busName }.
- */
-export function update(user, fix, buses, now = Date.now()) {
+/** Which bus this person is on by now, or null. Remembers in `r.beside` how long each bus has been beside them. */
+function boarding(r, fix, buses, now) {
+  if (fix.accuracy > ROUGH_M) return null;
+  const range = RANGE_M + Math.min((fix.accuracy ?? 0) / 2, 15), all = r.beside ??= new Map();
+  for (const b of buses.filter(rideable)) {
+    let c = all.get(b.busId);
+    if (c && now - c.at > GAP_MS) { all.delete(b.busId); c = null; }
+    if (r.missed && now < r.missed.until && b.busId === r.missed.busId) continue; // they said they are not on it
+    const dist = haversine(fix, b);
+    if (dist > range + slack(b, now) + (c ? KEEP_M : 0)) { if (c && ++c.out > 1) all.delete(b.busId); continue; }
+    if (!c) all.set(b.busId, c = { since: now, n: 0, sum: 0, me: place(fix), it: place(b) });
+    Object.assign(c, { bus: b, at: now, n: c.n + 1, sum: c.sum + dist, out: 0 });
+  }
+  const close = [...all.values()].filter((c) => c.at === now).sort((a, b) => a.sum / a.n - b.sum / b.n), [best, other] = close;
+  if (!best || best.n < READINGS || (other && best.sum / best.n > 0.6 * (other.sum / other.n))) return null;
+  const driven = Math.min(haversine(best.me, fix), haversine(best.it, best.bus)) >= DRIVEN_M, ms = now - best.since;
+  return (driven && ms >= MOVING_MS) || ms >= STILL_MS ? { bus: best.bus, sure: driven } : null;
+}
+/** `sure`: it is certain, so there is nothing to take back. `had`: what they were doing before. */
+function board(r, bus, sure, now) {
+  const stopId = waitingAt(r.id);
+  Object.assign(r, { state: 'onboard', busId: bus.busId, tripId: bus.trip.id, sure, had: { wants: r.wants, stopId }, from: place(bus), beside: null, far: null, since: now, wants: false });
+  setWaiting(r.id, null); // served: not waiting at any stop any more
+}
+const off = (r, now, wants = false) => Object.assign(r, { state: 'waiting', busId: null, tripId: null, beside: null, far: null, since: now, wants });
+
+function riding(r, fix, buses, now) {
+  const bus = buses.find((b) => b.busId === r.busId);
+  if (bus?.trip?.id !== r.tripId) return off(r, now); // the trip is over
+  if (!rideable(bus) || fix.accuracy > ROUGH_M) return r; // no signal of one of the two says nothing
+  const gone = haversine(fix, bus) > LEAVE_M + slack(bus, now), drove = haversine(r.from, bus) >= DRIVEN_M;
+  if (!gone) { r.far = null; if (drove) r.sure = true; return r; }
+  r.far ??= { since: now, n: 0 };
+  r.far.n++;
+  if (!r.sure && drove && r.far.n > 1) { // it left without them: as if nothing had been said
+    const { wants, stopId } = r.had;
+    off(r, now, wants);
+    if (stopId != null) setWaiting(r.id, stopId, r.orgId);
+    return r;
+  }
+  return now - r.far.since >= LEAVE_MS ? off(r, now) : r;
+}
+
+function recordOf(user, now) {
   let r = riders.get(user.id);
-  const wasState = r?.state, wasWants = r?.wants;
   if (!r) {
-    r = { id: user.id, orgId: user.orgId, branchId: user.branchId ?? null, ...cleanProfile(user.profile, user.name), email: user.email ?? null, state: 'waiting', wants: user.wants !== false, busId: null, since: now, near: null, far: null };
+    r = { id: user.id, orgId: user.orgId, branchId: user.branchId ?? null, ...cleanProfile(user.profile, user.name), email: user.email ?? null, state: 'waiting', wants: user.wants !== false, busId: null, since: now, beside: null, far: null };
     riders.set(user.id, r);
   } else {
     Object.assign(r, cleanProfile(user.profile, r.name));
     if (user.email) r.email = user.email;
     if (r.state === 'waiting') r.wants = user.wants !== false; // the phone says; once on a bus it is no longer waiting
   }
-  r.lat = fix.lat; r.lng = fix.lng; r.at = now;
+  r.at = now;
+  return r;
+}
+const answer = (r, buses) => ({ state: r.state, busId: r.busId, tripId: r.tripId ?? null, busName: r.busId != null ? buses.find((b) => b.busId === r.busId)?.name ?? null : null, sure: r.state === 'onboard' && r.sure });
 
-  const near = nearest(fix, buses);
-  if (r.state === 'waiting') {
-    const skipped = r.missed && now < r.missed.until && near?.bus.busId === r.missed.busId; // they said they are not on it
-    if (near && near.dist <= BOARD_RADIUS_M && !skipped) {
-      if (r.near?.busId !== near.bus.busId) r.near = { busId: near.bus.busId, since: now };
-      if (now - r.near.since >= BOARD_AFTER_MS) { r.state = 'onboard'; r.busId = near.bus.busId; r.near = null; r.far = null; r.since = now; r.wants = false; setWaiting(user.id, null); } // served: not waiting at any stop any more
-    } else r.near = null;
-  } else {
-    // On a bus: it follows the same bus, so being near it is normal. Far from it for a while means off.
-    const mine = buses.find((b) => b.busId === r.busId);
-    const away = !rideable(mine) || haversine(fix, mine) > LEAVE_RADIUS_M;
-    if (away) {
-      r.far ??= now;
-      if (now - r.far >= LEAVE_AFTER_MS) { r.state = 'waiting'; r.busId = null; r.far = null; r.near = null; r.since = now; r.wants = false; } // got off: arrived, not waiting
-    } else r.far = null;
-  }
+/**
+ * The rider sent a position. `buses` are the current bus views.
+ * Returns { state: 'waiting' | 'onboard', busId, tripId, busName, sure }.
+ */
+export function update(user, fix, buses, now = Date.now()) {
+  const old = riders.get(user.id), wasState = old?.state, wasWants = old?.wants, r = recordOf(user, now);
+  r.lat = fix.lat; r.lng = fix.lng;
+  if (r.state === 'onboard') riding(r, fix, buses, now);
+  else { const on = boarding(r, fix, buses, now); if (on) board(r, on.bus, on.sure, now); }
   if (r.state !== wasState || (r.state === 'waiting' && r.wants !== wasWants)) listener(r.orgId);
-  const bus = r.busId != null ? buses.find((b) => b.busId === r.busId) : null;
-  return { state: r.state, busId: r.busId, busName: bus?.name ?? null };
+  return answer(r, buses);
 }
 
-/** "I missed this bus": counted on a bus they are not on. Take them off, and do not count them on that bus again for a while. */
+/** "I am on this bus", by hand. `fix` may be missing: a phone without a location can say it too. Null: it cannot be true. */
+export function boardByHand(user, busId, fix, buses, now = Date.now()) {
+  const bus = buses.find((b) => b.busId === busId);
+  if (!bus?.trip || bus.waiting) return null;
+  if (fix && rideable(bus) && !(fix.accuracy > ROUGH_M * 5) && haversine(fix, bus) > TOO_FAR_M + slack(bus, now)) return null;
+  const r = recordOf(user, now);
+  if (fix) { r.lat = fix.lat; r.lng = fix.lng; }
+  r.missed = null;
+  board(r, bus, true, now);
+  listener(r.orgId);
+  return answer(r, buses);
+}
+
+/** "I am not on this bus", or got off it. Take them off, and do not count them on that bus again for a while. */
 export function missed(userId, now = Date.now()) {
   const r = riders.get(userId);
   if (!r || r.state !== 'onboard') return false;
   r.missed = { busId: r.busId, until: now + MISSED_MS };
-  Object.assign(r, { state: 'waiting', busId: null, near: null, far: null, since: now, wants: false });
+  off(r, now);
   listener(r.orgId);
   return true;
 }
@@ -103,8 +149,8 @@ export const mine = (userId) => riders.get(userId) ?? null;
 export function prune(buses, now = Date.now()) {
   const orgs = new Set();
   for (const [id, r] of riders) {
-    const busGone = r.state === 'onboard' && !rideable(buses.find((b) => b.busId === r.busId));
-    if (now - r.at > QUIET_MS || busGone) { riders.delete(id); orgs.add(r.orgId); }
+    const on = r.state === 'onboard', busGone = on && buses.find((b) => b.busId === r.busId)?.trip?.id !== r.tripId;
+    if (now - r.at > (on && r.sure ? RIDE_QUIET_MS : QUIET_MS) || busGone) { riders.delete(id); orgs.add(r.orgId); }
   }
   for (const id of orgs) listener(id);
   return orgs.size > 0;
@@ -128,7 +174,7 @@ export function summary(orgId, sees = () => true) {
 
 /** For drivers and admins only: the same list with e-mail and where each person stands. */
 export function detail(orgId, sees = () => true) {
-  const out = (r) => ({ ...publicOf(r), email: r.email, phone: r.phone ?? null, avatarUrl: r.avatarUrl ?? null, state: r.state, busId: r.busId, lat: r.lat, lng: r.lng, ageSec: Math.round((Date.now() - r.at) / 1000) });
+  const out = (r) => ({ ...publicOf(r), email: r.email, phone: r.phone ?? null, avatarUrl: r.avatarUrl ?? null, state: r.state, busId: r.busId, lat: r.lat ?? null, lng: r.lng ?? null, ageSec: Math.round((Date.now() - r.at) / 1000) });
   return [...riders.values()].filter((r) => r.orgId === orgId && sees(r) && (r.state === 'onboard' || r.wants)).sort(byPriority).map(out);
 }
 

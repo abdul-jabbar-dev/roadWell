@@ -15,7 +15,9 @@ How the driver app works:
 How the rider app works:
 
 - `pick.js`: which stop, which bus, when to leave. Only sums, so it is tested without a phone.
-- `here.js`: the rider's place, only while the app is open. It stays on the phone; `waiting.js` sends it only while the rider waits for a bus or rides it.
+- `here.js`: the rider's place, only while the app is open. It stays on the phone; `waiting.js` sends it only while the rider waits for a bus,
+  is beside one or rides it. The server (`server/src/riders.js`) decides who is on which bus: driving together for 30 seconds, or standing
+  together for a minute, which is taken back when the bus leaves without them. Only with the app open. By hand always works.
 - `alerts.js`: "leave now". When the app is closed it is an alarm set for the last known time, not a live message. For an exact
   time it uses `USE_EXACT_ALARM`; Google Play allows that only for alarm and calendar apps, so take it out before publishing there.
 

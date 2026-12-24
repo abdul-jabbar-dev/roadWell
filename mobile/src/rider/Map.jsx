@@ -81,7 +81,7 @@ function TheMap() {
         <GeoJSONSource id="dots" data={dots}><Layer id="dots-circle" type="circle" minzoom={STOPS_ZOOM} paint={{ 'circle-radius': 4, 'circle-color': c.dark ? '#262626' : '#ffffff', 'circle-stroke-width': 2, 'circle-stroke-color': c.dark ? '#8a8a8a' : '#6b6b6b' }} /></GeoJSONSource>
         <Line id="edge" data={strong} paint={{ 'line-color': c.dark ? '#00000080' : ['get', 'edge'], 'line-width': wide(9) }} />
         <Line id="strong" data={strong} paint={{ 'line-color': ['get', 'color'], 'line-width': wide(5.5) }} />
-        <Line id="walk" data={walk} paint={{ 'line-color': c.dark ? '#dcdcdc' : '#1a1a1a', 'line-width': 4, 'line-dasharray': [0.1, 1.8] }} />
+        <Line id="walk" data={walk} paint={{ 'line-color': c.dark ? '#dcdcdc' : '#1a1a1a', 'line-width': 4, 'line-dasharray': [1, 2.2] }} />
         {stops.map((s) => (s === own || room.has(`p${s.id}`)) && (
           <Marker key={s.id} id={`stop-${s.id}`} lngLat={[s.lng, s.lat]} onPress={() => !picking && setTapped({ stop: s })}><View collapsable={false} accessibilityLabel={s.name} style={{ width: s === own ? 28 : 18, height: s === own ? 28 : 18, borderRadius: 14, borderWidth: s === own ? 3 : 4, borderColor: s === own ? '#1a1a1a' : darker(color), backgroundColor: s === own ? '#f5b31b' : '#fff', alignItems: 'center', justifyContent: 'center' }}>{s === own && <Icon name="human-greeting-variant" size={16} c="#1a1a1a" />}</View></Marker>
         ))}

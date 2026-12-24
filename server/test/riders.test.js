@@ -1,6 +1,7 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import * as riders from '../src/riders.js';
+import { setWaiting, waitingAt } from '../src/waiting.js';
 
 // 0.0001 degree of latitude is about 11 m.
 const at = (metres) => ({ lat: 23.9 + metres / 111_320, lng: 90.3 });
@@ -16,45 +17,70 @@ test('a rider far from every bus is only waiting', () => {
   assert.equal(riders.summary().waiting.count, 1);
 });
 
-test('within 100 ft for 10 seconds counts as on the bus', () => {
-  riders.update(rider, at(20), [bus()], T0);
-  assert.equal(riders.update(rider, at(20), [bus()], T0 + 9_000).state, 'waiting', 'not yet 10 s');
-  const r = riders.update(rider, at(20), [bus()], T0 + 10_000);
+/** Every 5 s from `from` to `to`: `me` and `it` say where the rider and the bus are, in metres along the road. Returns the last answer. */
+const go = (from, to, me, it = () => 0, over = {}, fix = {}) => { let r; for (let s = from; s <= to; s += 5) r = riders.update(rider, { ...at(me(s)), accuracy: 8, ...fix }, [bus({ ...at(it(s)), ...over })], T0 + s * 1000); return r; };
+const still = (m) => () => m;
+
+test('driving together counts as on the bus after 30 seconds, and it is sure', () => {
+  assert.equal(go(0, 25, (s) => 10 + s * 8, (s) => s * 8).state, 'waiting', 'not yet 30 s');
+  const r = go(30, 30, (s) => 10 + s * 8, (s) => s * 8);
+  assert.deepEqual([r.state, r.busId, r.tripId, r.sure], ['onboard', 1, 5, true]);
+  const s = riders.summary(); assert.equal(s.waiting.count, 0); assert.equal(s.onboard[1].count, 1);
+});
+test('standing beside a bus that stands counts after a minute; when it leaves without them it is taken back and they wait again', () => {
+  setWaiting(7, 42, 1);
+  assert.equal(go(0, 55, still(12)).state, 'waiting', 'not yet a minute');
+  const r = go(60, 60, still(12)); assert.deepEqual([r.state, r.sure], ['onboard', false]); assert.equal(waitingAt(7), null);
+  assert.equal(go(65, 75, still(12), (s) => (s - 60) * 8).state, 'onboard', 'one reading away is not enough');
+  assert.equal(go(80, 85, still(12), (s) => (s - 60) * 8).state, 'waiting');
+  assert.equal(riders.summary().waiting.count, 1); assert.equal(waitingAt(7), 42); setWaiting(7, null);
+});
+test('standing beside it first and then driving along makes it sure', () => {
+  go(0, 60, still(12)); assert.equal(go(65, 90, (s) => 12 + (s - 60) * 8, (s) => (s - 60) * 8).sure, true);
+});
+test('a bus that drives past, one that stops for half a minute, or one across the road is not boarded', () => {
+  assert.equal(go(0, 120, still(0), (s) => -300 + s * 5).state, 'waiting', 'slowly past');
+  riders._reset(); assert.equal(go(0, 40, still(10)).state, 'waiting'); assert.equal(go(45, 120, still(10), (s) => (s - 40) * 8).state, 'waiting', 'it stopped and left');
+  riders._reset(); assert.equal(go(0, 300, still(60)).state, 'waiting', 'too far for a bus');
+});
+test('one jump of the place changes nothing; two begin again; a rough one does not count', () => {
+  const jump = (at_) => (s) => (at_.includes(s) ? 400 : 10) + s * 8;
+  assert.equal(go(0, 30, jump([15]), (s) => s * 8).state, 'onboard');
+  riders._reset(); assert.equal(go(0, 35, jump([15, 20]), (s) => s * 8).state, 'waiting');
+  riders._reset(); assert.equal(go(0, 300, still(5), still(0), {}, { accuracy: 200 }).state, 'waiting');
+});
+test('a pause between the places begins again, and few places are not enough', () => {
+  go(0, 5, still(5)); assert.equal(go(65, 65, still(5)).state, 'waiting'); assert.equal(go(70, 120, still(5)).state, 'waiting'); assert.equal(go(125, 125, still(5)).state, 'onboard');
+});
+test('the place of a fast bus is some seconds old: still together', () => {
+  assert.equal(go(0, 40, (s) => s * 16, (s) => s * 16 - 64).state, 'waiting', 'when the place is new, 64 m is another car behind it');
+  riders._reset(); let r; for (let s = 0; s <= 30; s += 5) r = riders.update(rider, { ...at(s * 16), accuracy: 8 }, [bus({ ...at(s * 16 - 64), speed: 16, ts: T0 + s * 1000 - 4000 })], T0 + s * 1000);
   assert.equal(r.state, 'onboard');
-  assert.equal(r.busId, 1);
-  const s = riders.summary();
-  assert.equal(s.waiting.count, 0);
-  assert.equal(s.onboard[1].count, 1);
 });
-
-test('just outside 100 ft never boards, and a break restarts the 10 seconds', () => {
-  riders.update(rider, at(40), [bus()], T0);
-  assert.equal(riders.update(rider, at(40), [bus()], T0 + 20_000).state, 'waiting');
-  riders.update(rider, at(10), [bus()], T0 + 30_000);
-  riders.update(rider, at(300), [bus()], T0 + 35_000); // walked away: the timer is reset
-  assert.equal(riders.update(rider, at(10), [bus()], T0 + 38_000).state, 'waiting');
+test('two buses side by side: nothing until one is clearly closer', () => {
+  const two = (s, a, b) => riders.update(rider, { ...at(10), accuracy: 8 }, [bus({ ...at(a) }), bus({ busId: 2, trip: { id: 6 }, ...at(b) })], T0 + s * 1000);
+  let r; for (let s = 0; s <= 90; s += 5) r = two(s, 0, 21); assert.equal(r.state, 'waiting');
+  for (let s = 95; s <= 105; s += 5) r = two(s, 0, 21 + (s - 90) * 20); assert.equal(r.busId, 1, 'the other one has left');
 });
-
 test('a bus that is not running a trip cannot be boarded', () => {
-  riders.update(rider, at(5), [bus({ trip: null })], T0);
-  assert.equal(riders.update(rider, at(5), [bus({ trip: null })], T0 + 60_000).state, 'waiting');
-  riders.update(rider, at(5), [bus({ online: false })], T0 + 61_000);
-  assert.equal(riders.update(rider, at(5), [bus({ online: false })], T0 + 90_000).state, 'waiting');
+  assert.equal(go(0, 90, still(5), still(0), { trip: null }).state, 'waiting'); assert.equal(go(95, 180, still(5), still(0), { online: false }).state, 'waiting');
 });
-
-test('staying with the bus keeps the rider on it; moving away for 30 seconds gets them off', () => {
-  riders.update(rider, at(5), [bus()], T0);
-  riders.update(rider, at(5), [bus()], T0 + 10_000);
-  const farBus = bus({ ...at(2_000) }); // the bus drove off
-  assert.equal(riders.update(rider, at(5), [farBus], T0 + 20_000).state, 'onboard', 'brief gap is ignored');
-  assert.equal(riders.update(rider, at(5), [farBus], T0 + 51_000).state, 'waiting');
+test('by hand: at once, also without a location, but not from far away and not on a bus without a trip', () => {
+  assert.equal(riders.boardByHand(rider, 1, { ...at(5_000), accuracy: 8 }, [bus()], T0), null); assert.equal(riders.boardByHand(rider, 1, null, [bus({ trip: null })], T0), null); assert.equal(riders.boardByHand(rider, 9, null, [bus()], T0), null);
+  assert.equal(riders.mine(7), null, 'nothing is kept of a refusal');
+  const r = riders.boardByHand(rider, 1, null, [bus()], T0); assert.deepEqual([r.state, r.sure, r.busName], ['onboard', true, 'Bus 1']);
+  assert.equal(riders.prune([bus({ online: false })], T0 + 30 * 60_000), false, 'a phone in the pocket and a bus without signal are still on the way');
+  assert.equal(riders.prune([bus({ trip: { id: 6 } })], T0 + 31 * 60_000), true, 'the trip is over');
 });
-
+const ride = () => riders.boardByHand(rider, 1, null, [bus()], T0);
+test('staying with the bus keeps the rider on it; far away for 30 seconds gets them off; no signal says nothing', () => {
+  ride();
+  assert.equal(go(10, 35, still(5), still(2_000)).state, 'onboard', 'brief gap is ignored'); assert.equal(go(40, 40, still(5), still(2_000)).state, 'waiting');
+  ride(); assert.equal(go(10, 90, still(5), still(2_000), { online: false }).state, 'onboard');
+});
 test('when the trip ends the rider is no longer on the bus', () => {
-  riders.update(rider, at(5), [bus()], T0);
-  riders.update(rider, at(5), [bus()], T0 + 10_000);
-  assert.equal(riders.prune([bus({ trip: null })], T0 + 11_000), true);
-  assert.equal(riders.summary().onboard[1], undefined);
+  ride(); assert.equal(riders.prune([bus({ trip: null })], T0 + 11_000), true); assert.equal(riders.summary().onboard[1], undefined);
+  ride(); assert.equal(go(10, 10, still(5), still(0), { trip: { id: 6 } }).state, 'waiting');
 });
 
 test('a quiet phone is dropped after 3 minutes', () => {
@@ -90,29 +116,19 @@ test('watching without waiting: invisible until on a bus, then shown on it', () 
   riders.update(quiet, at(20), [bus()], T0);
   assert.equal(riders.summary().waiting.count, 0, 'not listed as waiting');
   assert.equal(riders.detail().length, 0, 'the driver does not see them either');
-  riders.update(quiet, at(20), [bus()], T0 + 10_000);
+  for (let s = 5; s <= 60; s += 5) riders.update(quiet, at(20), [bus()], T0 + s * 1000);
   assert.equal(riders.summary().onboard[1].count, 1, 'but on the bus they count');
 });
 
-test('boarding takes them out of waiting, and getting off does not make them wait again', () => {
-  riders.update(rider, at(20), [bus()], T0);
-  assert.equal(riders.summary().waiting.count, 1);
-  riders.update(rider, at(20), [bus()], T0 + 10_000);
-  assert.equal(riders.summary().waiting.count, 0);
-  assert.equal(riders.summary().onboard[1].count, 1);
-  riders.update(rider, at(500), [bus()], T0 + 20_000);
-  riders.update(rider, at(500), [bus()], T0 + 51_000); // away for 30 s: got off
-  assert.equal(riders.summary().waiting.count, 0, 'arrived people are not in the waiting list');
-  assert.equal(riders.summary().onboard[1], undefined);
+test('getting off does not make them wait again', () => {
+  go(0, 0, still(20)); assert.equal(riders.summary().waiting.count, 1);
+  ride(); assert.equal(riders.summary().waiting.count, 0); assert.equal(riders.summary().onboard[1].count, 1);
+  go(20, 51, still(500));
+  assert.equal(riders.summary().waiting.count, 0, 'arrived people are not in the waiting list'); assert.equal(riders.summary().onboard[1], undefined);
 });
 
-test('"I missed this bus" takes them off, and that bus does not count them again for 5 minutes', () => {
-  riders.update(rider, at(20), [bus()], T0);
-  riders.update(rider, at(20), [bus()], T0 + 10_000);
-  assert.equal(riders.missed(rider.id, T0 + 11_000), true);
-  assert.equal(riders.summary().onboard[1], undefined);
-  assert.equal(riders.update(rider, at(20), [bus()], T0 + 12_000).state, 'waiting');
-  assert.equal(riders.update(rider, at(20), [bus()], T0 + 30_000).state, 'waiting', 'still not counted on that bus');
-  riders.update(rider, at(20), [bus()], T0 + 11_000 + riders.MISSED_MS);
-  assert.equal(riders.update(rider, at(20), [bus()], T0 + 21_000 + riders.MISSED_MS).state, 'onboard', 'later it may count again');
+test('"I am not on this bus" takes them off, and that bus does not count them again for 5 minutes', () => {
+  ride(); assert.equal(riders.missed(rider.id, T0), true); assert.equal(riders.summary().onboard[1], undefined);
+  assert.equal(go(5, 295, still(20)).state, 'waiting', 'still not counted on that bus');
+  assert.equal(go(300, 365, still(20)).state, 'onboard', 'later it may count again');
 });

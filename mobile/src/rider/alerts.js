@@ -10,6 +10,7 @@ import { isAwake } from '../common/store.js';
 import { spanIn, timeIn, wordsOf } from './words.js';
 import { lookNow } from './live.js';
 import { advice, plannedAt, remindAt } from './pick.js';
+import { riding } from './waiting.js';
 
 const ID = 'leave', LOOK_MS = 5000, BUZZ = [0, 400, 200, 400];
 Notifications.setNotificationHandler({ handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }) });
@@ -31,7 +32,7 @@ const right = (direction) => { const { alertWay } = getPrefs(); return !alertWay
 const saying = (bus, stop, at, title) => ({ title, body: `${stop.name}: ${bus ? `${bus}, ` : ''}${timeIn(getPrefs().lang, at)}`, sound: true });
 
 function check() {
-  if (!getPrefs().alert || !isAwake() || !signedIn()) return;
+  if (!getPrefs().alert || !isAwake() || !signedIn() || riding()) return; // who is on a bus need not leave for one
   const { bus, stop, walk, tooFar } = lookNow();
   if (!bus || tooFar || !usual(bus) || !right(bus.trip?.direction)) return;
   const a = advice(bus.eta.seconds, walk), key = `${bus.trip?.id ?? bus.busId}-${stop.id}`;
@@ -50,7 +51,7 @@ function back() {
 }
 /** The app is being left: one alarm from the bus that is on its way, or else from the timetable. */
 function leave() {
-  if (!getPrefs().alert || !signedIn()) return;
+  if (!getPrefs().alert || !signedIn() || riding()) return;
   const { bus, stop, ids, walk, tooFar, own, trips } = lookNow(), { route = null, alertWay } = getPrefs();
   if (!stop || tooFar) return;
   let at = null, content;

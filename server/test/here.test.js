@@ -116,3 +116,20 @@ test('a rider must give an ID, priority a phone number; the ID is unique; the pi
   assert.equal(JSON.stringify(pub).includes('example.test'), false, 'no picture address for riders');
   await call('/here', st.token, 'DELETE');
 });
+
+test('"I am on this bus" by hand: only a bus that is on a trip, and never by a driver', async () => {
+  const st = await login('rider@demo.test'), dr = await login('driver@demo.test'), ad = await login('admin@demo.test');
+  const buses = (await call('/buses', st.token)).body, idle = buses.find((b) => !b.trip);
+  assert.equal((await call('/here/board', dr.token, 'POST', { busId: idle.busId })).status, 403);
+  assert.equal((await call('/here/board', st.token, 'POST', { busId: idle.busId })).body.code, 'not_there'); assert.equal((await call('/here/board', st.token, 'POST', {})).status, 400);
+  const route = (await call('/routes', ad.token)).body[0], driver = (await call('/admin/users', ad.token)).body.find((u) => u.email === 'driver@demo.test');
+  const trip = (await call('/admin/trips', ad.token, 'POST', { route_id: route.id, bus_id: idle.busId, driver_id: driver.id, direction: 'incoming' })).body;
+  const [a] = route.stops, fix = (lat, lng) => ({ sentAt: Date.now(), fix: { trip: trip.id, lat, lng, speed: 5, heading: 0, accuracy: 6, ts: Date.now() } });
+  assert.equal((await call('/driver/live', dr.token, 'POST', fix(a.lat, a.lng))).status, 200);
+  assert.equal((await call('/here/board', st.token, 'POST', { busId: idle.busId, lat: a.lat + 0.1, lng: a.lng })).status, 409, 'eleven kilometres away');
+  const on = (await call('/here/board', st.token, 'POST', { busId: idle.busId, lat: a.lat, lng: a.lng, accuracy: 10 })).body;
+  assert.deepEqual([on.state, on.busId, on.tripId, on.sure], ['onboard', idle.busId, trip.id, true]);
+  const now = (await call('/here', st.token)).body; assert.deepEqual([now.state, now.tripId, now.busName], ['onboard', trip.id, idle.name]);
+  assert.equal((await call('/riders', dr.token)).body.onboard[idle.busId].count, 1);
+  assert.equal((await call('/here/missed', st.token, 'POST')).body.ok, true); assert.equal((await call('/here', st.token)).body.state, 'waiting');
+});

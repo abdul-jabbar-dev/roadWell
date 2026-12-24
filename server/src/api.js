@@ -805,26 +805,35 @@ api.post('/waiting', requireAuth(['rider']), (req, res) => {
 });
 
 // ---------- "I am waiting here" with automatic boarding (see riders.js) ----------
+async function riderOf(req, profile = {}, wants = false) {
+  const row = await get('SELECT * FROM users WHERE id = ?', req.user.id); // the admin decides who is a priority rider, not the phone
+  return { id: req.user.id, orgId: req.user.orgId, branchId: req.user.branchId, name: req.user.name, email: row?.email ?? null, profile: { ...profile, memberId: row?.member_id ?? profile.memberId, avatarUrl: row?.avatar_url, phone: row?.phone, priority: !!row?.priority }, wants };
+}
 const hereSchema = z.object({
   ...coordinates,
+  accuracy: z.number().min(0).nullish(), // metres
   profile: z.object({ name: z.string().max(60).optional(), memberId: z.string().max(20).optional(), priority: z.boolean().optional() }).optional(),
   waiting: z.boolean().default(true), // false: only watching for the bus, not asking to be counted as waiting
 });
 api.post('/here', requireAuth(['rider']), async (req, res) => {
   const d = parse(hereSchema, req.body, res);
   if (!d) return;
-  const known = riders.mine(req.user.id);
-  const row = await get('SELECT * FROM users WHERE id = ?', req.user.id);
-  const priority = !!row?.priority; // the admin decides, not the phone
-  const email = known?.email ?? (await get('SELECT email FROM users WHERE id = ?', req.user.id))?.email ?? null;
-  const out = riders.update({ id: req.user.id, orgId: req.user.orgId, branchId: req.user.branchId, name: req.user.name, email, profile: { ...d.profile, memberId: row?.member_id ?? d.profile?.memberId, avatarUrl: row?.avatar_url, phone: row?.phone, priority }, wants: d.waiting }, d, busesFor(req.user));
-  res.json({ ...out, ...riders.summary(req.user.orgId) });
+  const out = riders.update(await riderOf(req, d.profile, d.waiting), d, busesFor(req.user));
+  res.json({ ...out, stopId: waitingAt(req.user.id), ...riders.summary(req.user.orgId) });
+});
+// "I am on this bus", by hand
+api.post('/here/board', requireAuth(['rider']), async (req, res) => {
+  const d = parse(z.object({ busId: z.number().int(), lat: z.number().min(-90).max(90).nullish(), lng: z.number().min(-180).max(180).nullish(), accuracy: z.number().min(0).nullish() }), req.body, res);
+  if (!d) return;
+  const out = riders.boardByHand(await riderOf(req), d.busId, d.lat != null && d.lng != null ? d : null, busesFor(req.user));
+  if (!out) return res.status(409).json({ error: 'You are not near this bus, or its trip is over', code: 'not_there' });
+  res.json(out);
 });
 api.delete('/here', requireAuth(['rider']), (req, res) => { riders.remove(req.user.id); res.json({ ok: true }); });
 api.post('/here/missed', requireAuth(['rider']), (req, res) => res.json({ ok: riders.missed(req.user.id), ...riders.summary(req.user.orgId) }));
 api.get('/here', requireAuth(['rider']), (req, res) => {
   const r = riders.mine(req.user.id);
-  res.json({ active: !!r, wants: !!r?.wants, state: r?.state ?? null, busId: r?.busId ?? null, ...riders.summary(req.user.orgId) });
+  res.json({ active: !!r, wants: !!r?.wants, state: r?.state ?? null, busId: r?.busId ?? null, tripId: r?.tripId ?? null, busName: r?.busId != null ? busesFor(req.user).find((b) => b.busId === r.busId)?.name ?? null : null, sure: !!r?.sure, ...riders.summary(req.user.orgId) });
 });
 // Names and IDs are public; e-mail and positions only for the driver and the admin.
 api.get('/riders', anyUser, (req, res) => {
