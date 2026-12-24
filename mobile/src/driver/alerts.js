@@ -7,6 +7,7 @@ import { getPrefs } from '../common/prefs.js';
 import { safe } from '../common/disk.js';
 import { wordsOf, timeIn } from './words.js';
 import { kept, fresh } from '../common/api.js';
+import { createReceipts } from './receipts.js';
 
 const { AndroidImportance: LOUD } = Notifications;
 const words = () => wordsOf(getPrefs().lang);
@@ -31,12 +32,12 @@ export async function askToTell() {
 const RINGS = 6, EVERY_MS = 4000; // then it only stays on the screen
 const calls = createStore({ list: [] }); // oldest first; what the driver has not read
 export const useCalls = () => calls.use((s) => s.list);
-const read = new Set(safe.get('read') ?? []); // confirmed here; the server may not know yet
+const read = new Set(safe.get('read') ?? []); // confirmed here, so that it never rings again
+export const receipts = createReceipts();
 let rings = 0, rangAt = 0;
 
-/** The ids to confirm with the next request. */
-export const readIds = () => [...read].slice(-50);
 export function got(messages = []) {
+  for (const m of messages) if (read.has(m.id)) receipts.read(m.id); // the server did not hear that it was read
   const known = new Set(calls.get().list.map((m) => m.id)), fresh_ = messages.filter((m) => !read.has(m.id) && !known.has(m.id));
   if (!fresh_.length) return;
   // A new "where are you?" stands for the old one.
@@ -53,18 +54,19 @@ export function ring(now = Date.now()) {
   Vibration.vibrate(RING);
   Notifications.scheduleNotificationAsync({ identifier: 'office', content: { title: m.kind === 'text' ? t.fromOffice : m.kind === 'sos' ? t.sosSeen : t.poke, body: m.text ?? (m.kind === 'poke' ? t.pokeMore : ''), sound: true, sticky: false }, trigger: { channelId: 'office' } }).catch(() => {});
 }
-/** The driver pressed OK. `tell`: says so to the server at once, when there is a connection; if not, the next position does. */
+/** The driver pressed OK. `tell(id, done)`: says so to the server at once, when there is a connection; if not, the next position does. */
 export function confirm(m, tell = () => {}) {
   read.add(m.id);
-  safe.set('read', readIds());
+  safe.set('read', [...read].slice(-50));
+  receipts.read(m.id);
   calls.set({ list: calls.get().list.filter((x) => x.id !== m.id) });
   Vibration.cancel();
   rings = 0; rangAt = 0;
   Notifications.dismissNotificationAsync('office').catch(() => {});
-  tell(m.id);
+  tell(m.id, () => receipts.told(m.id));
 }
 /** The trip is over: what the office said about it is, too. */
-export const quiet = () => { calls.set({ list: [] }); Vibration.cancel(); Notifications.dismissNotificationAsync('office').catch(() => {}); };
+export const quiet = () => { receipts.again(); calls.set({ list: [] }); Vibration.cancel(); Notifications.dismissNotificationAsync('office').catch(() => {}); };
 
 // ---------- before a trip ----------
 const BEFORE = 30 * 60_000, NEXT = '/driver/next?days=7', MOST = 20;

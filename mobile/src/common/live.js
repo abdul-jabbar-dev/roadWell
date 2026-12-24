@@ -101,7 +101,8 @@ function close() {
   live.set({ linked: false });
 }
 /** To the server, when there is a connection. */
-export const tellServer = (event, value) => { if (socket?.connected) socket.emit(event, value); };
+/** `done`: called when the server has it. */
+export const tellServer = (event, value, done) => { if (socket?.connected) socket.emit(event, value, ...(done ? [done] : [])); };
 
 let since = 0; // when the app went away
 AppState.addEventListener('change', (now) => {

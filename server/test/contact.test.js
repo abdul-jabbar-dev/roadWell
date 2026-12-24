@@ -170,13 +170,24 @@ test('the app of a driver, with its screen off, gets them with the answer to its
   S.d1.s.close();
   await ok('POST', `/admin/trips/${S.trip1}/messages`, T.desk, { text: 'Take the other road' });
   const sync = (more) => ok('POST', '/driver/sync', T.driver1, { sentAt: Date.now(), items: [], ...more });
-  assert.equal((await sync()).messages, undefined, 'an older app did not ask');
   const got = (await sync({ seen: [] })).messages, m = got.find((x) => x.text === 'Take the other road');
   assert.ok(m);
   assert.ok((await sync({ seen: [] })).messages.some((x) => x.id === m.id), 'not confirmed yet, so it comes again');
   assert.ok(!(await sync({ seen: got.map((x) => x.id) })).messages.some((x) => x.id === m.id));
   assert.ok((await ok('GET', `/admin/trips/${S.trip1}/messages`, T.desk)).find((x) => x.id === m.id).seenAt);
   assert.equal((await call('POST', '/driver/sync', T.driver1, { sentAt: Date.now(), items: [], seen: ['x'] })).status, 400);
+  // The app of today tells each thing once, and a request without news says nothing about messages.
+  const list = () => ok('GET', `/admin/trips/${S.trip1}/messages`, T.desk), of = async (id) => (await list()).find((x) => x.id === id);
+  assert.ok(!('messages' in await sync()), 'nothing new, nothing said');
+  const { id } = await ok('POST', `/admin/trips/${S.trip1}/messages`, T.desk, { text: 'Come back' });
+  assert.deepEqual((await sync()).messages.map((x) => x.id), [id]);
+  assert.deepEqual((await sync()).messages.map((x) => x.id), [id], 'the answer may have been lost');
+  assert.equal((await of(id)).deliveredAt, null);
+  assert.ok(!('messages' in await sync({ got: [id] })), 'it arrived, so it does not come again');
+  assert.ok((await of(id)).deliveredAt); assert.equal((await of(id)).seenAt, null);
+  assert.ok(!('messages' in await sync()));
+  assert.deepEqual((await sync({ seen: [] })).messages.map((x) => x.id), [id], 'an app that was closed asks again');
+  assert.deepEqual((await sync({ seen: [id] })).messages, []); assert.ok((await of(id)).seenAt);
   S.d1 = await listen(T.driver1); // the tests after this one drive on
 });
 

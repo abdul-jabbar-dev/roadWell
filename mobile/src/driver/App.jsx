@@ -28,7 +28,7 @@ function Office() {
         <Icon name={m.kind === 'poke' ? 'bell-ring' : m.kind === 'sos' ? 'check-circle' : 'message-text'} size={54} c={m.kind === 'sos' ? 'okFg' : 'accent'} />
         {m.kind === 'text' && <Hint>{t.fromOffice}</Hint>}
         <T size={24} w={800} center>{m.kind === 'sos' ? t.sosSeen : m.text ?? t.poke}</T>{m.kind === 'poke' && <Hint size={16} center>{t.pokeMore}</Hint>}
-        <Btn label={t.gotIt} onPress={() => confirm(m, (id) => tellServer('driver:seen', id))} style={{ alignSelf: 'stretch' }} />
+        <Btn label={t.gotIt} onPress={() => confirm(m, (id, done) => tellServer('driver:seen', id, done))} style={{ alignSelf: 'stretch' }} />
       </View></View>
     </Modal>
   );

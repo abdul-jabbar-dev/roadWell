@@ -10,7 +10,7 @@ import { createFilter, createTrail, due, packed, toFix } from './gps.js';
 import { createOutbox } from './outbox.js';
 import { createStore, isAwake } from '../common/store.js';
 import { lineFile, safe } from '../common/disk.js';
-import { askToTell, got, quiet, readIds, ring } from './alerts.js';
+import { askToTell, got, quiet, receipts, ring } from './alerts.js';
 import { getPrefs } from '../common/prefs.js';
 import { wordsOf } from './words.js';
 
@@ -42,7 +42,12 @@ function outbox() {
   boxOf = id;
   box = createOutbox({
     disk: lineFile(`outbox-${id}.jsonl`),
-    post: (items, signal) => api('/driver/sync', { method: 'POST', signal, body: { sentAt: Date.now(), items, seen: readIds() } }),
+    async post(items, signal) {
+      const news = receipts.next(), answer = await api('/driver/sync', { method: 'POST', signal, body: { sentAt: Date.now(), items, ...news.body } });
+      news.done();
+      if (answer?.messages) receipts.came(answer.messages.map((m) => m.id));
+      return answer;
+    },
     first: (fix, signal) => api('/driver/live', { method: 'POST', signal, body: { sentAt: Date.now(), fix: { trip: fix.trip, ...packed(fix) } } }).catch((e) => { if (!e.status || e.status === 401) throw e; }),
     onChange: (items) => drive.set(told(items)),
     onSent: heard,

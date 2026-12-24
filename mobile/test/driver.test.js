@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createFilter, createTrail, due, metres, packed, toFix } from '../src/driver/gps.js';
 import { createOutbox } from '../src/driver/outbox.js';
+import { createReceipts } from '../src/driver/receipts.js';
 import { allWords, awayIn, dayIn, LANGS, numberIn, plainDigits, say, takaIn, timeIn, troubleOf, wordsOf } from '../src/driver/words.js';
 import { byPhone, byStop, counted, marked, seated, sortParcels } from '../src/driver/sums.js';
 
@@ -68,6 +69,13 @@ test('a request that hangs does not hold up the next one', async () => {
   let now = 0, n = 0; const seen = [], b = box((_, signal) => { seen.push(signal); return n++ ? Promise.resolve({}) : new Promise(() => {}); }, { now: () => now }), o = b.make();
   o.add(fixes(1)); o.flush(); now = 30_000; await o.flush({ soon: true });
   assert.equal(seen[0].aborted, true); assert.equal(o.items.length, 0);
+});
+test('each message is told about once, and a request without news says nothing', () => {
+  const r = createReceipts(), send = (ok = true) => { const n = r.next(); if (ok) n.done(); return n.body; };
+  assert.deepEqual(send(false), { seen: [] }, 'just opened: what is unread?'); assert.deepEqual(send(), { seen: [] }); assert.deepEqual(send(), {});
+  r.came([7]); assert.deepEqual(send(false), { got: [7] }); assert.deepEqual(send(), { got: [7] }); assert.deepEqual(send(), {});
+  r.read(7); const slow = r.next(); r.read(8); slow.done(); assert.deepEqual(slow.body, { seen: [7] }); assert.deepEqual(send(), { seen: [8] }, 'read while the other was on its way');
+  r.read(9); r.told(9); assert.deepEqual(send(), {}); r.again(); assert.deepEqual(send(), { seen: [] });
 });
 test('a day without internet stays a small file, and what the driver did is all there', () => {
   const o = box(async () => ({})).make();

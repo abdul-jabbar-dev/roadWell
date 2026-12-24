@@ -28,7 +28,7 @@ export function lookForSilence(now = Date.now()) {
 export function greet(socket) {
   const { id } = socket.data.user;
   socket.on('driver:gps_lost', () => { const bus = busForDriver(id); if (bus) busUpdate(setLink(bus.id, 'gps')); });
-  socket.on('driver:seen', (message) => confirm(id, [message]));
+  socket.on('driver:seen', (message, done) => { confirm(id, [message]); if (typeof done === 'function') done(); });
   socket.on('disconnect', (reason) => {
     if (!socket.data.drives) return; // the phone app sends its positions another way
     const at = Date.now();
@@ -63,6 +63,17 @@ export function exchange(driverId, seen = []) {
   const list = waitingFor(driverId);
   for (const m of list) mark(m, 'deliveredAt');
   return list.map(forDriver);
+}
+/**
+ * The same for the app, which tells each thing once: `got` arrived, `seen` was read. With `seen` (an app that was just opened
+ * sends an empty one, an older app always sends it) it hears of all that is unread, and else only of what has not arrived yet.
+ * undefined when there is nothing.
+ */
+export function news(driverId, got = [], seen) {
+  for (const m of got.length ? waitingFor(driverId) : []) if (got.includes(m.id)) { m.onPhone = true; mark(m, 'deliveredAt'); }
+  if (seen) return exchange(driverId, seen);
+  const list = waitingFor(driverId).filter((m) => !m.onPhone);
+  return list.length ? list.map(forDriver) : undefined;
 }
 
 export const contactApi = express.Router();
