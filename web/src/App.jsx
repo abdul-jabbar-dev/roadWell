@@ -14,6 +14,8 @@ import { LiveProvider } from './useLiveBuses.jsx';
 import { useLang } from './guestWords.js';
 import { DRIVER_WORDS } from './driverWords.js';
 import { forgetPhone, keepPhone } from './push.js';
+import { forgetLinked, linkedCode } from './routeLink.js';
+import { followRoute } from './myRoute.js';
 
 const AdminApp = lazy(FIRST.admin), Driver = lazy(FIRST.driver), RiderMap = lazy(FIRST.rider);
 const Login = lazy(() => import('./Login.jsx'));
@@ -36,7 +38,7 @@ export default function App() {
   useLayoutEffect(() => wear(user?.role), [user?.role]);
   const [page, setPage] = useState(null);
   const [focus, setFocus] = useState(null); // trip to show on the map, from the schedule
-  const [door, setDoor] = useState(isApp ? 'login' : null); // the installed app has no use for the public page
+  const [door, setDoor] = useState(isApp || linkedCode() ? 'login' : null); // the installed app has no use for the public page
   const [link, setLink] = useState(!!auth.link); // opened from an email
   const [trial, setTrial] = useState(false); // came to start an organization, not to join one
   const [open, setOpen] = useState(() => !isPhone());
@@ -60,6 +62,17 @@ export default function App() {
   }, [signedIn, refresh]);
 
   useEffect(() => { if (signedIn) keepPhone(user.role === 'driver' ? lang : 'en'); }, [signedIn, user?.id]); // eslint-disable-line
+  const [opened, setOpened] = useState(null); // what became of the link of a route
+  const mayOpen = signedIn && user.role === 'rider' && !!user.org && !user.blocked;
+  useEffect(() => {
+    const code = mayOpen && linkedCode();
+    if (!code) return;
+    api('/join', { method: 'POST', body: { code } }).then(({ route }) => { forgetLinked(); if (route) { followRoute(route.id); setPage('map'); setOpened({ ok: `${route.name} is open for you now.` }); } }, (e) => {
+      if (!e.status || e.status >= 500 || e.status === 429) return setOpened({ no: 'The link of the route could not be opened. Load the page again.' });
+      forgetLinked();
+      setOpened({ no: e.status === 403 ? e.message : 'This link does not work any more. Ask the office for the new one.' });
+    });
+  }, [mayOpen, user?.id]);
   useEffect(() => { // somebody pressed a notification, and it is about another page
     const open = (e) => { if (e.data?.go) window.location.hash = e.data.go; };
     navigator.serviceWorker?.addEventListener('message', open);
@@ -116,6 +129,7 @@ export default function App() {
           </nav>
         )}
         <main>
+          {opened && <div className={`link-note ${opened.no ? 'error' : 'summary'}`} role="status"><span>{opened.ok ?? opened.no}</span><button className="ghost small" aria-label="Close" onClick={() => setOpened(null)}>✕</button></div>}
           {/* The map stays mounted under the timetable, so a driver's trip keeps running. */}
           <Suspense fallback={<p className="muted page">Loading…</p>}>
             {user.role === 'driver' && <Driver focus={focus} covered={current !== 'map'} />}

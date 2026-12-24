@@ -9,4 +9,5 @@ const write = (id) => {
   id ? localStorage.setItem(KEY, id) : localStorage.removeItem(KEY);
   listeners.forEach((l) => l());
 };
+export const followRoute = write;
 export const useMyRoute = () => [useSyncExternalStore(subscribe, read), write];

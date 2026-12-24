@@ -1,6 +1,8 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { api } from './api.js';
 import { PRODUCT } from './brand.js';
+import { forgetLinked, linkedCode } from './routeLink.js';
+import { followRoute } from './myRoute.js';
 
 const Billing = lazy(() => import('./Billing.jsx'));
 const StartOrg = lazy(() => import('./StartOrg.jsx')); // has a map, which someone who only joins need not load
@@ -8,7 +10,7 @@ const StartOrg = lazy(() => import('./StartOrg.jsx')); // has a map, which someo
 /** For someone who has an account but may not see any bus: no organization yet, waiting for its admin, or the service stopped. */
 export default function Gate({ user, refresh, onLogout, start }) {
   const { code, error } = user.blocked;
-  const [text, setText] = useState('');
+  const [text, setText] = useState(() => linkedCode() ?? ''); // came with the link of a route
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [other, setOther] = useState(false); // waiting at the wrong organization
@@ -25,7 +27,9 @@ export default function Gate({ user, refresh, onLogout, start }) {
     e.preventDefault();
     setErr(''); setBusy(true);
     try {
-      await api('/join', { method: 'POST', body: { code: text } });
+      const { route } = await api('/join', { method: 'POST', body: { code: text } });
+      forgetLinked();
+      if (route) followRoute(route.id); // on their map as soon as they are let in
       await refresh();
       setOther(false);
     } catch (e2) { setErr(e2.message); }

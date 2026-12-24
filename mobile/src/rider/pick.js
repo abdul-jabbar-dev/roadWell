@@ -113,6 +113,27 @@ export function tripTo(ids, lines, buses) {
   return all.sort((a, b) => a.seconds - b.seconds)[0] ?? null;
 }
 
+// ---------- what the rider looks at ----------
+/**
+ * The routes and trips on the screen, { routes: [ids], trips: [ids] }: the server tells live of these only.
+ * The chosen route, else those that come to the stop on the first page. Beside it `trips`, what was opened or is ridden on,
+ * and `at`, a stop that was tapped on the map.
+ */
+export function viewOf({ lines, routes, route, stop, at, trips = [] }) {
+  const ids = { routes: new Set(route ? [route] : []), trips: new Set(trips.filter((id) => id != null)) };
+  for (const place of [route ? null : stop, at]) {
+    if (!place) continue;
+    for (const l of [...(routes ?? []), ...lines]) {
+      if (!l.stops.some((s) => metres(s, place) <= SAME_M)) continue;
+      if (l.id != null) ids.routes.add(l.id); else ids.trips.add(l.tripId); // a trip without a route
+    }
+  }
+  const list = (set) => [...set].sort((a, b) => a - b);
+  return { routes: list(ids.routes), trips: list(ids.trips) };
+}
+/** The code in what somebody typed or pasted: the link of a route, or only its code. Null when there is none. */
+export const codeIn = (text) => (/#\/?route\/([a-z0-9]{8})(?![a-z0-9])/i.exec(text) ?? /^\s*([a-z0-9]{8})\s*$/i.exec(text))?.[1].toUpperCase() ?? null;
+
 // ---------- the rider's stop ----------
 /** One place, like the base, is a stop of several routes. The ids of all of them. */
 export const samePlace = (stop, lines) => new Set(stop ? [stop.id, ...lines.flatMap((l) => l.stops).filter((s) => metres(s, stop) <= SAME_M).map((s) => s.id)] : []);

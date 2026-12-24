@@ -116,6 +116,7 @@ const W = {
   special: ['শুধু এই ট্রিপে আলাদা', 'Changed for this trip', 'सिर्फ़ इस ट्रिप में अलग'],
   stWait: ['ড্রাইভারের অপেক্ষায়', 'Waiting for the driver', 'ड्राइवर का इंतज़ार'],
   stLater: ['পরে ছাড়বে', 'Scheduled', 'बाद में निकलेगी'],
+  stNow: ['এখনকার ট্রিপ', 'Now', 'अभी की ट्रिप'],
   stLive: ['চলছে', 'On the way', 'चल रही है'],
   stQuiet: ['লোকেশন নেই', 'No location', 'लोकेशन नहीं'],
   stOver: ['শেষ', 'Over', 'ख़त्म'],

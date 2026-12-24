@@ -11,7 +11,7 @@ import { api } from './api.js';
 import { pack, deliver } from './answers.js';
 import { requireAuth, authenticate, noEntry } from './auth.js';
 import { superApi } from './super.js';
-import { attach, toOrg, toUser, busUpdate, welcome, dropOrg } from './realtime.js';
+import { attach, toOrg, toUser, busUpdate, welcome, lookAt, dropOrg } from './realtime.js';
 import { filesIn } from './files.js';
 import { mediaApi, forgetLostFiles } from './media.js';
 import { appsApi } from './apps.js';
@@ -198,6 +198,7 @@ io.on('connection', (socket) => {
   welcome(socket);
   if (socket.data.user.role === 'driver') greet(socket);
   tellOffice(socket);
+  socket.on('view', (view) => lookAt(socket, view)); // a rider looks at other routes
   socket.on('here', (ack) => { if (typeof ack === 'function') ack(); }); // a page asks if its connection still works
   // What the phone kept while it had no internet, and the end of a trip: the same as POST /api/driver/sync.
   socket.on('driver:sync', async (d, ack) => {

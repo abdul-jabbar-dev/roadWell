@@ -4,7 +4,7 @@ import { Frame, Tabs } from '../common/Shell.jsx';
 import Login from '../common/Login.jsx';
 import { StartCheck } from '../common/Ready.jsx';
 import { useLive } from '../common/live.js';
-import { goTo, nav } from './live.js';
+import { goTo, Looking, nav } from './live.js';
 import { counted } from './waiting.js';
 import Gate from './Gate.jsx';
 import Home from './Home.jsx';
@@ -20,6 +20,6 @@ const open = (tab) => goTo(tab, { picking: false, ...(tab !== 'map' && { focus: 
 function Pages() {
   const blocked = useLive((s) => s.me?.blocked), tab = nav.use((s) => s.tab), waiting = useLive((s) => s.waiting);
   useEffect(() => { counted(waiting); }, [waiting]);
-  return <>{blocked ? <Gate blocked={blocked} /> : <Tabs tabs={TABS} tab={tab} onTab={open} />}<StartCheck checks={CHECKS} /></>;
+  return <>{blocked ? <Gate blocked={blocked} /> : <><Looking /><Tabs tabs={TABS} tab={tab} onTab={open} /></>}<StartCheck checks={CHECKS} /></>;
 }
 export default () => <Frame login={<Login mayJoin logo={require('../../assets/rider/icon.png')} />} Inside={Pages} />;

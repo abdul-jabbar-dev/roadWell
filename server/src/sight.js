@@ -15,19 +15,32 @@ const inUse = (r) => r.others === 'none' || r.newAfter != null || r.show.length 
 
 export async function loadSight() {
   for (const [kind, table] of Object.entries(KINDS)) await run(`DELETE FROM sight WHERE kind = ? AND ref_id NOT IN (SELECT id FROM ${table})`, kind);
-  rules.clear();
-  for (const r of await all('SELECT * FROM sight')) keep(r.org_id, r.kind, r.ref_id, { others: r.others, newAfter: r.new_after, show: JSON.parse(r.show_to), hide: JSON.parse(r.hide_from) });
+  const rows = await all('SELECT * FROM sight');
+  rules.clear(); // not before the new ones are here: without a rule everybody sees it
+  for (const r of rows) keep(r.org_id, r.kind, r.ref_id, { others: r.others, newAfter: r.new_after, show: JSON.parse(r.show_to), hide: JSON.parse(r.hide_from) });
 }
 function keep(orgId, kind, id, r) {
   if (!rules.has(orgId)) rules.set(orgId, new Map());
   if (inUse(r)) rules.get(orgId).set(keyOf(kind, id), { kind, id, ...r, show: new Set(r.show), hide: new Set(r.hide) });
   else rules.get(orgId).delete(keyOf(kind, id));
 }
-export async function setRule(orgId, kind, id, r) {
+// One after the other: what is in memory counts at once, and the last one written is the newest.
+let writing = Promise.resolve();
+export function setRule(orgId, kind, id, r) {
+  keep(orgId, kind, id, r);
+  const done = writing.then(() => write(orgId, kind, id, r));
+  writing = done.catch(() => loadSight().catch(() => {})); // it was not written, so it does not count either
+  return done;
+}
+/** This rider sees the route from now on. A whole group opens the same link in one minute, so nothing waits between reading and changing the rule. */
+export async function showRoute(orgId, id, userId) {
+  const r = ruleOf(orgId, 'route', id);
+  if (!r.show.includes(userId)) await setRule(orgId, 'route', id, { ...r, show: [...r.show, userId] });
+}
+async function write(orgId, kind, id, r) {
   if (inUse(r)) await run('INSERT INTO sight (kind,ref_id,org_id,others,new_after,show_to,hide_from) VALUES (?,?,?,?,?,?,?) ON CONFLICT (kind, ref_id) DO UPDATE SET others = excluded.others, new_after = excluded.new_after, show_to = excluded.show_to, hide_from = excluded.hide_from',
     kind, id, orgId, r.others, r.newAfter, JSON.stringify(r.show), JSON.stringify(r.hide));
   else await run('DELETE FROM sight WHERE kind = ? AND ref_id = ?', kind, id);
-  keep(orgId, kind, id, r);
 }
 const find = (orgId, kind, id) => (id == null ? undefined : rules.get(orgId)?.get(keyOf(kind, id)));
 export const ruleOf = (orgId, kind, id) => { const r = find(orgId, kind, id); return r ? { others: r.others, newAfter: r.newAfter, show: [...r.show], hide: [...r.hide] } : { ...EMPTY }; };

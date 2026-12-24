@@ -357,6 +357,13 @@ CREATE TABLE IF NOT EXISTS sight (
   show_to TEXT NOT NULL DEFAULT '[]', hide_from TEXT NOT NULL DEFAULT '[]', -- ids of riders
   PRIMARY KEY (kind, ref_id)
 );
+-- The link of a route: who opens it sees the route from then on (sight.js). No row: it has none.
+CREATE TABLE IF NOT EXISTS route_links (
+  route_id INTEGER PRIMARY KEY REFERENCES routes(id) ON DELETE CASCADE,
+  org_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  code TEXT NOT NULL UNIQUE,
+  created_at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS trip_events (
   org_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
   trip_id INTEGER NOT NULL, bus_id INTEGER NOT NULL, driver_id INTEGER NOT NULL,

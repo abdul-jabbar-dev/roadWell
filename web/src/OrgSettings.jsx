@@ -6,6 +6,7 @@ import { PickPicture } from './media.jsx';
 import Calendar from './Calendar.jsx';
 import { DutySettings } from './Duty.jsx';
 import { OrgRules } from './Rules.jsx';
+import { RoutesSeen } from './Sight.jsx';
 import ConfirmModal from './ConfirmModal.jsx';
 import { useOpenInSight } from './Tabs.jsx';
 import { usePush } from './push.js';
@@ -59,6 +60,7 @@ export default function OrgSettings({ user, refresh, sub, open }) {
             <section className="box setting"><div><h2>Money</h2><p>Off: Routewell is about transport and tracking only. On: also what trips cost, fuel, vendor prices and penalties, and cash on delivery. Drivers get buttons for fuel, tolls, traffic cases and repairs on their page. Turning it off deletes nothing.</p></div><label className="check"><input type="checkbox" checked={!!org.costs} onChange={(e) => patch({ costs: e.target.checked })} />Show costs</label></section>
           </>}
           {at === 'trips' && <>
+            <RoutesSeen />
             <section className="box setting"><div><h2>Secure parcels (OTP)</h2><p>On: a new parcel gets a code that only its receiver knows, and the driver must type it to hand it over. Off: the driver just writes the amount. You can choose differently for each parcel.</p></div><label className="check"><input type="checkbox" checked={!!org.secureParcels} onChange={(e) => patch({ secure_parcels: e.target.checked })} />Ask for the code</label></section>
             <Calendar kind="holidays" /><Calendar kind="shifts" />
           </>}

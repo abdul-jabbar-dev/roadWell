@@ -18,19 +18,20 @@ export function Stops({ list, bus, mine }) {
 }
 
 /** [word, tone] of a trip on the board. `bus`: its vehicle, when it runs now. */
-export function stateOf(t, x, bus, now = Date.now()) {
+export function stateOf(t, x, bus, now = Date.now(), blind = false) {
   if (x.endedAt) return [x.endReason === 'idle' ? t.stNever : ['silent', 'parked'].includes(x.endReason) ? t.stEarly : t.stOver, 'done'];
   if (!x.active) return [x.startAt > now ? t.stLater : t.stWait, 'plan'];
+  if (!bus && blind) return [t.stNow, 'ok'];
   if (!bus || bus.waiting) return [t.stWait, 'warn'];
   if (bus.status === 'broken') return [t.broken, 'warn'];
   return usual(bus) ? [t.stLive, 'ok'] : [t.stQuiet, 'warn'];
 }
-/** `star`: a word for a trip that is not for everybody. `children`: more, when it is open. */
-export const OneTrip = memo(function OneTrip({ x, bus, star, mine, children }) {
-  const t = useWords(), [open, setOpen] = useState(false), [state, tone] = stateOf(t, x, bus);
+/** `star`: a word for a trip that is not for everybody. `children`: more, when it is open. `blind`: nothing live is known of it, for nobody looks at it; `onOpen(on)`: now somebody does. */
+export const OneTrip = memo(function OneTrip({ x, bus, star, mine, blind, onOpen, children }) {
+  const t = useWords(), [open, setOpen] = useState(false), [state, tone] = stateOf(t, x, bus, Date.now(), blind);
   return (
     <Card style={x.endedAt && { opacity: 0.75 }}>
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} style={{ gap: 6 }}>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => { setOpen(!open); onOpen?.(!open); }} style={{ gap: 6 }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8, alignItems: 'center' }}><T size={18} w={800}>{t.at(x.startAt)}{x.expectedEnd ? <T size={15} c="muted">  {t.at(x.expectedEnd)}</T> : null}</T><Pill tone={tone}>{state}</Pill></View>
         <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}><Dot color={x.color} /><T size={17} w={600} style={{ flex: 1 }}>{x.routeName ?? t.noFixed}</T><Icon name={open ? 'chevron-up' : 'chevron-down'} c="muted" /></View>
         <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}><Hint style={{ flex: 1 }}>{[x.busName, x.mine ? t.isMine : x.driverName].filter(Boolean).join(', ')}</Hint>{star ? <Pill>{star}</Pill> : null}</View>

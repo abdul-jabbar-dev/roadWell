@@ -17,34 +17,36 @@ import { adopt, chooseRoute, goTo, nav, useLook } from './live.js';
 import { board, calm, notOn, useWaiting, wait } from './waiting.js';
 import BusCard, { REPORT, until } from './BusCard.jsx';
 import Picker from './Picker.jsx';
+import LinkCode from './LinkCode.jsx';
 
-const NEAR = 3, WALKS = [0, 2, 5, 10, 15, 20];
+const NEAR = 3, MOST = 6, WALKS = [0, 2, 5, 10, 15, 20];
 export default function Home() {
   const t = useWords(), v = useLook(), pull = usePull(find), [sheet, setSheet] = useState(null), [all, setAll] = useState(false), shown = useShown(), [, tick] = useState(0);
   const linked = useLive((s) => s.linked), online = useLive((s) => s.online), expired = useLive((s) => s.expired), here = useHere(), ride = useWaiting((s) => s.ride);
   useEvery(20_000, () => shown && tick((n) => n + 1)); // the times of the timetable and "no signal"
-  const trips = v.list.filter((b) => b.trip), idle = v.list.filter((b) => !b.trip && b.online), notice = v.notices?.find((n) => !n.route_id || !v.route || n.route_id === v.route), others = v.near.filter((r) => v.own || r !== v.chosen), near = all ? others : others.slice(0, NEAR); // the nearest stop is in the card above already
+  const none = !v.route && !v.stop && !ride; // nothing says which route: then there is nothing live to show yet
+  const trips = v.list.filter((b) => b.trip), runs = v.trips?.some((x) => x.active), idle = v.list.filter((b) => !b.trip && b.online), notice = v.notices?.find((n) => !n.route_id || !v.route || n.route_id === v.route), others = v.near.filter((r) => v.own || r !== v.chosen), near = all ? others : others.slice(0, NEAR); // the nearest stop is in the card above already
   return (
     <Page title={t.tabHome} refresh={pull} right={<Pill tone={linked ? 'ok' : 'warn'}>{linked ? t.live : online ? t.linking : t.noNet}</Pill>}>
       {expired && <Trouble text="expired" />}
       {ride && <Ride ride={ride} bus={v.list.find((b) => b.busId === ride.busId)} />}
       {ride ? null : v.stop ? <StopCard v={v} onChange={() => setSheet('stop')} onWalk={() => setSheet('walk')} /> : <Begin v={v} here={here} onChoose={() => setSheet('stop')} />}
-      {!ride && trips.some(underWay) && <Btn small kind="plain" icon="bus-side" label={t.gotOn} onPress={() => { calm(); setSheet('bus'); }} />}
+      {!ride && (trips.some(underWay) || runs) && <Btn small kind="plain" icon="bus-side" label={t.gotOn} onPress={() => { calm(); setSheet('bus'); }} />}
       {notice && <Pressable accessibilityRole="button" onPress={() => goTo('plan')}><Notice n={notice} /></Pressable>}
 
       {!ride && <Place here={here} />}
       {near.length > 0 && <Near v={v} list={near} />}
       {others.length > NEAR && <Btn small kind="quiet" icon={all ? 'chevron-up' : 'chevron-down'} label={all ? t.less : `${t.more} (${t.n(others.length - NEAR)})`} onPress={() => setAll(!all)} />}
 
-      {v.routes?.length > 0 && <Head right={v.routes.length > 1 && <Pressable accessibilityRole="button" accessibilityLabel={t.myRoute} onPress={() => setSheet('route')} hitSlop={10} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1 }}><T w={600} c="accent" numberOfLines={1} style={{ flexShrink: 1 }}>{v.route ? v.byId.get(v.route)?.name ?? t.allRoutes : t.allRoutes}</T><Icon name="chevron-down" size={18} c="accent" /></Pressable>}>{t.running}</Head>}
-      {v.routes && !trips.length && !idle.length && <Card><Empty icon="bus-side" title={v.route ? t.noneRoute : t.noneRuns} /></Card>}
+      {v.routes?.length > 0 && <Head right={v.routes.length > 1 && <Pressable accessibilityRole="button" accessibilityLabel={t.myRoute} onPress={() => setSheet('route')} hitSlop={10} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1 }}><T w={600} c="accent" numberOfLines={1} style={{ flexShrink: 1 }}>{v.route ? v.byId.get(v.route)?.name ?? t.chooseRoute : none ? t.chooseRoute : t.stopRoutes}</T><Icon name="chevron-down" size={18} c="accent" /></Pressable>}>{t.running}</Head>}
+      {v.routes?.length > 0 && !trips.length && !idle.length && (none ? <Rows>{v.routes.slice(0, MOST).map((r, i) => <Row key={r.id} first={!i} title={r.name} right={<Dot color={r.color} />} chevron={false} onPress={() => chooseRoute(r.id, v.routes)} />)}{v.routes.length > MOST && <Row title={t.allRoutes} onPress={() => setSheet('route')} />}</Rows> : <Card><Empty icon="bus-side" title={v.route ? t.noneRoute : ride ? t.noneRuns : t.noneStop} /></Card>)}
       {trips.map((b) => <BusCard key={b.trip.id} b={b} line={v.lineOf(b)} ids={v.ids} stopId={v.stop?.id} star={(v.trips?.find((x) => x.id === b.trip.id)?.audience ?? b.audience) === 'priority'} />)}
       {idle.length > 0 && <Rows>{idle.map((b, i) => <Row key={b.busId} first={!i} icon="bus-side" title={b.name} sub={[v.lineOf(b)?.name, b.offRoute ? t.offRoute : `${t.n(Math.round((b.speed ?? 0) * 3.6))} ${t.kmh}`, t.delay(b.delaySec)].filter(Boolean).join(', ')} right={b.eta ? <T w={800}>{until(t, b.eta.seconds)}</T> : null} />)}</Rows>}
       {!v.routes && (v.error ? <Trouble text={troubleOf(v.error)} /> : <Hint center>{t.loading}</Hint>)}
-      {v.routes?.length === 0 && <Card><Empty icon="routes" title={t.noRoutes} /></Card>}
+      {v.routes?.length === 0 && <Card><Empty icon="routes" title={t.noRoutes} /><LinkCode /></Card>}
 
-      {['stop', 'route'].includes(sheet) && <Picker only={sheet === 'route'} v={v} onClose={() => setSheet(null)} />}
-      {sheet === 'bus' && <WhichBus v={v} buses={trips.filter(underWay)} onClose={() => { calm(); setSheet(null); }} />}
+      {['stop', 'route'].includes(sheet) && <Picker only={sheet === 'route'} none={t.stopRoutes} v={v} onClose={() => setSheet(null)} />}
+      {sheet === 'bus' && <WhichBus v={v} buses={every(v, trips)} onClose={() => { calm(); setSheet(null); }} />}
       {sheet === 'walk' && <Walk onClose={() => setSheet(null)} />}
     </Page>
   );
@@ -115,11 +117,13 @@ function StopCard({ v, onChange, onWalk }) {
   );
 }
 const underWay = (b) => b.trip && !b.waiting;
+/** All that run: live those that I look at, the others from the list of the day. */
+const every = (v, trips) => { const live = trips.filter(underWay), known = new Set(trips.map((b) => b.trip.id)); return [...live, ...(v.trips ?? []).filter((x) => x.active && !known.has(x.id)).map((x) => ({ busId: x.busId, name: x.busName, line: x.routeName }))]; };
 /** Said by hand. The nearest one is on top, for most often it is that one. */
 function WhichBus({ v, buses, onClose }) {
   const t = useWords(), { busy, error } = useWaiting(), far = (b) => (v.here && b.lat != null ? metres(v.here, b) : Infinity);
   const list = buses.map((b) => [far(b), b]).sort(([a, x], [b, y]) => (a === b ? x.name.localeCompare(y.name) : a - b));
-  return <Sheet title={t.whichBus} lead={t.autoOn} busy={busy} onClose={onClose}><Trouble text={error} /><Rows>{list.map(([m, b], i) => <Row key={b.busId} first={!i} icon="bus-side" title={b.name} sub={v.lineOf(b)?.name} right={m < Infinity ? t.far(m) : ''} chevron={false} onPress={() => !busy && board(b).then((ok) => ok && onClose())} />)}</Rows></Sheet>;
+  return <Sheet title={t.whichBus} lead={t.autoOn} busy={busy} onClose={onClose}><Trouble text={error} /><Rows>{list.map(([m, b], i) => <Row key={b.busId} first={!i} icon="bus-side" title={b.name} sub={b.line ?? v.lineOf(b)?.name} right={m < Infinity ? t.far(m) : ''} chevron={false} onPress={() => !busy && board(b).then((ok) => ok && onClose())} />)}</Rows></Sheet>;
 }
 function Ride({ ride, bus }) {
   const t = useWords(), { busy, error } = useWaiting(), last = bus?.etas?.at(-1), next = bus?.online ? bus.etas?.[0] : null;

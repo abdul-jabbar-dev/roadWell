@@ -148,14 +148,14 @@
   }
  },
  "development": {
-  "id": "b7258996-d3dc-42bc-8650-c112420fc468",
-  "createdAt": "2026-12-24T21:52:23.002Z",
+  "id": "1d437343-b2bc-43e6-811f-726429f21d30",
+  "createdAt": "2026-12-24T22:32:31.879Z",
   "runtimeVersion": "1.0.4",
   "launchAsset": {
-   "hash": "bIL2CgLLXEyQmxfXCIVWfycy1CI0Ss-WDBjcT0bST-8",
-   "key": "0e89c536debdbac7ca42390db72ea7d8",
+   "hash": "H__mvem-FE5HRgg9lnUxQd3FR0HPbVaj0EaY48btSGQ",
+   "key": "d2e78b442bff3e048050154478c41a5b",
    "contentType": "application/javascript",
-   "url": "/api/app/js/6c82f60a02cb5c4c909b17d70885567f2732d422344acf960c18dc4f46d24fef"
+   "url": "/api/app/js/1fffe6bde9be144e4746083d96753141ddc54741cf6d56a3d04698e3c6ed4864"
   },
   "assets": [
    {
@@ -188,8 +188,8 @@
    }
   ],
   "metadata": {
-   "number": "7",
-   "code": "index-258050ccd0688eb54ed61dbf6e7c17a8"
+   "number": "8",
+   "code": "index-15b3996906193930ba532e4bd2e5c9eb"
   },
   "extra": {
    "expoClient": {

@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { newer } from '../src/common/version.js';
-import { advice, around, besideBus, dayKey, inDays, keyOf, lineAt, linesOn, look, plannedAt, remindAt, routesOn, samePlace, stopsLeft, timesAt, tripTo, waitPoint, walkMinutes, wayLeft } from '../src/rider/pick.js';
+import { advice, around, besideBus, codeIn, dayKey, inDays, keyOf, lineAt, linesOn, look, plannedAt, remindAt, routesOn, samePlace, stopsLeft, timesAt, tripTo, viewOf, waitPoint, walkMinutes, wayLeft } from '../src/rider/pick.js';
 import { makeWalks, roughWalk, walkKey } from '../src/rider/walks.js';
 import { linesOf } from '../src/common/line.js';
 import { allWords, LANGS } from '../src/rider/words.js';
@@ -150,4 +150,19 @@ test('the walk: too slow, too often or too far is straight across, and a late re
 
 test('1.0.10 is newer than 1.0.9', () => {
   assert.deepEqual([newer('1.0.10', '1.0.9'), newer('1.0.9', '1.0.10'), newer('1.0.2', '1.0.2'), newer('2.0.0', '1.9.9'), newer('1.1', '1.0.9')], [true, false, false, true, true]);
+});
+
+test('what the server is asked for: the chosen route, else those of the stop, and never all', () => {
+  const routes = [north, west], { lines } = linesOf(routes, [trip(), trip({ id: 60, routeId: null, routeName: null, custom: true, stops: [{ id: -1, name: 'Gate', ...at(23.8501) }] })]), ask = (o) => viewOf({ lines, routes, route: null, stop: null, ...o });
+  assert.deepEqual(ask(), { routes: [], trips: [] }, 'nothing chosen');
+  assert.deepEqual(ask({ route: 8, stop: stops[0] }), { routes: [8], trips: [] }, 'my route, whatever is near');
+  assert.deepEqual(ask({ stop: stops[0] }), { routes: [7], trips: [] });
+  assert.deepEqual(ask({ stop: stops[2] }), { routes: [7, 8], trips: [] }, 'both come to the base');
+  assert.deepEqual(ask({ stop: stops[1] }), { routes: [7], trips: [60] }, 'also a trip without a route');
+  assert.deepEqual(ask({ route: 7, at: west.stops[0], trips: [null, 99, undefined, 99] }), { routes: [7, 8], trips: [99] }, 'and what was opened');
+});
+
+test('the code in a link, or by itself', () => {
+  for (const text of ['https://x.example/#route/AB2CD3EF', ' https://x.example/#/route/ab2cd3ef \n', 'Our bus: https://x.example/#route/AB2CD3EF, open it', 'ab2cd3ef', ' AB2CD3EF ']) assert.equal(codeIn(text), 'AB2CD3EF', text);
+  for (const text of ['', 'AB2CD3E', 'AB2CD3EFG', 'https://x.example/#route/AB2CD3EFG', 'https://x.example/#go/AB2CD3EF', 'hello my friend']) assert.equal(codeIn(text), null, text);
 });

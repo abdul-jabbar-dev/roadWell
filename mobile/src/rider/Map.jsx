@@ -28,7 +28,7 @@ export default function MapPage() { const c = useColors(), on = useAwakeScreen()
 function TheMap() {
   const t = useWords(), c = useColors(), inset = useSafeAreaInsets(), camera = useRef(null), v = useLook(), here = useHere();
   const ride = useWaiting((s) => !!s.ride), base = useLive((s) => s.me?.org?.base), linked = useLive((s) => s.linked), focus = nav.use((s) => s.focus), picking = nav.use((s) => s.picking);
-  const [seen, setSeen] = useState({ zoom: 13, bearing: 0, pitch: 0, box: null }), [state, setState] = useState('loading'), [tapped, setTapped] = useState(null); // tapped: { stop }, { bus: id }, { road: a point where one can wait }, { spot: a point of a road } or { mine: true }
+  const [seen, setSeen] = useState({ zoom: 13, bearing: 0, pitch: 0, box: null }), [state, setState] = useState('loading'), [tapped, setTapped] = useState(null); // tapped: { stop }, { bus: id }, { road: a point where one can wait }, { spot: a point of a road, trip: the trip that runs there, reach: metres } or { mine: true }
   // The day shown: 0 today, else days before or after. Another day is only to look at: its routes, no buses, nothing to press that acts.
   const [day, setDay] = useState(0), [days, setDays] = useState(false), other = useGet(day ? `/board?date=${dayKey(inDays(day))}` : null, { lasting: false }), ended = useLive((s) => s.over.join()), had = useRef(ended);
   useEffect(() => { if (focus || picking) setDay(0); }, [focus, picking]);
@@ -41,6 +41,13 @@ function TheMap() {
   const strong = useMemo(() => all_(main.map((l) => [l, pathOf(l)]).filter(([, p]) => p.length > 1).map(([l, p]) => geo(p, { color: l.color ?? '#5666b0', edge: darker(l.color ?? '#5666b0') }))), [main]);
   const weak = useMemo(() => all_(others.map((l) => [l, pathOf(l)]).filter(([, p]) => p.length > 1).map(([l, p]) => geo(p, { color: l.color ?? '#5666b0' }))), [others]);
   const dots = useMemo(() => all_(others.flatMap((l) => l.stops).map((s) => ({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [s.lng, s.lat] } }))), [others]);
+  // What was tapped may be of another route, of which nothing live is known: it is looked at while it is open.
+  const peekStop = day ? null : tapped?.stop ?? null, peekTrip = tapped?.road?.tripId ?? tapped?.trip ?? null;
+  useEffect(() => { nav.set({ peek: peekStop ? { stop: peekStop } : peekTrip ? { trip: peekTrip } : null }); return () => nav.set({ peek: null }); }, [peekStop, peekTrip]);
+  useEffect(() => { // its vehicle is known now: one can wait there
+    const road = tapped?.trip && !ride ? waitPoint(tapped.spot, v.lines, v.every, tapped.reach) : null;
+    if (road) setTapped({ road });
+  }, [tapped, v.every]); // eslint-disable-line
   const afoot = !day && !!v.here && !!v.walkTo && metres(v.here, v.walkTo) < WALKED_M, asked = useCross((s) => s.way), byReal = usePref('cross') === 'real', left = afoot && byReal ? wayLeft(asked, v.here, v.walkTo) : null, found = left ? asked : null;
   const walk = useMemo(() => (afoot && !byReal ? dashes(v.here, v.walkTo) : line_(found && [...found.path, [v.walkTo.lat, v.walkTo.lng]])), [afoot, found, byReal, v.here, v.walkTo?.lat, v.walkTo?.lng]); // eslint-disable-line
 
@@ -80,8 +87,8 @@ function TheMap() {
     const bus = close(buses), stop = !bus && close([...stops, ...(seen.zoom >= STOPS_ZOOM ? others.flatMap((l) => l.stops) : [])]);
     if (day) { setTapped(stop ? { stop } : null); return; }
     const road = !bus && !stop && !ride ? waitPoint({ lat, lng }, v.lines, v.every, Math.min(300, Math.max(40, reach))) : null;
-    const point = !bus && !stop && !road && v.here && !ride ? lineAt({ lat, lng }, lines, Math.min(300, Math.max(40, reach)))?.point : null;
-    setTapped(bus ? { bus: bus.busId } : stop ? { stop } : road ? { road } : point ? { spot: point } : null);
+    const near = Math.min(300, Math.max(40, reach)), hit = !bus && !stop && !road && !ride ? lineAt({ lat, lng }, lines, near) : null, point = v.here || hit?.tripId ? hit?.point : null;
+    setTapped(bus ? { bus: bus.busId } : stop ? { stop } : road ? { road } : point ? { spot: point, trip: hit.tripId, reach: near } : null);
   };
   const onMove = (e) => { const n = e.nativeEvent, [w, s, x, y] = n.bounds ?? []; const px = ((x - w) || 0) * 0.2, py = ((y - s) || 0) * 0.2; setSeen({ zoom: Math.round(n.zoom * 4) / 4, bearing: Math.round(n.bearing / 5) * 5, pitch: Math.round((n.pitch ?? 0) / 10) * 10, box: n.bounds ? [w - px, s - py, x + px, y + py] : null }); };
   const begin = target ?? v.here ?? own ?? main[0]?.stops[0] ?? base ?? { lat: 23.8, lng: 90.4 }, color = main[0]?.color ?? c.brand;

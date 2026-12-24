@@ -2,20 +2,21 @@
 // the way and the times, nothing to press.
 import express from 'express';
 import { z } from 'zod';
-import { all, get } from './db.js';
+import { all, get, run } from './db.js';
 import { requireAuth } from './auth.js';
 import { inScope, may, scopeSql } from './scope.js';
 import { own, need, changed } from './relations.js';
 import { parse, no, answer, idOf } from './transport.js';
 import { goodsRoute, goodsBus, parsePlan } from './tracking.js';
-import { KINDS, ruleOf, setRule, naming, seesDelivery, forRiders } from './sight.js';
-import { reseat } from './realtime.js';
+import { KINDS, ruleOf, setRule, showRoute, naming, seesDelivery, forRiders } from './sight.js';
+import { newJoinCode } from './orgs.js';
+import { reseat, reseatUser } from './realtime.js';
 import { trackOf } from './track.js';
 import { note } from './activity.js';
 
 export const sightApi = express.Router();
 const RIGHT = { route: 'routes', bus: 'buses', trip: 'trips' };
-const ids = z.array(z.number().int().positive()).max(5000);
+const ids = z.array(z.number().int().positive()).max(20_000);
 const missing = no(404, 'Not found');
 const when = (t) => new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const TRIP = `SELECT d.id, d.org_id, d.branch_id, d.route_id, d.bus_id, d.trip_type, d.plan, d.start_at, d.expected_end, d.ended_at, b.name AS bus_name, r.name AS route_name
@@ -60,23 +61,59 @@ sightApi.put('/admin/sight/person/:id', need('view'), async (req, res) => {
   answer(res);
 });
 
+// ---------- the link of a route ----------
+// Who opens it sees the route from then on, like somebody whom the office has chosen. It lets nobody into the organization:
+// a stranger asks to join with it, and the office lets them in as always.
+const linkOf = async (id) => (await get('SELECT code FROM route_links WHERE route_id = ?', id))?.code ?? null;
+/** { id, name, org_id, branch_id } of the route with this link, or null. */
+export async function routeByLink(code) {
+  const r = await get('SELECT r.id, r.name, r.org_id, r.branch_id FROM route_links l JOIN routes r ON r.id = l.route_id WHERE l.code = ?', code);
+  return r && !goodsRoute(r.id) ? r : null; // a route that carries only parcels by now is nothing for riders
+}
+/** A rider comes with the link. False: the office has hidden the route from this very person. */
+export async function openRoute(r, userId) {
+  if (ruleOf(r.org_id, 'route', r.id).hide.includes(userId)) return false;
+  await showRoute(r.org_id, r.id, userId);
+  reseatUser(userId);
+  return true;
+}
+sightApi.put('/admin/sight/route/:id/link', need('routes'), async (req, res) => {
+  const b = parse(z.object({ on: z.boolean() }), req.body, res);
+  if (!b) return;
+  const x = await thing('route', req.params.id, req.user);
+  if (!x || x.goods) return answer(res, missing);
+  const had = await linkOf(x.id), code = b.on ? newJoinCode() : null;
+  if (code) await run('INSERT INTO route_links (route_id, org_id, code, created_at) VALUES (?,?,?,?) ON CONFLICT (route_id) DO UPDATE SET code = excluded.code, created_at = excluded.created_at', x.id, req.user.orgId, code, Date.now());
+  else await run('DELETE FROM route_links WHERE route_id = ?', x.id);
+  if (code || had) await note(req.user, x.branchId, code ? `${had ? 'New link' : 'Link'} for ${x.name}` : `No link for ${x.name} any more`, ['route', x.id, x.name]);
+  answer(res, { data: { link: code } });
+});
+/** For the settings: every route that carries people, and who sees it. */
+sightApi.get('/admin/sight/routes', need('view'), async (req, res) => {
+  const [sql, ...args] = scopeSql(req.user, 'branch_id');
+  const rows = await all(`SELECT id, name, color, (SELECT 1 FROM route_links l WHERE l.route_id = routes.id) AS link FROM routes WHERE org_id = ?${sql} ORDER BY name`, req.user.orgId, ...args);
+  answer(res, { data: rows.filter((r) => !goodsRoute(r.id)).map((r) => { const { others, show } = ruleOf(req.user.orgId, 'route', r.id); return { id: r.id, name: r.name, color: r.color, others, chosen: show.length, link: !!r.link }; }) });
+});
+
 // ---------- from the page of a route, vehicle or trip ----------
 sightApi.get('/admin/sight/:kind/:id', need('view'), async (req, res) => {
   const x = await thing(req.params.kind, req.params.id, req.user);
   if (!x) return answer(res, missing);
   const r = ruleOf(req.user.orgId, x.kind, x.id), named = new Map([...r.show.map((n) => [n, 'show']), ...r.hide.map((n) => [n, 'hide'])]);
   const people = named.size ? (await ridersOf(req.user)).filter((u) => named.has(u.id)) : [];
-  answer(res, { data: { goods: x.goods, others: r.others, hideNew: r.newAfter != null, people: people.map((u) => ({ id: u.id, name: u.name, memberId: u.member_id ?? null, email: u.email, says: named.get(u.id) })) } });
+  const link = x.kind === 'route' && !x.goods && may(req.user, 'routes') ? await linkOf(x.id) : null;
+  answer(res, { data: { goods: x.goods, link, others: r.others, hideNew: r.newAfter != null, people: people.map((u) => ({ id: u.id, name: u.name, memberId: u.member_id ?? null, email: u.email, says: named.get(u.id) })) } });
 });
 sightApi.put('/admin/sight/:kind/:id', need('view'), async (req, res) => {
-  const b = parse(z.object({ others: z.enum(['all', 'none']), hideNew: z.boolean(), show: ids, hide: ids }), req.body, res);
+  const b = parse(z.object({ others: z.enum(['all', 'none']), hideNew: z.boolean(), show: ids, hide: ids, knew: ids.optional() }), req.body, res);
   if (!b) return;
   if (!may(req.user, RIGHT[req.params.kind])) return answer(res, no(403, 'Your role does not allow this'));
   const x = await thing(req.params.kind, req.params.id, req.user);
   if (!x) return answer(res, missing);
   const old = ruleOf(req.user.orgId, x.kind, x.id), mine = new Set((await ridersOf(req.user)).map((u) => u.id));
-  // Riders of another branch, whom this person does not see here, stay as they are.
-  const list = (given, was) => [...new Set([...given.filter((n) => mine.has(n)), ...was.filter((n) => !mine.has(n))])];
+  // Riders of another branch, whom this person does not see here, stay as they are. And who came with the link while the page
+  // was open (`knew`: who was on it) is not thrown out by saving something else.
+  const knew = b.knew && new Set(b.knew), list = (given, was) => [...new Set([...given.filter((n) => mine.has(n)), ...was.filter((n) => !mine.has(n) || (knew && !knew.has(n)))])];
   const hide = list(b.hide, old.hide), show = list(b.show, old.show).filter((n) => !hide.includes(n));
   const last = b.hideNew && old.newAfter == null ? Number((await get('SELECT MAX(id) AS id FROM users')).id) : old.newAfter;
   await setTo(req, x, { others: b.others, newAfter: b.hideNew ? last : null, show, hide },

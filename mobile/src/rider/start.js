@@ -3,11 +3,11 @@ import './words.js';
 import { registerRootComponent } from 'expo';
 import { createElement, useEffect } from 'react';
 import { onSession, report, signedIn } from '../common/api.js';
-import { begin, extend } from '../common/live.js';
+import { begin, extend, lookAt } from '../common/live.js';
 import { beginUpdate } from '../common/update.js';
 import { beginAlerts, forgetAlerts } from './alerts.js';
 import { find, forgetHere } from './here.js';
-import { nav } from './live.js';
+import { nav, NOTHING } from './live.js';
 import { askAgain, forgetWaiting, rememberWaiting, waited } from './waiting.js';
 import { forgetWay } from './cross.js';
 import App from './App.jsx';
@@ -15,9 +15,10 @@ import App from './App.jsx';
 const before = global.ErrorUtils?.getGlobalHandler?.();
 global.ErrorUtils?.setGlobalHandler?.((e, fatal) => { report(e?.message ?? 'Fault', fatal ? 'fatal' : '', e?.stack); before?.(e, fatal); });
 
+lookAt(NOTHING); // until it is known what is on the screen
 extend({ connect(s) { s.on('waited', waited); s.on('ride', () => askAgain()); s.on('connect', () => askAgain(false)); } });
 const inside = () => { find().catch(() => {}); rememberWaiting(); };
-onSession((user) => { if (user) return inside(); forgetWaiting(); forgetWay(); forgetHere(); forgetAlerts(); nav.set({ tab: 'home', focus: null, picked: null, picking: false }); return undefined; });
+onSession((user) => { if (user) return inside(); forgetWaiting(); forgetWay(); forgetHere(); forgetAlerts(); nav.set({ tab: 'home', focus: null, picked: null, picking: false, peek: null }); return undefined; });
 function Root() {
   useEffect(() => { beginUpdate(); begin(); beginAlerts(); if (signedIn()) inside(); }, []);
   return createElement(App);
