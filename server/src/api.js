@@ -14,6 +14,7 @@ import { sync, live, MAX_ITEMS } from './sync.js';
 import { news } from './contact.js';
 import { roadPath, roadSoon, isCurrent, withVia, waypoints, cachedRoad, walkWay } from './roads.js';
 import { haversine, pointsOf, snapToPolyline } from './geo.js';
+import { topSpeedOf } from './track.js';
 import { addLog } from './logs.js';
 import { baseOf, orgOf, orgByCode, loadOrgs, newJoinCode } from './orgs.js';
 import { toOrg, busUpdate, dropUser } from './realtime.js';
@@ -357,14 +358,14 @@ api.get('/history', requireAuth(['admin', 'driver']), async (req, res) => {
   res.json((await Promise.all([...trips, ...silent].map(async (t) => {
     if (t.no_gps) return { ...t, driver_type: kinds.find((u) => u.id === t.driver_id)?.driver_type ?? null, stops: [], events: [], topSpeed: null };
     const until = (t.ended ?? t.last_seen) + 60_000;
-    const speed = await get('SELECT MAX(speed) AS top FROM trip_path WHERE bus_id = ? AND ts BETWEEN ? AND ?', t.bus_id, t.started - 60_000, until);
+    const speeds = await all('SELECT speed FROM trip_path WHERE bus_id = ? AND ts BETWEEN ? AND ? AND speed IS NOT NULL ORDER BY ts', t.bus_id, t.started - 60_000, until);
     return {
       ...t,
       ...of(t),
       driver_type: kinds.find((u) => u.id === t.driver_id)?.driver_type ?? null,
       stops: stops.filter((s) => s.bus_id === t.bus_id && s.started === t.started),
       events: events.filter((e) => e.bus_id === t.bus_id && e.ts >= t.started - 60_000 && e.ts <= until),
-      topSpeed: speed.top,
+      topSpeed: topSpeedOf(speeds.map((r) => Number(r.speed))),
     };
   }))).sort((a, b) => b.started - a.started));
 });

@@ -86,3 +86,18 @@ test('a server that cannot start says why and exits with an error', async () => 
   assert.equal(r.status, 1);
   assert.match(r.stderr, /EADDRINUSE/);
 });
+
+test('a phone whose clock is set back an hour goes on moving the bus, and its positions are kept', async () => {
+  const t = 5;
+  await db.run("INSERT INTO users (id,org_id,name,email,role) VALUES (5,1,'D','d5@x','driver')");
+  await db.run("INSERT INTO buses (id,org_id,name,plate,route_id,driver_id) VALUES (5,1,'Bus 5','P5',1,5)");
+  await db.run('INSERT INTO dispatches (id,org_id,route_id,bus_id,driver_id,created_at,start_at,expected_end) VALUES (5,1,1,5,5,?,?,?)', now - 6e5, now - 6e5, now + 6e5);
+  await tracking.reload?.();
+  const lat = () => tracking.snapshot(1).find((b) => b.busId === t)?.lat;
+  await sync(t, [fix(t, 23.80, 60_000), fix(t, 23.801, 50_000)], Date.now());
+  assert.equal(lat(), 23.801);
+  const back = Date.now() - 3_600_000; // somebody set the phone's clock back
+  await sync(t, [{ ...fix(t, 23.803, 0), ts: back - 2000 }, { ...fix(t, 23.806, 0), ts: back }], back);
+  assert.equal(lat(), 23.806, 'not thrown away as older');
+  assert.ok((await db.get('SELECT COUNT(*) AS n FROM trip_path WHERE trip_id = ? AND phone_ts < ?', t, now - 1_800_000)).n >= 1, 'stored too');
+});
