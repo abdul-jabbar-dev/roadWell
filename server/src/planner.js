@@ -252,14 +252,29 @@ const savePlan = (req, p, write) => inTurn(`plans${req.user.orgId}`, async () =>
   const warning = await planClash({ ...p, vendor_id: null, default_driver_id: null, ...bus, org_id: req.user.orgId });
   return { warning, made: warning && rulesOf(req.user.orgId).overlap.level === 'stop' ? undefined : await write() };
 });
+/** Adds a schedule that was checked (checkPlan), and writes it down. { made, warning }; no `made`: the warning is why not. */
+async function addPlan(req, p) {
+  const { made, warning } = await savePlan(req, p, () => get(`INSERT INTO trip_plans (org_id,branch_id,created_at,created_by,${COLUMNS.join(',')}) VALUES (?,?,?,?,${COLUMNS.map(() => '?').join(',')}) RETURNING id`, req.user.orgId, p.branch_id, Date.now(), req.user.id, ...COLUMNS.map((c) => p[c])));
+  if (made) await note(req.user, p.branch_id, `Added the schedule ${p.name}, ${p.departure}${warning ? `. Warning: ${warning}` : ''}`, ['plan', made.id, p.name], ...(await parts(p)));
+  return { made, warning };
+}
+/** A run of one day, for a granted trip request. Answers itself when it cannot; else { id, warning }, and it starts by itself. */
+export async function planOnce(req, res, { name, route_id, direction, bus_id, driver_id, date: day, departure }) {
+  const p = await checkPlan(req, res, { name, route_id, direction, bus_id, driver_id, days: '0123456', departure, from_date: day, until_date: day, skip_holidays: false, status: 'active' });
+  if (!p) return null;
+  const { made, warning } = await addPlan(req, p);
+  if (!made) { res.status(409).json({ error: warning }); return null; }
+  tick();
+  return { id: made.id, warning };
+}
+
 plannerApi.post('/admin/plans', need('trips'), async (req, res) => {
   const f = planFields;
   const d = parse(z.object({ ...f, direction: f.direction.default('incoming'), bus_id: f.bus_id.default(null), driver_id: f.driver_id.default(null), from_date: f.from_date.default(null), until_date: f.until_date.default(null), skip_holidays: f.skip_holidays.default(true), status: f.status.default('active') }), req.body, res);
   const p = d && (await checkPlan(req, res, d));
   if (!p) return;
-  const { made, warning } = await savePlan(req, p, () => get(`INSERT INTO trip_plans (org_id,branch_id,created_at,created_by,${COLUMNS.join(',')}) VALUES (?,?,?,?,${COLUMNS.map(() => '?').join(',')}) RETURNING id`, req.user.orgId, p.branch_id, Date.now(), req.user.id, ...COLUMNS.map((c) => p[c])));
+  const { made, warning } = await addPlan(req, p);
   if (!made) return res.status(409).json({ error: warning });
-  await note(req.user, p.branch_id, `Added the schedule ${p.name}, ${p.departure}${warning ? `. Warning: ${warning}` : ''}`, ['plan', made.id, p.name], ...(await parts(p)));
   await done(req, res, 201, { id: made.id, warning });
 });
 plannerApi.patch('/admin/plans/:id', need('trips'), async (req, res) => {

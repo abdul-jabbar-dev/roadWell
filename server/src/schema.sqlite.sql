@@ -614,3 +614,25 @@ CREATE TABLE IF NOT EXISTS ride_codes (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_ride_codes_code ON ride_codes(code);
+
+-- A rider asks for a trip; the office says yes or no. See requests.js.
+CREATE TABLE IF NOT EXISTS trip_requests (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  org_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  branch_id INTEGER REFERENCES branches(id) ON DELETE SET NULL,
+  rider_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  rider_name TEXT NOT NULL,                -- copied, like in the history
+  places TEXT NOT NULL,
+  start_at INTEGER NOT NULL,                   -- from when
+  vehicle TEXT NOT NULL DEFAULT '',        -- what kind is wanted
+  note TEXT NOT NULL DEFAULT '',
+  route_id INTEGER REFERENCES routes(id) ON DELETE SET NULL, -- the one the rider chose, then the one the office gave
+  state TEXT NOT NULL DEFAULT 'waiting' CHECK (state IN ('waiting','yes','no','cancelled')),
+  reason TEXT NOT NULL DEFAULT '',
+  plan_id INTEGER REFERENCES trip_plans(id) ON DELETE SET NULL, -- the run that was made for it
+  decided_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  decided_at INTEGER,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_trip_requests_org ON trip_requests(org_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_trip_requests_rider ON trip_requests(rider_id);

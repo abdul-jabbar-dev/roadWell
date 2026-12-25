@@ -148,6 +148,15 @@ test('the ride code of a trip belongs to its organization', async () => {
   assert.equal((await call('GET', `/trips/${A.trip}/code`, T.driverB)).status, 404);
 });
 
+test('a trip request belongs to its organization', async () => {
+  const asked = await call('POST', '/requests', T.riderA, { places: 'Airport', start_at: Date.now() + 86_400_000 });
+  assert.equal(asked.status, 201);
+  assert.deepEqual((await call('GET', '/admin/requests', T.adminB)).data, []);
+  assert.equal((await call('POST', `/admin/requests/${asked.data.id}/no`, T.adminB, {})).status, 404);
+  assert.equal((await call('POST', `/admin/requests/${asked.data.id}/yes`, T.adminB, { bus_id: B.bus, driver_id: B.driver, route_id: B.route })).status, 404);
+  assert.equal((await call('POST', '/requests', T.riderA, { places: 'x y', start_at: Date.now() + 86_400_000, route_id: B.route })).status, 400);
+});
+
 test('a rider standing next to another organization\'s bus is not counted on it', async () => {
   await call('POST', '/driver/location', T.driverB, { lat: 22.39, lng: 91.78, accuracy: 5 });
   const r = await call('POST', '/here', T.riderA, { lat: 22.39, lng: 91.78, waiting: false });
