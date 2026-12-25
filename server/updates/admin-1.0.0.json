@@ -2,14 +2,14 @@
  "native": "6112e7644ad2c0bf5ac71278e13cf7f944e18217",
  "manifest": null,
  "development": {
-  "id": "9aee6296-d0db-4705-8674-f3cb981eed13",
-  "createdAt": "2026-12-25T05:49:31.089Z",
+  "id": "5ddf61b2-29b7-4c46-8072-540bfbe0e6b2",
+  "createdAt": "2026-12-25T09:42:42.324Z",
   "runtimeVersion": "1.0.0",
   "launchAsset": {
-   "hash": "vyLmC96SZghMPIfh7m_Go0c7IiR6leHpLRHY0nlAhQ4",
-   "key": "20727755cac041a1b19d6b17041d06be",
+   "hash": "0To3r_ccJhh6V3eEKxwo_fKOina909CCTN4oVWgaWyw",
+   "key": "5baa2af5b52f0de83034972813dd4f3d",
    "contentType": "application/javascript",
-   "url": "/api/app/js/bf22e60bde9266084c3c87e1ee6fc6a3473b22247a95e1e92d11d8d27940850e"
+   "url": "/api/app/js/d13a37aff71c26187a5777842b1c28fdf28e8a76bdd3d0824cde2855681a5b2c"
   },
   "assets": [
    {
@@ -42,8 +42,8 @@
    }
   ],
   "metadata": {
-   "number": "2",
-   "code": "index-cba24e3612aa902761d284a14d172595"
+   "number": "3",
+   "code": "index-ee9d2165685fc0ae6aafe224ec56306f"
   },
   "extra": {
    "expoClient": {
