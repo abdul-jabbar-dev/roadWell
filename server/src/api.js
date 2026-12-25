@@ -3,7 +3,8 @@ import bcrypt from 'bcryptjs';
 import { carriedBetween } from './carried.js';
 import { z } from 'zod';
 import { rateLimit } from 'express-rate-limit';
-import { billingOf, paymentView, GRACE_DAYS, trialEnd, TRIAL_DAYS, PRICE_PER_BUS } from './billing.js';
+import { billingOf, busLimit, paymentView, priceList, trialEnd, TRIAL_DAYS } from './billing.js';
+import { wish, offerFor } from './sales.js';
 import { all, get, run, bool, isDuplicate, isPg } from './db.js';
 import { facesOf } from './media.js';
 import { signToken, requireAuth, noEntry, forgetSessions, createAccount, useSupabase, SUPABASE_URL, SUPABASE_KEY } from './auth.js';
@@ -16,7 +17,7 @@ import { roadPath, roadSoon, isCurrent, withVia, waypoints, cachedRoad, walkWay 
 import { haversine, pointsOf, snapToPolyline } from './geo.js';
 import { topSpeedOf } from './track.js';
 import { addLog } from './logs.js';
-import { baseOf, orgOf, orgByCode, loadOrgs, newJoinCode } from './orgs.js';
+import { baseOf, orgOf, orgByCode, loadOrgs, newJoinCode, bdMobile, tradeLicense, sameCompany } from './orgs.js';
 import { toOrg, busUpdate, dropUser } from './realtime.js';
 import { may, permissions, isScoped, inScope, canSee, scopeSql, busesFor, ridersFor, riderDetailFor, isRider, forRiders, audienceOf } from './scope.js';
 import { seesRoute, seesTrip } from './sight.js';
@@ -102,7 +103,7 @@ const registerSchema = z.object({
 });
 
 // The web app asks which sign-in to use. The publishable key is meant to be public.
-api.get('/config', (_req, res) => res.json({ pricePerBus: PRICE_PER_BUS, trialDays: TRIAL_DAYS, ...(SITE && { site: SITE }), ...(useSupabase ? { auth: 'supabase', url: SUPABASE_URL, key: SUPABASE_KEY } : { auth: 'local' }) }));
+api.get('/config', (_req, res) => res.json({ ...priceList(), ...(SITE && { site: SITE }), ...(useSupabase ? { auth: 'supabase', url: SUPABASE_URL, key: SUPABASE_KEY } : { auth: 'local' }) }));
 
 const localOnly = (_req, res, next) => (useSupabase ? res.status(400).json({ error: 'Accounts are managed by Supabase' }) : next());
 
@@ -152,20 +153,18 @@ api.post('/join', requireAuth(['rider'], { outside: true }), rateLimit({ windowM
 
 // Someone with an account and no organization starts their own, with the free trial, and becomes its first admin.
 // The account is made first (here or with Supabase), so this works the same with both sign-ins.
-const bdMobile = z.string().trim().max(30).transform((v) => v.replace(/[\s()-]/g, '').replace(/^(\+|00)?88(?=01)/, ''))
-  .refine((v) => /^01[3-9]\d{8}$/.test(v), 'Enter a Bangladeshi mobile number, like 01712345678');
 api.post('/orgs', requireAuth(['rider'], { outside: true }), rateLimit({ windowMs: 15 * 60_000, limit: 20, keyGenerator: (r) => String(r.user.id) }), async (req, res) => {
-  const d = parse(z.object({ name: z.string().trim().min(2).max(120), phone: bdMobile, base: z.object({ name: name80, ...coordinates }) }), req.body, res);
+  const d = parse(z.object({ name: z.string().trim().min(2).max(120), phone: bdMobile, trade_license: tradeLicense.nullish(), base: z.object({ name: name80, ...coordinates }) }), req.body, res);
   if (!d) return;
   const already = () => res.status(409).json({ error: 'You already belong to an organization' });
   if (req.user.orgId != null && req.user.status === 'active') return already();
   let org;
   try {
-    org = await get('INSERT INTO organizations (name,join_code,base_name,base_lat,base_lng,price_per_bus,trial_until,trial_phone,created_at) VALUES (?,?,?,?,?,?,?,?,?) RETURNING id, join_code',
-      d.name, newJoinCode(), d.base.name, d.base.lat, d.base.lng, PRICE_PER_BUS, trialEnd(TRIAL_DAYS), d.phone, Date.now());
+    org = await get('INSERT INTO organizations (name,join_code,base_name,base_lat,base_lng,trade_license,trial_until,trial_phone,created_at) VALUES (?,?,?,?,?,?,?,?,?) RETURNING id, join_code',
+      d.name, newJoinCode(), d.base.name, d.base.lat, d.base.lng, d.trade_license ?? null, trialEnd(TRIAL_DAYS), d.phone, Date.now());
   } catch (e) {
     // The database decides, not a check before it: two requests at the same time cannot both pass.
-    if (isDuplicate(e) && String(e.constraint ?? e.message).includes('trial_phone')) return res.status(409).json({ error: 'This phone number already started a free trial. Contact us to go on.' });
+    if (isDuplicate(e) && sameCompany(e)) return res.status(409).json(sameCompany(e));
     throw e;
   }
   let mine;
@@ -416,18 +415,26 @@ api.get('/admin/users', can('view'), async (req, res) => {
 
 // What the admin gives to riders, and what the customer pays for.
 // Also when the time is over: this is where the admin sees what to pay.
-api.get('/admin/billing', requireAuth(['admin'], { outside: true }), async (req, res) => {
+const payer = [requireAuth(['admin'], { outside: true }), (req, res, next) => (orgOf(req.user.orgId) && req.user.role === 'admin' && may(req.user, 'company') && req.user.status === 'active' ? next() : res.status(403).json({ error: 'Not allowed' }))];
+api.get('/admin/billing', payer, async (req, res) => {
   const o = orgOf(req.user.orgId);
-  if (!o || req.user.role !== 'admin' || !may(req.user, 'company') || req.user.status !== 'active') return res.status(403).json({ error: 'Not allowed' });
   res.json({
-    ...billingOf(o), graceDays: GRACE_DAYS, payTo: process.env.PAY_TO || null,
+    ...billingOf(o), ...priceList(), pricePerBus: billingOf(o).pricePerBus, payTo: process.env.PAY_TO || null,
     payments: (await all('SELECT * FROM payments WHERE org_id = ? ORDER BY from_at DESC', o.id)).map(paymentView),
   });
 });
 
+// What a plan, or more buses in this one, would cost now.
+api.get('/admin/billing/quote', payer, async (req, res) => {
+  const d = parse(wish, req.query, res);
+  if (!d) return;
+  const q = await offerFor(req.user.orgId, d);
+  res.status(q.error ? 400 : 200).json(q);
+});
+
 api.get('/admin/org', can('view'), (req, res) => {
   const o = orgOf(req.user.orgId);
-  res.json({ name: o.name, joinCode: may(req.user, 'company') ? o.join_code : null, maxBuses: o.max_buses, buses: busesFor(req.user).filter((b) => !b.guest).length, base: base(req), costs: !!o.costs, secureParcels: !!o.secure_parcels, duty: dutyOf(o.id) });
+  res.json({ name: o.name, joinCode: may(req.user, 'company') ? o.join_code : null, maxBuses: billingOf(o).maxBuses, buses: busesFor(req.user).filter((b) => !b.guest).length, base: base(req), costs: !!o.costs, secureParcels: !!o.secure_parcels, duty: dutyOf(o.id) });
 });
 
 api.patch('/admin/org', admin, async (req, res) => {
@@ -724,8 +731,8 @@ api.post('/admin/buses', can('buses'), async (req, res) => {
   if (!d || (await foreign(d, req, res)) || (await badType(d.type_id, req, res)) || (await badVendor(d.vendor_id, req, res))) return;
   const branch = await pickBranch(d.branch_id, req, res);
   if (branch === undefined) return;
-  const { max_buses: max } = orgOf(req.user.orgId);
-  if (snapshot(req.user.orgId).filter((b) => !b.guest).length >= max) return res.status(402).json({ error: `Your plan has ${max} buses. Contact Routewell to add more.` });
+  const max = busLimit(orgOf(req.user.orgId));
+  if (snapshot(req.user.orgId).filter((b) => !b.guest).length >= max) return res.status(402).json({ error: `Your plan has ${max} buses. Add buses under Billing, or contact Routewell.`, code: 'bus_limit' });
   try {
     const id = await insert('INSERT INTO buses (org_id,branch_id,name,plate,route_id,driver_id,icon,audience,default_route_id,default_driver_id,type_id,vendor_id,km_per_l,service_due,blocked) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', req.user.orgId, branch, d.name, d.plate, d.route_id ?? null, d.driver_id ?? null, d.icon ?? null, d.audience ?? 'all', d.default_route_id ?? null, d.default_driver_id ?? null, d.type_id ?? null, d.vendor_id ?? null, d.km_per_l ?? null, d.service_due ?? null, Number(d.blocked ?? false));
     await changed(req);

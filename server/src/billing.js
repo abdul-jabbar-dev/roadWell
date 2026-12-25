@@ -1,37 +1,115 @@
-// What a customer pays and until when. Nothing stores "paid until" by itself: it is the end of the latest payment,
-// or of the trial when there is none. So the list of payments and the access of a customer cannot disagree.
+// What a customer pays and until when. Every price, limit and length of a plan stands here and nowhere else: the web and
+// the apps ask for it (GET /config, /admin/billing), and what is charged is always worked out here, never sent by them.
+// Nothing stores "paid until" by itself: it is the end of the latest payment, or of the trial when there is none. So the
+// list of payments and the access of a customer cannot disagree.
 const DAY = 86_400_000;
-export const TRIAL_DAYS = 30;
-export const GRACE_DAYS = 7;       // after the end everything still works, and the admin is told to pay
-export const PRICE_PER_BUS = 400;  // BDT a month, for a new customer; each can have its own
+const setting = (name, usual) => { const n = Number(process.env[name]); return process.env[name]?.trim() && Number.isInteger(n) && n >= 0 ? n : usual; };
+
+export const TRIAL_DAYS = setting('TRIAL_DAYS', 30);
+export const GRACE_DAYS = 7;       // after a trial or a month everything still works, and the admin is told to pay
+export const REMIND_DAYS = 2;      // the admin hears of the end this long before
+export const MONTH_DAYS = 30;
+const LOWEST = 15;                 // BDT a day: no offer goes below it
 export const METHODS = ['bkash', 'nagad', 'bank', 'cash', 'free'];
+
+/** `price`: BDT for one bus for one day. All features and all apps are in every plan. */
+export const PLANS = {
+  daily: { minDays: 1, maxDays: 29, maxBuses: 15, rates: [{ upTo: 7, price: 18 }, { upTo: 29, price: 17 }], oneBranchUnder: 7, graceDays: 0 },
+  monthly: { minDays: MONTH_DAYS, maxDays: MONTH_DAYS, maxBuses: 50, rates: [{ upTo: MONTH_DAYS, price: 16 }], graceDays: GRACE_DAYS },
+  enterprise: { minDays: 1, maxDays: 366, minBuses: 51, maxBuses: null, contact: true, graceDays: GRACE_DAYS }, // its price is agreed: organizations.price_per_day
+};
+/** The offer of the monthly plan, BDT off one bus for the month. */
+export const MONTHLY_OFFER = Math.min(setting('MONTHLY_OFFER', 0), (PLANS.monthly.rates[0].price - LOWEST) * MONTH_DAYS);
+export const PRICE_PER_BUS = PLANS.monthly.rates[0].price * MONTH_DAYS - MONTHLY_OFFER; // a month, as the older apps show it
+/** The price list as anybody may see it. */
+export const priceList = () => ({ plans: { ...PLANS, monthly: { ...PLANS.monthly, offer: MONTHLY_OFFER } }, trialDays: TRIAL_DAYS, pricePerBus: PRICE_PER_BUS });
 
 /** The midnight that ends the day of `ms`: nobody is cut off in the middle of a trip during the day. */
 export const endOfDay = (ms) => new Date(ms).setHours(24, 0, 0, 0);
+export const startOfDay = (ms) => new Date(ms).setHours(0, 0, 0, 0);
 export const trialEnd = (days, now = Date.now()) => endOfDay(now + days * DAY);
+export const addDays = (ms, days) => new Date(ms).setDate(new Date(ms).getDate() + days);
+const daysTo = (until, now) => Math.ceil((until - now) / DAY);
 
-/** 31 January + 1 month is 28 February, not 3 March. */
-export function addMonths(ms, months) {
-  const d = new Date(ms), date = d.getDate();
-  d.setDate(1);
-  d.setMonth(d.getMonth() + months);
-  d.setDate(Math.min(date, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
-  return d.getTime();
+// ---------- the plan a customer has ----------
+/** `list`: the payments of one customer that bought a plan, oldest first. The period of `at`, with the buses added to it; before the first one that first, paid during the trial. */
+function periodAt(list, at) {
+  const p = list.findLast((x) => x.kind !== 'add' && x.from_at <= at) ?? list[0];
+  return p && { ...p, buses: list.reduce((n, x) => (x.kind === 'add' && x.from_at >= p.from_at && x.until_at === p.until_at && x.from_at <= at ? n + x.buses : n), p.buses) };
 }
 
 /** `org` is a row of loadOrgs(). state: trial | paid | grace | expired. */
 export function billingOf(org, now = Date.now()) {
-  const until = org.paid_until ?? org.trial_until;
-  const cutoff = new Date(until).setDate(new Date(until).getDate() + GRACE_DAYS);
+  const until = org.paid_until ?? org.trial_until, period = periodAt(org.periods ?? [], now);
+  const graceDays = PLANS[(org.periods ?? []).findLast((x) => x.kind !== 'add')?.plan]?.graceDays ?? GRACE_DAYS, cutoff = addDays(until, graceDays);
   const state = now < until ? (org.paid_until == null ? 'trial' : 'paid') : now < cutoff ? 'grace' : 'expired';
-  return { state, until, cutoff, daysLeft: Math.ceil((until - now) / DAY), pricePerBus: org.price_per_bus, maxBuses: org.max_buses, monthly: org.price_per_bus * org.max_buses };
+  const maxBuses = period?.buses ?? org.max_buses, pricePerBus = period?.price_per_bus ?? PRICE_PER_BUS;
+  return {
+    state, until, cutoff, graceDays, daysLeft: daysTo(until, now), remindDays: REMIND_DAYS, pricePerBus, maxBuses, monthly: pricePerBus * maxBuses,
+    plan: period?.plan ?? null, days: period?.days ?? null, periodFrom: period?.from_at ?? null, periodEnds: period?.until_at ?? null, agreedPrice: org.price_per_day ?? null,
+  };
+}
+/** How many buses may be registered. */
+export const busLimit = (org, now) => { const b = billingOf(org, now); return b.plan === 'enterprise' ? Infinity : b.maxBuses; };
+export const oneBranch = (org, now) => { const b = billingOf(org, now); return b.plan === 'daily' && b.days < PLANS.daily.oneBranchUnder; };
+/** Whom to remind now, and of what; null while there is nothing to say. Not for a plan so short that it was bought just now. */
+export function endsSoon(org, now = Date.now()) {
+  const b = billingOf(org, now);
+  return ['trial', 'paid'].includes(b.state) && b.daysLeft <= REMIND_DAYS && !(b.days && b.days <= REMIND_DAYS) ? b : null;
 }
 
 /** The time a new payment buys. It follows the last period, days of grace included; after a real stop it starts today. */
-export function nextPeriod(org, months, now = Date.now()) {
+export function nextPeriod(org, days, now = Date.now()) {
   const { state, until } = billingOf(org, now);
-  const from = state === 'expired' ? new Date(now).setHours(0, 0, 0, 0) : until;
-  return { from, until: addMonths(from, months) };
+  const from = state === 'expired' ? startOfDay(now) : until;
+  return { from, until: addDays(from, days) };
 }
 
-export const paymentView = (p) => ({ id: p.id, amount: p.amount, method: p.method, reference: p.reference, months: p.months, buses: p.buses, pricePerBus: p.price_per_bus, from: p.from_at, until: p.until_at, at: p.created_at });
+// ---------- what it costs ----------
+const no = (code, error) => ({ error, code });
+/** The other vehicles: `driven` is [{ day, n }], how many different ones drove on a day. Above what was paid for, each costs that day's price. */
+export function extraOf(list, driven) {
+  let vehicles = 0, amount = 0;
+  for (const { day, n } of driven) {
+    const p = periodAt(list, endOfDay(day) - 1), over = p && p.from_at <= endOfDay(day) - 1 && p.plan !== 'enterprise' ? Number(n) - p.buses : 0;
+    if (over > 0) { vehicles += over; amount += (over * p.price_per_bus) / MONTH_DAYS; }
+  }
+  return { vehicles, amount: Math.round(amount) };
+}
+const total = (lines) => lines.reduce((n, l) => n + l.amount, 0);
+
+/** What a new period costs, as the lines of a bill, or { error, code }. A fee of a payment service will be one more line. */
+export function quote(org, { plan, days, buses }, { now = Date.now(), extra = null, branches = 0 } = {}) {
+  const p = PLANS[plan];
+  if (!p) return no('plan', 'Choose a plan');
+  days = plan === 'monthly' ? MONTH_DAYS : days;
+  if (!Number.isInteger(days) || days < p.minDays || days > p.maxDays) return no('days', plan === 'daily' ? `The daily plan is for ${p.minDays} to ${p.maxDays} days. For longer, take the monthly plan.` : `Choose ${p.minDays} to ${p.maxDays} days`);
+  if (!Number.isInteger(buses) || buses < 1) return no('buses', 'How many buses?');
+  if (p.maxBuses && buses > p.maxBuses) return no('too_many_buses', `The ${plan} plan is for up to ${p.maxBuses} buses. ${plan === 'daily' && buses <= PLANS.monthly.maxBuses ? 'Take the monthly plan.' : 'For more, contact Routewell.'}`);
+  if (p.minBuses && buses < p.minBuses) return no('buses', `The enterprise plan starts at ${p.minBuses} buses`);
+  if (p.contact && !org.price_per_day) return no('contact', 'The price of the enterprise plan is agreed with Routewell. Contact us.');
+  if (plan === 'daily' && days < p.oneBranchUnder && branches > 1) return no('branches', `Under ${p.oneBranchUnder} days there is one branch. Take ${p.oneBranchUnder} days or more, or pause the other branches.`);
+  const { from, until } = nextPeriod(org, days, now);
+  if (until <= now) return no('days', `Choose more than ${daysTo(now, from) - 1} days: the days since the last plan ended count too`);
+  const price = p.contact ? org.price_per_day : p.rates.find((r) => days <= r.upTo).price, offer = plan === 'monthly' ? MONTHLY_OFFER : 0;
+  const lines = [{ kind: 'buses', buses, days, price, amount: buses * days * price }];
+  if (offer) lines.push({ kind: 'offer', amount: -offer * buses });
+  if (extra?.vehicles) lines.push({ kind: 'extra', vehicles: extra.vehicles, amount: extra.amount });
+  return { kind: 'period', plan, days, buses, pricePerBus: price * MONTH_DAYS - offer, from, until, lines, amount: total(lines) };
+}
+
+/** More buses in the period that runs now: they pay for the days that are left, today included. */
+export function quoteMore(org, { buses }, { now = Date.now() } = {}) {
+  const b = billingOf(org, now), p = PLANS[b.plan];
+  if (!p || b.periodEnds <= now) return no('no_plan', 'There is no running plan to add buses to. Buy a plan with more buses.');
+  if (b.periodFrom > now) return no('not_begun', 'Buses can be added when the plan has begun');
+  if (!Number.isInteger(buses) || buses < 1) return no('buses', 'How many buses?');
+  if (p.maxBuses && b.maxBuses + buses > p.maxBuses) return no('too_many_buses', `The ${b.plan} plan is for up to ${p.maxBuses} buses. ${b.plan === 'daily' ? 'Take the monthly plan next.' : 'For more, contact Routewell.'}`);
+  const days = daysTo(b.periodEnds, now), amount = Math.round((buses * days * b.pricePerBus) / MONTH_DAYS);
+  return { kind: 'add', plan: b.plan, days, buses, pricePerBus: b.pricePerBus, from: now, until: b.periodEnds, lines: [{ kind: 'more', buses, days, price: b.pricePerBus / MONTH_DAYS, amount }], amount };
+}
+
+export const paymentView = (p) => ({
+  id: p.id, amount: p.amount, method: p.method, reference: p.reference, months: p.months, buses: p.buses, pricePerBus: p.price_per_bus, from: p.from_at, until: p.until_at, at: p.created_at,
+  plan: p.plan ?? null, days: p.days ?? null, kind: p.kind, lines: p.lines ? JSON.parse(p.lines) : [],
+});

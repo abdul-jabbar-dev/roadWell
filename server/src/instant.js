@@ -10,6 +10,7 @@ import { requireAuth, noEntry } from './auth.js';
 import { may, inScope, scopeSql } from './scope.js';
 import { pickBranch } from './branches.js';
 import { orgOf } from './orgs.js';
+import { busLimit } from './billing.js';
 import { roadPath, roadSoon, waypoints } from './roads.js';
 import { parse, no, answer, idOf, inTurn, driverSeats, driverParcels, orderField, addParcel, putOn } from './transport.js';
 import { goodsOf } from './goods.js';
@@ -51,7 +52,7 @@ const own = async (req) => { const i = await get(`${TRIP} WHERE i.id = ? AND i.o
 const missing = no(404, 'No such instant trip');
 /** They cost no place in the plan, so there is a limit: as many at once as the plan has vehicles. */
 async function full(orgId) {
-  const { max_buses: max } = orgOf(orgId);
+  const max = busLimit(orgOf(orgId));
   const { n } = await get('SELECT COUNT(*) AS n FROM instant_trips i LEFT JOIN dispatches d ON d.id = i.trip_id WHERE i.org_id = ? AND i.cancelled_at IS NULL AND ((i.trip_id IS NULL AND i.expires_at > ?) OR (i.trip_id IS NOT NULL AND d.ended_at IS NULL))', orgId, Date.now());
   return Number(n) >= max ? no(402, `Your plan has ${max} instant trips at the same time. End or cancel one first.`) : null;
 }

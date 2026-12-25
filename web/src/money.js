@@ -10,6 +10,6 @@ const days = (n) => `${n} day${n === 1 ? '' : 's'}`;
 export function reminder(b) {
   if (b.state === 'expired') return `The service stopped because the plan ended on ${lastDay(b.until)}. Your data is safe. It opens again when the payment arrives.`;
   if (b.state === 'grace') return `Your plan ended on ${lastDay(b.until)}. Please pay by ${lastDay(b.cutoff)}, or the service stops for everyone.`;
-  if (b.daysLeft <= 7) return `Your ${b.state === 'trial' ? 'trial' : 'plan'} ends in ${days(b.daysLeft)}, on ${lastDay(b.until)}.`;
+  if (b.daysLeft <= (b.remindDays ?? 2)) return `Your ${b.state === 'trial' ? 'trial' : 'plan'} ends in ${days(b.daysLeft)}, on ${lastDay(b.until)}.`;
   return null;
 }

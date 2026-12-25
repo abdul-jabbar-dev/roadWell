@@ -3,7 +3,8 @@ import express from 'express';
 import { z } from 'zod';
 import { all, get, run, isDuplicate, isPg } from './db.js';
 import { requireAuth, forgetSessions } from './auth.js';
-import { newJoinCode } from './orgs.js';
+import { newJoinCode, orgOf } from './orgs.js';
+import { oneBranch, PLANS } from './billing.js';
 import { LEVELS, may, inScope, isScoped } from './scope.js';
 import { snapshot, reload } from './tracking.js';
 import { toOrg, dropUser } from './realtime.js';
@@ -55,10 +56,17 @@ branchApi.get('/branches', need('view'), async (req, res) => {
   }));
 });
 
+/** A plan of a few days has one branch. Answers the request when there may not be another. */
+async function noMore(req, res) {
+  if (!oneBranch(orgOf(req.user.orgId)) || !(await get("SELECT 1 AS x FROM branches WHERE org_id = ? AND status = 'active'", req.user.orgId))) return false;
+  res.status(402).json({ error: `A plan of less than ${PLANS.daily.oneBranchUnder} days has one branch. Take ${PLANS.daily.oneBranchUnder} days or more for others.`, code: 'branch_limit' });
+  return true;
+}
 branchApi.post('/branches', need('company'), async (req, res) => {
   const d = parse(z.object({ name, code, address: address.default(''), copy_routes_from: z.number().int().positive().nullable().optional() }), req.body, res);
   if (!d) return;
   if (d.copy_routes_from != null && !(await get('SELECT 1 AS x FROM branches WHERE id = ? AND org_id = ?', d.copy_routes_from, req.user.orgId))) return res.status(400).json({ error: 'No such branch to copy from' });
+  if (await noMore(req, res)) return;
   let id;
   try {
     id = (await get('INSERT INTO branches (org_id,name,code,address,join_code,created_at) VALUES (?,?,?,?,?,?) RETURNING id', req.user.orgId, d.name, d.code, d.address, newJoinCode(), Date.now())).id;
@@ -81,6 +89,7 @@ branchApi.patch('/branches/:id', need('branch'), async (req, res) => {
   if (!d) return;
   const b = await own(req);
   if (!b) return missing(res);
+  if (d.status === 'active' && b.status !== 'active' && (await noMore(req, res))) return;
   try {
     await run('UPDATE branches SET name = ?, code = ?, address = ?, status = ?, join_code = ? WHERE id = ?', d.name ?? b.name, d.code ?? b.code, d.address ?? b.address, d.status ?? b.status, d.new_code ? newJoinCode() : b.join_code, b.id);
   } catch (e) {

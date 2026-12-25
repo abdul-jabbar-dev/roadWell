@@ -131,7 +131,7 @@ test('what only a company admin does is refused to the others', async () => {
   const people = await ok('GET', '/admin/users', T.boss);
   const boss = people.find((u) => u.email === 'admin@demo.test').id;
   const company = [
-    ['GET', '/admin/billing'], ['GET', '/admin/team'],
+    ['GET', '/admin/billing'], ['GET', '/admin/billing/quote?plan=monthly&buses=1'], ['GET', '/admin/team'],
     ['POST', '/admin/branches', { name: 'Mine', code: 'MINE' }],
     ['DELETE', `/admin/branches/${X.id}`],
     ['PUT', `/admin/users/${U.north}/access`, { level: 'company' }],

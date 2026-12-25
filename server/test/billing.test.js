@@ -5,10 +5,17 @@ import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { addMonths, billingOf, nextPeriod } from '../src/billing.js';
+import { addDays, billingOf, busLimit, endsSoon, extraOf, nextPeriod, oneBranch, priceList, quote, quoteMore } from '../src/billing.js';
 
 const at = (y, m, d, h = 0) => new Date(y, m - 1, d, h).getTime();
-const org = (x) => ({ price_per_bus: 400, max_buses: 5, trial_until: at(2027, 1, 31), paid_until: null, ...x });
+const org = (x) => ({ max_buses: 5, trial_until: at(2027, 1, 31), paid_until: null, periods: [], ...x });
+/** A customer who bought this from the 1st of March. */
+const bought = (plan, days, buses, price, more = []) => {
+  const from_at = at(2027, 3, 1), until_at = addDays(from_at, days);
+  return org({ paid_until: until_at, periods: [{ kind: 'period', plan, days, buses, price_per_bus: price * 30, from_at, until_at }, ...more.map(([day, n]) => ({ kind: 'add', plan, days, buses: n, price_per_bus: price * 30, from_at: at(2027, 3, day, 12), until_at }))] });
+};
+const NOW = at(2027, 1, 10, 15);
+const cost = (plan, days, buses, o = org()) => { const q = quote(o, { plan, days, buses }, { now: NOW }); return q.amount ?? q.code; };
 
 test('trial, paid, grace, expired: exactly at midnight', () => {
   const o = org();
@@ -16,21 +23,81 @@ test('trial, paid, grace, expired: exactly at midnight', () => {
   assert.equal(billingOf(o, at(2027, 1, 31)).state, 'grace');
   assert.equal(billingOf(o, at(2027, 2, 6, 23)).state, 'grace');
   assert.equal(billingOf(o, at(2027, 2, 7)).state, 'expired');
-  assert.equal(billingOf(org({ paid_until: at(2027, 5, 1) }), at(2027, 4, 1)).state, 'paid');
-  assert.equal(billingOf(o).monthly, 2000);
+  assert.equal(billingOf(o).monthly, 2400);
+  const month = bought('monthly', 30, 5, 16), days = bought('daily', 3, 5, 18);
+  assert.deepEqual([[30, 23], [31, 0]].map(([d, h]) => billingOf(month, at(2027, 3, d, h)).state), ['paid', 'grace']);
+  assert.deepEqual([[3, 23], [4, 0]].map(([d, h]) => billingOf(days, at(2027, 3, d, h)).state), ['paid', 'expired'], 'one day bought is not a week of service');
 });
 
-test('months end on a real date', () => {
-  assert.equal(addMonths(at(2027, 1, 31), 1), at(2027, 2, 28));
-  assert.equal(addMonths(at(2027, 11, 15), 3), at(2028, 2, 15));
-  assert.equal(addMonths(at(2028, 2, 29), 12), at(2029, 2, 28));
+test('the price: per bus and day, by the length', () => {
+  assert.equal(cost('daily', 1, 1), 18);
+  assert.equal(cost('daily', 7, 10), 1260);
+  assert.equal(cost('daily', 8, 10), 1360);
+  assert.equal(cost('daily', 10, 10), 1700);
+  assert.equal(cost('daily', 29, 15), 7395);
+  assert.equal(cost('monthly', undefined, 10), 4800);
+  assert.equal(cost('monthly', 3, 50), 24000, 'a month is a month, whatever was asked');
+});
+
+test('the limits of each plan', () => {
+  assert.equal(cost('daily', 30, 1), 'days');
+  assert.equal(cost('daily', 0, 1), 'days');
+  assert.equal(cost('daily', 1.5, 1), 'days');
+  assert.equal(cost('daily', 5, 16), 'too_many_buses');
+  assert.equal(cost('monthly', 30, 51), 'too_many_buses');
+  assert.equal(cost('monthly', 30, 0), 'buses');
+  assert.equal(cost('enterprise', 30, 60), 'contact');
+  assert.equal(cost('enterprise', 30, 50, org({ price_per_day: 15 })), 'buses');
+  assert.equal(cost('enterprise', 30, 60, org({ price_per_day: 15 })), 27000);
+  assert.equal(cost('gold', 30, 5), 'plan');
+  assert.equal(quote(org(), { plan: 'daily', days: 6, buses: 1 }, { now: NOW, branches: 2 }).code, 'branches');
+  assert.equal(quote(org(), { plan: 'daily', days: 7, buses: 1 }, { now: NOW, branches: 2 }).amount, 126);
+  assert.deepEqual([6, 7].map((d) => oneBranch(bought('daily', d, 2, 18), at(2027, 3, 2))), [true, false]);
+  assert.equal(busLimit(bought('enterprise', 30, 60, 15), at(2027, 3, 2)), Infinity);
+});
+
+test('a bus added later pays for the days that are left, today included', () => {
+  const o = bought('monthly', 30, 10, 16), more = (buses, now, x = o) => { const q = quoteMore(x, { buses }, { now }); return q.amount ?? q.code; };
+  assert.equal(more(2, at(2027, 3, 1, 9)), 960);
+  assert.equal(more(2, at(2027, 3, 16, 9)), 480);
+  assert.equal(more(1, at(2027, 3, 30, 23)), 16);
+  assert.equal(more(41, at(2027, 3, 2)), 'too_many_buses');
+  assert.equal(more(1, at(2027, 4, 1)), 'no_plan', 'the plan has ended');
+  assert.equal(more(1, NOW, org()), 'no_plan', 'a trial has nothing to add to');
+  const with2 = bought('monthly', 30, 10, 16, [[16, 2]]);
+  assert.deepEqual([15, 17].map((d) => billingOf(with2, at(2027, 3, d)).maxBuses), [10, 12]);
+});
+
+test('different vehicles on one day above the plan are charged, others not', () => {
+  const list = bought('monthly', 30, 2, 16, [[10, 1]]).periods, day = (d) => at(2027, 3, d);
+  assert.deepEqual(extraOf(list, [{ day: day(2), n: 2 }, { day: day(3), n: 5 }, { day: day(10), n: 3 }, { day: day(11), n: 4 }]), { vehicles: 4, amount: 64 });
+  assert.deepEqual(extraOf(bought('enterprise', 30, 60, 15).periods, [{ day: day(2), n: 80 }]), { vehicles: 0, amount: 0 });
+  const q = quote(org(), { plan: 'monthly', buses: 1 }, { now: NOW, extra: { vehicles: 4, amount: 64 } });
+  assert.deepEqual([q.amount, q.lines.map((l) => l.kind)], [544, ['buses', 'extra']]);
+});
+
+test('the reminder comes two days before the end', () => {
+  const o = bought('monthly', 30, 5, 16), short = bought('daily', 2, 5, 18);
+  assert.equal(endsSoon(o, at(2027, 3, 28, 23)), null);
+  assert.equal(endsSoon(o, at(2027, 3, 29, 9)).daysLeft, 2);
+  assert.equal(endsSoon(o, at(2027, 3, 31, 9)), null, 'grace has its own words');
+  assert.equal(endsSoon(short, at(2027, 3, 1, 9)), null, 'bought just now');
 });
 
 test('paying early loses no day, days of grace are not free, a stopped customer pays from today', () => {
   const o = org({ trial_until: at(2027, 1, 10) });
-  assert.deepEqual(nextPeriod(o, 1, at(2027, 1, 2, 15)), { from: at(2027, 1, 10), until: at(2027, 2, 10) });
-  assert.deepEqual(nextPeriod(o, 1, at(2027, 1, 14, 15)), { from: at(2027, 1, 10), until: at(2027, 2, 10) });
-  assert.deepEqual(nextPeriod(o, 1, at(2027, 3, 5, 15)), { from: at(2027, 3, 5), until: at(2027, 4, 5) });
+  assert.deepEqual(nextPeriod(o, 30, at(2027, 1, 2, 15)), { from: at(2027, 1, 10), until: at(2027, 2, 9) });
+  assert.deepEqual(nextPeriod(o, 30, at(2027, 1, 14, 15)), { from: at(2027, 1, 10), until: at(2027, 2, 9) });
+  assert.deepEqual(nextPeriod(o, 30, at(2027, 3, 5, 15)), { from: at(2027, 3, 5), until: at(2027, 4, 4) });
+  const buy = (days) => quote(o, { plan: 'daily', days, buses: 1 }, { now: at(2027, 1, 14, 15) });
+  assert.deepEqual([buy(4).code, buy(5).amount], ['days', 90], 'nobody buys a plan that is over already');
+});
+
+test('the offer and the trial are settings, and the offer has a floor', () => {
+  const read = (env) => JSON.parse(execFileSync('node', ['--input-type=module', '-e', "const b = await import('./src/billing.js'); console.log(JSON.stringify([b.priceList().plans.monthly.offer, b.PRICE_PER_BUS, b.TRIAL_DAYS, b.quote({ trial_until: Date.now() + 1e9 }, { plan: 'monthly', buses: 10 }).amount]))"], { env: { ...process.env, ...env } }));
+  assert.deepEqual(read({ MONTHLY_OFFER: '20', TRIAL_DAYS: '14' }), [20, 460, 14, 4600]);
+  assert.deepEqual(read({ MONTHLY_OFFER: '400', TRIAL_DAYS: 'x' }), [30, 450, 30, 4500]);
+  assert.equal(priceList().pricePerBus, 480);
 });
 
 const PORT = 3199, BASE = `http://localhost:${PORT}`;
@@ -58,51 +125,107 @@ const login = async (who) => (await call('POST', '/auth/login', null, { email: `
 
 test('from trial to stop to paid, over the API', async () => {
   const [owner, admin, driver, rider] = await Promise.all(['owner', 'admin', 'driver', 'rider'].map(login));
-  const until = async () => (await call('GET', '/super/orgs', owner)).data.find((o) => o.id === 1).billing.until;
+  const ours = async () => (await call('GET', '/super/orgs', owner)).data.find((o) => o.id === 1);
+  const until = async () => (await ours()).billing.until;
   const pay = async (body, after) => call('POST', '/super/orgs/1/payments', owner, { after: after ?? await until(), ...body });
-  const money = { amount: 8000, months: 1, method: 'bkash', reference: 'trx1' };
+  const month = { plan: 'monthly', buses: 20, method: 'bkash', reference: 'trx1' };
 
   // Who may see and write what.
   for (const t of [admin, driver, rider]) {
-    assert.equal((await call('POST', '/super/orgs/1/payments', t, money)).status, 403);
+    assert.equal((await call('POST', '/super/orgs/1/payments', t, month)).status, 403);
     assert.equal((await call('GET', '/super/orgs/1/payments', t)).status, 403);
+    assert.equal((await call('GET', '/super/orgs/1/quote?plan=monthly&buses=1', t)).status, 403);
   }
-  for (const t of [driver, rider, owner]) assert.equal((await call('GET', '/admin/billing', t)).status, 403);
+  for (const t of [driver, rider, owner]) for (const p of ['/admin/billing', '/admin/billing/quote?plan=monthly&buses=1']) assert.equal((await call('GET', p, t)).status, 403);
   assert.equal((await call('GET', '/me', rider)).data.billing, undefined);
+  const config = (await call('GET', '/config')).data;
+  assert.deepEqual([config.pricePerBus, config.trialDays, config.plans.daily.rates[0].price], [480, 30, 18], 'the price list, without a login');
   const trial = (await call('GET', '/admin/billing', admin)).data;
-  assert.deepEqual([trial.state, trial.monthly, trial.payTo, trial.payments.length], ['trial', 8000, 'bKash 01700000000', 0]);
+  assert.deepEqual([trial.state, trial.monthly, trial.payTo, trial.payments.length, trial.plans.monthly.maxBuses], ['trial', 9600, 'bKash 01700000000', 0, 50]);
   assert.equal((await call('GET', '/me', admin)).data.billing.state, 'trial');
+  assert.equal((await call('GET', '/admin/billing/quote?plan=daily&days=10&buses=10', admin)).data.amount, 1700);
+  assert.equal((await call('GET', '/admin/billing/quote?plan=daily&days=10&buses=16', admin)).data.code, 'too_many_buses');
+  assert.equal((await call('GET', '/admin/billing/quote?plan=daily&days=x&buses=1', admin)).status, 400);
 
-  assert.equal((await call('PATCH', '/super/orgs/1', owner, { price_per_bus: 500 })).status, 200);
   // The trial ran out long ago. The server reads the file again when a customer is added.
-  const db = new (await import('better-sqlite3')).default(file);
-  db.prepare('UPDATE organizations SET trial_until = ?').run(Date.now() - 30 * 864e5); db.close();
-  assert.equal((await call('POST', '/super/orgs', owner, { name: 'Another', base: { name: 'B', lat: 1, lng: 1 }, admin: { name: 'Bo', email: 'bo@x.test', password: 'password123' } })).status, 201);
+  const db = new (await import('better-sqlite3')).default(file), DAY = 864e5;
+  const again = async (name) => assert.equal((await call('POST', '/super/orgs', owner, { name, base: { name: 'B', lat: 1, lng: 1 }, admin: { name: 'Bo', email: `${name}@x.test`, password: 'password123' } })).status, 201);
+  db.prepare('UPDATE organizations SET trial_until = ?').run(Date.now() - 30 * DAY);
+  await again('Another');
   for (const t of [admin, driver, rider]) assert.equal((await call('GET', '/buses', t)).data.code, 'expired');
-  const due = (await call('GET', '/admin/billing', admin)).data;
-  assert.deepEqual([due.state, due.monthly], ['expired', 10000], 'the admin can still see what to pay');
+  assert.equal((await call('GET', '/admin/billing', admin)).data.state, 'expired', 'the admin can still see what to pay');
 
-  assert.equal((await pay({ ...money, amount: 0 })).status, 400);
-  assert.equal((await pay({ ...money, amount: 5, method: 'free' })).status, 400);
-  const paid = await pay(money);
-  assert.deepEqual([paid.status, paid.data.state], [201, 'paid']);
-  for (const t of [admin, driver, rider]) assert.equal((await call('GET', '/buses', t)).status, 200, 'open again at once');
-  assert.equal((await pay(money)).status, 409, 'one transaction id counts once');
-  assert.equal((await call('PATCH', '/super/orgs/1', owner, { trial_days: 30 })).status, 409);
-
+  const sent = await pay({ ...month, amount: 1, price: 1, pricePerBus: 1, days: 300 });
+  assert.deepEqual([sent.status, sent.data.state, sent.data.plan, sent.data.maxBuses], [201, 'paid', 'monthly', 20]);
   const list = async () => (await call('GET', '/super/orgs/1/payments', owner)).data;
-  assert.equal((await pay({ amount: 0, months: 2, method: 'free' })).status, 201);
-  const [free, first] = await list();
-  assert.equal(free.from, first.until, 'the next period follows the last');
+  assert.deepEqual([(await list())[0].amount, (await list())[0].days, (await list())[0].lines.length], [9600, 30, 1], 'a price from outside is never used');
+  for (const t of [admin, driver, rider]) assert.equal((await call('GET', '/buses', t)).status, 200, 'open again at once');
+  assert.equal((await pay(month)).status, 409, 'one transaction id counts once');
+  assert.equal((await call('PATCH', '/super/orgs/1', owner, { trial_days: 30 })).status, 409);
+  assert.equal((await call('PATCH', '/super/orgs/1', owner, { max_buses: 40 })).status, 409, 'more buses are paid for');
+
+  // More buses for the rest of the month; a second click does not add them twice.
+  const end = await until(), add = { kind: 'add', buses: 5, have: 20, method: 'cash' };
+  const twice = await Promise.all([pay(add, end), pay(add, end)]);
+  assert.deepEqual(twice.map((r) => r.status).sort(), [201, 409]);
+  assert.equal((await ours()).maxBuses, 25);
+  assert.equal((await call('GET', '/admin/org', admin)).data.maxBuses, 25);
+  assert.equal((await list())[0].amount, 5 * 30 * 16);
+
+  // The next period follows the last, and only the latest can go.
+  assert.equal((await pay({ plan: 'daily', days: 9, buses: 3, method: 'free' })).status, 201);
+  const [free, more, first] = await list();
+  assert.deepEqual([free.from, free.amount, (await ours()).maxBuses], [first.until, 0, 25]);
   assert.equal((await call('DELETE', `/super/orgs/1/payments/${first.id}`, owner)).status, 409);
-  assert.equal((await call('DELETE', `/super/orgs/1/payments/${free.id}`, owner)).data.until, first.until);
-  assert.equal((await call('DELETE', `/super/orgs/1/payments/${first.id}`, owner)).data.state, 'expired');
+  for (const p of [free, more]) assert.equal((await call('DELETE', `/super/orgs/1/payments/${p.id}`, owner)).data.until, first.until);
+
+  // Three days ago the plan had 1 bus and three vehicles drove, one of them under two spellings. A bus that is gone counts as well.
+  db.prepare('UPDATE payments SET buses = 1, from_at = from_at - ?, counted_until = counted_until - ?').run(10 * DAY, 10 * DAY);
+  const noon = new Date().setHours(12, 0, 0, 0) - 3 * DAY, drove = db.prepare("INSERT INTO trip_log (org_id,bus_id,started,last_seen,bus_name,plate) VALUES (1,?,?,?,'x',?)");
+  for (const [i, plate] of ['DHA 11-1', 'dha111', 'B2', 'C3'].entries()) drove.run(9000 + i, noon + i, noon, plate);
+  drove.run(9100, noon - DAY, noon, 'B2');
+  await again('third');
+  const next = (await call('GET', '/admin/billing/quote?plan=monthly&buses=2', admin)).data;
+  assert.deepEqual([next.lines.at(-1), next.amount], [{ kind: 'extra', vehicles: 2, amount: 32 }, 992]);
+  assert.equal((await pay({ plan: 'monthly', buses: 2, method: 'cash' })).status, 201);
+  assert.equal((await call('GET', '/admin/billing/quote?plan=monthly&buses=2', admin)).data.amount, 960, 'charged once');
+  for (const p of await list()) await call('DELETE', `/super/orgs/1/payments/${p.id}`, owner);
   assert.equal((await call('GET', '/buses', rider)).data.code, 'expired');
 
   // Two clicks at the same moment.
-  const shown = await until(), cash = { amount: 100, months: 1, method: 'cash' };
+  const shown = await until(), cash = { plan: 'daily', days: 3, buses: 2, method: 'cash' };
   const both = await Promise.all([pay(cash, shown), pay(cash, shown)]);
   assert.deepEqual(both.map((r) => r.status).sort(), [201, 409]);
   assert.equal((await pay(cash, shown)).status, 409, 'and not a moment later either');
   assert.equal((await list()).length, 1);
+
+  // Under seven days: one branch.
+  const branch = (n) => call('POST', '/admin/branches', admin, { name: `Place ${n}`, code: `PL-${n}` });
+  const one = await branch(1);
+  assert.deepEqual([one.status, (await branch(2)).data.code], [201, 'branch_limit']);
+  assert.equal((await call('PATCH', `/admin/branches/${one.data.id}`, admin, { status: 'paused' })).status, 200);
+  const two = await branch(3);
+  assert.equal(two.status, 201);
+  assert.equal((await call('PATCH', `/admin/branches/${one.data.id}`, admin, { status: 'active' })).data.code, 'branch_limit');
+  // More buses than the plan has cannot be registered.
+  const have = (await call('GET', '/admin/org', admin)).data.buses, tries = [];
+  for (let i = have; i <= 2; i++) tries.push((await call('POST', '/admin/buses', admin, { name: 'Over', plate: `OV-${i}` })).status);
+  assert.deepEqual([tries.at(-1), tries.slice(0, -1).every((x) => x === 201)], [402, true]);
+  db.close();
+});
+
+test('one company has one account: by phone and by trade licence', async () => {
+  const owner = await login('owner'), T = {};
+  const make = (key, more) => call('POST', '/super/orgs', owner, { name: `Firm ${key}`, base: { name: 'B', lat: 1, lng: 1 }, admin: { name: 'Bo', email: `${key}@firm.test`, password: 'password123' }, ...more });
+  T.a = await make('a', { phone: '01711000091', trade_license: 'TRAD/DNCC-0091/2027' });
+  assert.equal(T.a.status, 201);
+  assert.equal((await make('b', { phone: '+880 1711-000091' })).data.code, 'phone_taken');
+  assert.equal((await make('b', { trade_license: 'trad dncc ০০৯১ 2027' })).data.code, 'license_taken');
+  T.b = await make('b', { phone: '01711000092' });
+  assert.equal(T.b.status, 201, 'the refused one left nothing behind');
+  assert.equal((await call('PATCH', `/super/orgs/${T.b.data.id}`, owner, { trade_license: 'TRAD-DNCC-0091-2027' })).status, 409);
+  const { token } = (await call('POST', '/auth/register', null, { name: 'Ria', email: 'ria@x.test', password: 'password123' })).data;
+  const start = (more) => call('POST', '/orgs', token, { name: 'Ria Lines', phone: '01711000093', base: { name: 'B', lat: 23.8, lng: 90.4 }, ...more });
+  assert.equal((await start({ trade_license: 'TRAD/DNCC/0091/2027' })).data.code, 'license_taken');
+  assert.equal((await start()).status, 201);
 });

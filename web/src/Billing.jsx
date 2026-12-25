@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react';
 import { api } from './api.js';
 import { useFiles, FileList, SendPaper } from './media.jsx';
 import Table from './Table.jsx';
+import PlanPicker from './PlanPicker.jsx';
 import { taka, METHODS, day, lastDay, STATE, reminder } from './money.js';
+import { PLAN, BILLING as W } from './billingWords.js';
 
 export const paymentColumns = [
   { key: 'at', label: 'Received', cell: (p) => day(p.at) },
@@ -10,7 +12,8 @@ export const paymentColumns = [
   { key: 'method', label: 'Paid by', value: (p) => METHODS[p.method] },
   { key: 'reference', label: 'Transaction' },
   { key: 'from', label: 'For', cell: (p) => `${day(p.from)} – ${lastDay(p.until)}` },
-  { key: 'buses', label: 'Buses' },
+  { key: 'buses', label: 'Buses', cell: (p) => (p.kind === 'add' ? `+${p.buses}` : p.buses) },
+  { key: 'plan', label: 'Plan', value: (p) => PLAN[p.plan] ?? '', cell: (p) => PLAN[p.plan] ?? '—' },
 ];
 export const paymentPhone = { title: 'amount', end: 'at', line: ['method', 'from'] };
 
@@ -27,12 +30,16 @@ export default function Billing() {
     <>
       {note && <div className={b.state === 'expired' ? 'error' : 'summary'} role="status">{note}</div>}
       <div className="figures">
-        <div><span>Plan</span><strong><span className={`pill ${tone}`}>{label}</span></strong></div>
+        <div><span>Plan</span><strong><span className={`pill ${tone}`}>{label}</span></strong>{W.runs(b) && <small>{W.runs(b)}</small>}</div>
         <div><span>{b.state === 'trial' || b.state === 'paid' ? 'Runs until' : 'Ended on'}</span><strong>{lastDay(b.until)}</strong></div>
-        <div><span>Buses in the plan</span><strong>{b.maxBuses}</strong></div>
-        <div><span>Per month</span><strong>{taka(b.monthly)}</strong><small>{b.maxBuses} × {taka(b.pricePerBus)}</small></div>
+        <div><span>Buses in the plan</span><strong>{b.maxBuses}</strong>{W.upTo(b) && <small>{W.upTo(b)}</small>}</div>
       </div>
-      <div className="summary"><strong>How to pay</strong><span className="pay-to">{b.payTo ?? 'Contact Routewell for the payment details.'}</span><span className="muted small">Send us the receipt below afterwards. For more buses or another plan, contact us too.</span></div>
+      <section className="box builder"><h2>{W.title}</h2><PlanPicker b={b} plans={b.plans} path="/admin/billing/quote" /></section>
+      <section className="box"><h2>{W.perDay}</h2>
+        {Object.entries(b.plans).map(([k, p]) => <p key={k}><strong>{PLAN[k]}</strong> {W.rates(p)}{p.offer ? `, ${taka(p.offer)} off` : ''}<br /><span className="muted small">{W.rule[k](p)}</span></p>)}
+        <p className="muted small">{W.all}</p>
+      </section>
+      <div className="summary"><strong>How to pay</strong><span className="pay-to">{b.payTo ?? 'Contact Routewell for the payment details.'}</span><span className="muted small">Send us the receipt below afterwards.</span></div>
       <section className="box"><h2>Send a receipt</h2><p className="muted">A screenshot of the payment. We look at it and extend your plan.</p>
         <SendPaper kind="receipt" label="Transaction ID" button="Send receipt" onDone={receipts.reload} />
         {receipts.error && <div className="error" role="alert">{receipts.error}</div>}

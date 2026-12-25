@@ -708,3 +708,13 @@ ALTER TABLE trip_plans ADD COLUMN IF NOT EXISTS created_by BIGINT REFERENCES use
 ALTER TABLE users ADD COLUMN IF NOT EXISTS trip_phone TEXT;
 ALTER TABLE fuel_logs ADD COLUMN IF NOT EXISTS changed_at BIGINT;
 ALTER TABLE trip_costs ADD COLUMN IF NOT EXISTS changed_at BIGINT;
+
+-- Dec 2026: plans by the day (billing.js). price_per_bus of an organization is not used any more.
+ALTER TABLE organizations ADD COLUMN IF NOT EXISTS trade_license TEXT;    -- one company, one account
+ALTER TABLE organizations ADD COLUMN IF NOT EXISTS price_per_day BIGINT;  -- agreed for the enterprise plan, BDT for a bus for a day
+CREATE UNIQUE INDEX IF NOT EXISTS idx_organizations_trade_license ON organizations(trade_license);
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS plan TEXT;                  -- daily, monthly, enterprise; NULL: from before there were plans
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS days BIGINT;
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'period'; -- or 'add': more buses in a period that runs
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS lines TEXT;                 -- the bill: JSON [{kind, amount, ...}]
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS counted_until BIGINT;       -- vehicles above the plan are charged up to here

@@ -11,6 +11,8 @@ CREATE TABLE IF NOT EXISTS organizations (
   price_per_bus INTEGER NOT NULL DEFAULT 400,  -- BDT a month
   trial_until INTEGER NOT NULL DEFAULT 0,
   trial_phone TEXT,                          -- 01XXXXXXXXX, of the person who started the trial
+  trade_license TEXT,                        -- one company, one account
+  price_per_day INTEGER,                     -- agreed for the enterprise plan, BDT for a bus for a day
   rules TEXT,                                -- JSON {"rest": {"level": "warn", "value": 30}}; NULL: as in rules.js
   costs INTEGER NOT NULL DEFAULT 0,          -- show costs, prices and cash on delivery
   secure_parcels INTEGER NOT NULL DEFAULT 0, -- a new parcel needs the code of its receiver
@@ -20,6 +22,7 @@ CREATE TABLE IF NOT EXISTS organizations (
 
 -- One phone number starts one free trial. Empty for a customer that we made ourselves.
 CREATE UNIQUE INDEX IF NOT EXISTS idx_organizations_trial_phone ON organizations(trial_phone);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_organizations_trade_license ON organizations(trade_license);
 
 -- A part of an organization with its own buses, routes and people. Not required: branch_id NULL anywhere below
 -- means "of the whole organization", and only its company admins work with that.
@@ -97,6 +100,11 @@ CREATE TABLE IF NOT EXISTS payments (
   until_at INTEGER NOT NULL,
   recorded_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
   created_at INTEGER NOT NULL,
+  plan TEXT,                                 -- daily, monthly, enterprise; NULL: from before there were plans
+  days INTEGER,
+  kind TEXT NOT NULL DEFAULT 'period',       -- or 'add': more buses in a period that runs
+  lines TEXT,                                -- the bill: JSON [{kind, amount, ...}]
+  counted_until INTEGER,                     -- vehicles above the plan are charged up to here
   UNIQUE (org_id, from_at)                   -- the same month is never sold twice
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_payments_reference ON payments(method, reference) WHERE reference IS NOT NULL;

@@ -8,6 +8,7 @@ import Table from './Table.jsx';
 import ConfirmModal from './ConfirmModal.jsx';
 import Account from './Account.jsx';
 import { taka, lastDay, STATE } from './money.js';
+import { PLAN, BILLING as W } from './billingWords.js';
 
 const DeveloperLog = lazy(() => import('./DeveloperLog.jsx'));
 const day = (ms) => (ms ? new Date(ms).toLocaleDateString() : 'never');
@@ -54,14 +55,14 @@ export default function Customers({ user, onLogout }) {
               </div>
             )}
             {adding ? <NewCustomer onCancel={() => setAdding(false)} onDone={(m) => { setMade(m); setAdding(false); load(); }} /> : (
-              <Table rows={orgs} rowKey={(o) => o.id} search="Search a customer or code" empty="No customers yet." phone={{ title: 'name', end: 'plan', line: ['buses', 'monthly', (o) => o.status !== 'active' && <span className="low">Paused</span>] }} detail={(o) => <Account key={o.billing.pricePerBus} o={o} change={change} reload={load} confirm={confirm} />}
+              <Table rows={orgs} rowKey={(o) => o.id} search="Search a customer or code" empty="No customers yet." phone={{ title: 'name', end: 'plan', line: ['buses', 'monthly', (o) => o.status !== 'active' && <span className="low">Paused</span>] }} detail={(o) => <Account key={`${o.billing.agreedPrice}:${o.trialPhone}:${o.tradeLicense}`} o={o} change={change} reload={load} confirm={confirm} />}
                 tools={<button onClick={() => { setMade(null); setAdding(true); }}>+ New customer</button>}
                 columns={[
                   { key: 'name', label: 'Customer', cell: (o) => <strong>{o.name}</strong> },
                   { key: 'joinCode', label: 'Code', cell: (o) => <span className="code">{o.joinCode}</span> },
                   { key: 'trialPhone', label: 'Phone', cell: (o) => o.trialPhone ? <a href={`tel:${o.trialPhone}`}>{o.trialPhone}</a> : '—' },
-                  { key: 'buses', label: 'Buses', short: (o) => `${o.buses ?? 0} of ${o.maxBuses} buses`, cell: (o) => <Limit key={o.maxBuses} o={o} save={(max_buses) => change(o, { max_buses })} /> },
-                  { key: 'plan', label: 'Plan', value: (o) => STATE[o.billing.state][1], cell: (o) => <span className={`pill ${STATE[o.billing.state][0]}`}>{STATE[o.billing.state][1]}</span> },
+                  { key: 'buses', label: 'Buses', short: (o) => `${o.buses ?? 0} of ${o.maxBuses} buses`, cell: (o) => (o.billing.plan ? `${o.buses ?? 0} of ${o.billing.plan === 'enterprise' ? '∞' : o.maxBuses}` : <Limit key={o.maxBuses} o={o} save={(max_buses) => change(o, { max_buses })} />) },
+                  { key: 'plan', label: 'Plan', value: (o) => STATE[o.billing.state][1], cell: (o) => <span className={`pill ${STATE[o.billing.state][0]}`}>{STATE[o.billing.state][1]}{o.billing.plan ? `, ${PLAN[o.billing.plan]}` : ''}</span> },
                   { key: 'until', label: 'Until', value: (o) => o.billing.until, cell: (o) => lastDay(o.billing.until) },
                   { key: 'monthly', label: 'Per month', value: (o) => o.billing.monthly, cell: (o) => taka(o.billing.monthly) },
                   { key: 'users', label: 'Users' },
@@ -96,7 +97,7 @@ function Limit({ o, save }) {
 }
 
 function NewCustomer({ onDone, onCancel }) {
-  const [f, setF] = useState({ name: '', max_buses: 5, price: 400, trial: 30, baseName: '', admin: '', email: '', password: '' });
+  const [f, setF] = useState({ name: '', max_buses: 5, trial: '', phone: '', trade: '', baseName: '', admin: '', email: '', password: '' });
   const [at, setAt] = useState(null);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -107,14 +108,14 @@ function NewCustomer({ onDone, onCancel }) {
     if (!at) return setErr('Click the map where the main location is.');
     setErr(''); setBusy(true);
     try {
-      const { joinCode } = await api('/super/orgs', { method: 'POST', body: { name: f.name, max_buses: Number(f.max_buses), price_per_bus: Number(f.price), trial_days: Number(f.trial), base: { name: f.baseName, ...at }, admin: { name: f.admin, email: f.email, password: f.password } } });
+      const { joinCode } = await api('/super/orgs', { method: 'POST', body: { name: f.name, max_buses: Number(f.max_buses), trial_days: f.trial === '' ? undefined : Number(f.trial), phone: f.phone.trim() || null, trade_license: f.trade.trim() || null, base: { name: f.baseName, ...at }, admin: { name: f.admin, email: f.email, password: f.password } } });
       onDone({ name: f.name, email: f.email, joinCode });
     } catch (e2) { setErr(e2.message); setBusy(false); }
   }
 
   return (
     <form className="card builder" onSubmit={submit}>
-      <div className="row wrap">{field('name', 'Customer', { placeholder: 'Company, academy, school or other organization', minLength: 2, autoFocus: true })}{field('max_buses', 'Buses in the plan', { type: 'number', min: 1, max: 1000 })}{field('price', 'Price per bus a month (৳)', { type: 'number', min: 0, max: 100000 })}{field('trial', 'Free trial, days', { type: 'number', min: 0, max: 365 })}</div>
+      <div className="row wrap">{field('name', 'Customer', { placeholder: 'Company, academy, school or other organization', minLength: 2, autoFocus: true })}{field('max_buses', 'Buses in the plan', { type: 'number', min: 1, max: 1000 })}{field('trial', 'Free trial, days', { type: 'number', min: 0, max: 365, required: false, placeholder: 'as usual' })}{field('phone', W.phone, { type: 'tel', required: false, maxLength: 30 })}{field('trade', W.trade, { required: false, placeholder: W.optional, maxLength: 40 })}</div>
       <BasePicker name={f.baseName} setName={(baseName) => setF((x) => ({ ...x, baseName }))} at={at} setAt={setAt} />
       <div className="row wrap">{field('admin', 'First admin', { placeholder: 'Name', minLength: 2 })}{field('email', 'Email', { type: 'email' })}{field('password', 'First password', { type: 'text', minLength: 8, autoComplete: 'off' })}</div>
       {err && <div className="error">{err}</div>}

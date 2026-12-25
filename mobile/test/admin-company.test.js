@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { accessOf, branchCounts, branchState, checkoutOf, codeOf, fill, goodCode, hhmm, inBranch, MATRIX, personFault, reminderOf, ROLES, ruleValue, RULES, shiftFault } from '../src/admin/pages/company.sums.js';
+import { accessOf, branchCounts, branchState, checkoutOf, codeOf, fill, goodCode, hhmm, inBranch, MATRIX, personFault, reminderOf, wishOf, ROLES, ruleValue, RULES, shiftFault } from '../src/admin/pages/company.sums.js';
 
 test('words with places to fill', () => {
   assert.equal(fill('{n} buses, {road} on the road', { n: 3, road: 0 }), '3 buses, 0 on the road');
@@ -69,9 +69,17 @@ test('rules, shifts and the usual check-out as the server takes them', () => {
 test('what the plan says to the admin', () => {
   const now = Date.now(), day = 86_400_000;
   assert.equal(reminderOf({ state: 'paid', daysLeft: 20, until: now + 20 * day }), null);
-  assert.deepEqual(reminderOf({ state: 'trial', daysLeft: 3, until: now + 3 * day }), ['coBillTrialEnds', now + 3 * day - 1]);
-  assert.deepEqual(reminderOf({ state: 'paid', daysLeft: 3, until: 1000 }), ['coBillPlanEnds', 999]);
+  assert.deepEqual(reminderOf({ state: 'trial', daysLeft: 2, until: now + 2 * day }), ['coBillTrialEnds', now + 2 * day - 1]);
+  assert.deepEqual(reminderOf({ state: 'paid', daysLeft: 3, remindDays: 2, until: 1000 }), null);
+  assert.deepEqual(reminderOf({ state: 'paid', daysLeft: 3, remindDays: 5, until: 1000 }), ['coBillPlanEnds', 999]);
   assert.deepEqual(reminderOf({ state: 'grace', daysLeft: -2, until: 1000, cutoff: 5000 }), ['coBillGrace', 999, 4999]);
   assert.deepEqual(reminderOf({ state: 'expired', daysLeft: -9, until: 1000 }), ['coBillStopped', 999]);
   assert.equal(reminderOf(null), null);
+});
+
+test('what the price is asked for: plan, days and buses, never a sum', () => {
+  assert.equal(wishOf('daily', '10', '3'), 'plan=daily&buses=3&days=10');
+  assert.equal(wishOf('monthly', '10', '3'), 'plan=monthly&buses=3');
+  assert.equal(wishOf('add', '', '2'), 'kind=add&buses=2');
+  for (const [d, b] of [['', '3'], ['0', '3'], ['1.5', '3'], ['5', ''], ['5', '0']]) assert.equal(wishOf('daily', d, b), null);
 });

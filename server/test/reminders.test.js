@@ -1,7 +1,8 @@
 // Notifications: each thing once, to the right person, on their device only, and nothing when it has solved itself.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn, execFileSync } from 'node:child_process';
+import { spawn, execFile, execFileSync } from 'node:child_process';
+import { promisify } from 'node:util';
 import crypto from 'node:crypto';
 import http from 'node:http';
 import fs from 'node:fs';
@@ -10,6 +11,7 @@ import path from 'node:path';
 import Database from 'better-sqlite3';
 import ece from 'http_ece';
 
+const run = promisify(execFile); // unlike execFileSync it lets our service of the browser answer meanwhile
 const PORT = 3192, BASE = `http://localhost:${PORT}`, PUSH = 'http://localhost:3180/', MIN = 60_000, HOUR = 60 * MIN;
 let tmp, proc, db, env, service, R;
 const T = {}, U = {}, S = {}, bus = {}, devices = {}, got = []; // got: what the service of the browser received, read as the device reads it
@@ -232,4 +234,22 @@ test('a phone that is gone is forgotten; one that does not answer is tried once 
   answer = () => 201;
   await end(a);
   await end(b);
+});
+
+test('the end of the plan: two days before, once, in the daytime, and only to who can renew', async () => {
+  got.length = 0;
+  const day = (add, hour) => new Date(new Date().setDate(new Date().getDate() + add)).setHours(hour, 0, 0, 0);
+  const old = db.prepare('SELECT trial_until FROM organizations WHERE id = 1').get().trial_until;
+  db.prepare('UPDATE organizations SET trial_until = ? WHERE id = 1').run(day(20, 0));
+  await device('chief', 'boss', 'en');
+  await device('desk', 'north', 'en');
+  // A second server that looks at these hours, so that the test does not depend on the time of day.
+  const look = (...hours) => run('node', ['--input-type=module', '-e', `await import('./src/api.js'); const { remind } = await import('./src/reminders.js'); for (const t of ${JSON.stringify(hours)}) await remind(t); process.exit(0);`], { env });
+  const about = () => got.filter((m) => m.tag === 'plan').map((m) => [m.device, m.title]);
+  await look(day(17, 12), day(18, 8));
+  assert.deepEqual(about(), []);
+  await look(day(18, 10), day(18, 11));
+  await until('told', () => about().length > 1);
+  assert.deepEqual(about().sort(), [['boss', 'Your plan ends in 2 days'], ['chief', 'Your plan ends in 2 days']]);
+  db.prepare('UPDATE organizations SET trial_until = ? WHERE id = 1').run(old);
 });

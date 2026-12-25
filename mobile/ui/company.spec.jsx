@@ -18,7 +18,7 @@ const TEAM = [
 const RULES = { route: { level: 'stop' }, branch: { level: 'warn' }, vehicle_paper: { level: 'warn' }, driver_paper: { level: 'warn' }, service: { level: 'warn' }, overlap: { level: 'stop', value: 10 }, rest: { level: 'off', value: 30 }, hours: { level: 'off', value: 10 }, parcel_branch: { level: 'stop' }, speed: { level: 'warn', value: 80 } };
 const DAY = 86_400_000, future = new Date(Date.now() + 40 * DAY), ahead = `${future.getFullYear()}-${String(future.getMonth() + 1).padStart(2, '0')}-${String(future.getDate()).padStart(2, '0')}`;
 const PLANNING = { plans: [], runs: [], holidays: [{ id: 7, branchId: null, date: ahead, name: 'Victory Day' }, { id: 8, branchId: 1, date: ahead, name: 'North fair' }, { id: 9, branchId: 2, date: ahead, name: 'South fair' }], shifts: [{ id: 4, branchId: null, name: 'Day shift', starts: '08:00' }] };
-const BILL = { state: 'trial', until: Date.now() + 5 * DAY, cutoff: Date.now() + 12 * DAY, daysLeft: 5, pricePerBus: 400, maxBuses: 5, monthly: 2000, graceDays: 7, payTo: 'bKash 01700000000 (merchant)', payments: [{ id: 1, amount: 2000, method: 'bkash', reference: 'TX12345', months: 1, buses: 5, pricePerBus: 400, from: Date.now() - 30 * DAY, until: Date.now() - DAY, at: Date.now() - 31 * DAY }] };
+const BILL = { state: 'trial', until: Date.now() + 5 * DAY, cutoff: Date.now() + 12 * DAY, daysLeft: 5, remindDays: 7, pricePerBus: 400, maxBuses: 5, monthly: 2000, graceDays: 7, payTo: 'bKash 01700000000 (merchant)', payments: [{ id: 1, amount: 2000, method: 'bkash', reference: 'TX12345', months: 1, buses: 5, pricePerBus: 400, from: Date.now() - 30 * DAY, until: Date.now() - DAY, at: Date.now() - 31 * DAY }] };
 const sent = (method, path) => asked.filter((r) => r.method === method && r.path === path);
 const last = (text) => screen.getAllByText(text).at(-1);
 const press = (text) => fireEvent.press(last(text));
@@ -330,6 +330,20 @@ describe('plan and billing', () => {
     await press('Send receipt');
     await sees('Choose a picture of the receipt.');
     expect(asked.filter((r) => r.method === 'POST' && r.path.startsWith('/files'))).toHaveLength(0);
+  });
+  test('what a plan costs comes from the server, and why not', async () => {
+    await given();
+    const plans = { daily: { minDays: 1, maxDays: 29, maxBuses: 15, rates: [{ upTo: 7, price: 18 }, { upTo: 29, price: 17 }], oneBranchUnder: 7 }, monthly: { minDays: 30, maxDays: 30, maxBuses: 50, rates: [{ upTo: 30, price: 16 }] }, enterprise: { minDays: 1, maxDays: 366, minBuses: 51, maxBuses: null, contact: true } };
+    on('GET', '/admin/billing', { ...BILL, state: 'paid', plan: 'monthly', days: 30, daysLeft: 20, remindDays: 2, plans });
+    on('GET', '/admin/billing/quote', () => ({ plan: 'monthly', amount: 2464, lines: [{ kind: 'buses', buses: 5, days: 30, price: 16, amount: 2400 }, { kind: 'extra', vehicles: 4, amount: 64 }] }));
+    on('GET', '/files', []);
+    await show(Billing);
+    await sees('Monthly, 30 days');
+    await sees(/30 days at once. Up to 50 buses/);
+    await sees('5 buses × 30 days × ৳16');
+    await sees('Vehicles above the plan: 4');
+    await sees('৳2,464');
+    expect(screen.queryByText(/ends in 20 days/)).toBeNull();
   });
   test('no payments yet', async () => {
     await given();

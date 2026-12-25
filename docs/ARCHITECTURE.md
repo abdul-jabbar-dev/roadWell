@@ -16,7 +16,7 @@ Status, 23 December 2026: the server and web app described here are built. The p
 | Company admin | everything of the customer, in every branch: team, branches, billing, and all that follows |
 | Branch admin | routes, buses, drivers, riders, trips and notices of the branches they were given |
 | Dispatcher | start and end trips, load parcels, change seats, post notices and let riders in, in the branches they were given |
-| Routewell (superadmin) | create customers, set price, trial and bus limit, record payments, pause a customer, read the system log |
+| Routewell (superadmin) | create customers, set trial, bus limit and an enterprise price, record payments, pause a customer, read the system log |
 
 **How well it must do it**
 
@@ -195,9 +195,9 @@ routes 1--* parcels                 a parcel may wait for a trip of one route
 parcels 1--* parcel_items           what is in it, if the office wrote a list
 ```
 
-`payments`: amount in BDT, method, transaction id, and the period it buys.
+`payments`: amount in BDT, method, transaction id, plan, days, buses, the period it buys and the lines of its bill.
 
-`organizations`: name, join code, base position, status (`active`, `suspended`), bus limit, price per bus, end of the trial, phone number that started the trial. Number plates and member ids are unique within an organization, not across all.
+`organizations`: name, join code, base position, status (`active`, `suspended`), bus limit, agreed price of an enterprise plan, end of the trial, phone number that started the trial, trade licence. Number plates and member ids are unique within an organization, not across all.
 
 **What a trip carries.** A trip is `passenger`, `parcel`, `mixed` or `charter`, and the type of the vehicle must suit it (`kindOf` in `transport.js`). The trip copies its seats and weight limit when it starts, so editing a type does not change a running trip. Free seats are not stored: they are the seats offered, minus those booked or boarded, minus the people the driver counted without a booking. Booking a seat and loading a parcel wait in a queue per trip (`inTurn`), so two people cannot take the last seat or go over the limit together. For seats a unique index guards this too; the weight limit relies on there being one server.
 
@@ -259,24 +259,39 @@ All customers share one database and its tables. The other choice, a database pe
 
 ## 6. Business model
 
-A customer pays per bus per month: `price_per_bus x max_buses`. New customers get 30 days free. The default price, 400 BDT, is a starting guess that no customer has confirmed.
+A customer pays per bus per day, in advance. No base fee, nothing renews by itself, and every plan has all features and all three apps.
+
+| Plan | Days | One bus, one day | Buses | Branches |
+|---|---|---|---|---|
+| Daily | 1 to 29 | 18 BDT for 1 to 7 days, 17 BDT for 8 to 29 | up to 15 | one under 7 days, otherwise any number |
+| Monthly | 30 | 16 BDT, less the offer | up to 50 | any number |
+| Enterprise | agreed | agreed (`price_per_day` of the customer) | from 51, no upper limit | any number |
+
+- **The server works out every sum** (`quote`). `GET /config` gives the price list, `GET /admin/billing/quote` the bill for a wish: plan, days, buses. When a payment is recorded the same sum is made again; a price that somebody sends is ignored.
+- The bill is a list of `lines`: buses, offer, vehicles above the plan. The fee of a payment service can become one more line.
+- **More buses in a running period** cost the days that are left, today included (`kind: 'add'`).
+- **Different vehicles on one day** are counted from `trip_log` by number plate, so a bus that was renamed, deleted or hired for an instant trip counts. Above the number that was paid for, each costs that day's price, as a line on the next bill. No trip is ever refused for it.
+- **One company, one account**: phone number and trade licence are unique in the database. The licence may be left out.
+- Settings of the server: `TRIAL_DAYS` (30) and `MONTHLY_OFFER` (0; BDT off one bus for the month, at most 30).
+- Two days before the end the page shows it, and company admins who allowed notifications get one.
 
 ```
  trial --(30 days)--+
-                    +--> grace (7 days, all works, admin is told) --> expired
+                    +--> grace (7 days, not for daily; admin is told) --> expired
  paid --(period)----+                                                    |
    ^                                                                     |
    +------------------- a payment is recorded ---------------------------+
 ```
 
 - **"Paid until" is not stored.** It is the end of the latest payment, or of the trial when there is none. Payments and access cannot disagree.
+- After a daily plan there is no grace: one day bought would otherwise be eight.
 - Paying early loses no day. Days of grace count as used. After a stop, the new period starts today.
 - Service ends at midnight, not in the middle of the day's trips.
 - When it has expired, riders and drivers are locked out. The admin still sees the bill. No data is deleted.
 - Only the latest payment can be removed, to correct a mistake. A transaction ID counts once.
 - *Pause* is separate: a switch for us that works at once, paid or not.
 
-The rules are in `server/src/billing.js`, and in one place only.
+The rules and prices are in `server/src/billing.js`, and in one place only; `sales.js` asks the database and writes the payment down. `organizations.price_per_bus` is from the older prices and is not read any more.
 
 ## 7. API
 
@@ -298,8 +313,8 @@ REST under `/api`, JSON, `Authorization: Bearer <token>`.
 | About oneself | `/me`, `/me/profile` | everybody; the phone number is the only thing they change there, their name is changed by the office |
 | Vehicles and money | `/admin/vendors`, `/admin/fleet`, `/admin/fuel`, `/admin/costs`, `/admin/reports/*`, `/admin/compliance`, `/admin/trips/:id/bill`, `/driver/fuel`, `/driver/costs`, `/driver/bills` | branch admins; vendors and their prices: company admins |
 | Vendor | `/vendor`, `/vendor/drivers`, `/vendor/buses/:id/driver` | that vendor |
-| Plan | `GET /admin/billing`, also when the service has stopped | company admins |
-| Customers | `/super/orgs`, `/super/orgs/:id/payments`, `/super/logs` | Routewell only |
+| Plan | `GET /admin/billing`, `/admin/billing/quote`, also when the service has stopped | company admins |
+| Customers | `/super/orgs`, `/super/orgs/:id/payments`, `/super/orgs/:id/quote`, `/super/logs` | Routewell only |
 
 A person who may not enter gets 403 with a `code`: `join_required`, `pending`, `suspended`, `expired` or `no_org`. The app shows the right screen from it. More buses than the plan allows gives 402.
 

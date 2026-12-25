@@ -177,7 +177,16 @@ test('joining: a code only asks, an admin of that organization lets the person i
 });
 
 test('only we manage customers; a plan limits buses; a suspended customer is out at once', async () => {
-  for (const t of [T.adminA, T.driverA, T.riderA]) assert.equal((await call('GET', '/super/orgs', t)).status, 403);
+  for (const t of [T.adminA, T.driverA, T.riderA]) for (const p of ['/super/orgs', `/super/orgs/${B.org}/payments`, `/super/orgs/${B.org}/quote?plan=monthly&buses=1`]) assert.equal((await call('GET', p, t)).status, 403);
+  // A payment of one customer changes the plan and the price of that one only.
+  const plan = async (t) => { const b = (await call('GET', '/admin/billing', t)).data; return [b.plan, b.maxBuses, b.payments.length]; }, was = await plan(T.adminA);
+  const after = (await call('GET', '/admin/billing', T.adminB)).data.until;
+  const sold = await call('POST', `/super/orgs/${B.org}/payments`, T.owner, { after, plan: 'monthly', buses: 2, method: 'cash' });
+  assert.equal(sold.status, 201);
+  assert.deepEqual([await plan(T.adminB), await plan(T.adminA)], [['monthly', 2, 1], was]);
+  assert.equal((await call('GET', '/admin/billing/quote?kind=add&buses=1', T.adminA)).data.code, 'no_plan');
+  const [{ id: payment }] = (await call('GET', `/super/orgs/${B.org}/payments`, T.owner)).data;
+  assert.equal((await call('DELETE', `/super/orgs/${B.org}/payments/${payment}`, T.owner)).status, 200);
   assert.equal((await call('PATCH', `/admin/users/${A.driver}`, T.adminA, { role: 'superadmin' })).status, 400);
   assert.equal((await call('GET', '/buses', T.owner)).status, 403, 'and we do not see their buses');
 

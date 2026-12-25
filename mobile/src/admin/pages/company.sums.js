@@ -127,8 +127,18 @@ export function reminderOf(b) {
   if (!b) return null;
   if (b.state === 'expired') return ['coBillStopped', b.until - 1];
   if (b.state === 'grace') return ['coBillGrace', b.until - 1, b.cutoff - 1];
-  if (b.daysLeft <= 7) return [b.state === 'trial' ? 'coBillTrialEnds' : 'coBillPlanEnds', b.until - 1];
+  if (b.daysLeft <= (b.remindDays ?? 2)) return [b.state === 'trial' ? 'coBillTrialEnds' : 'coBillPlanEnds', b.until - 1];
   return null;
 }
+/** What to ask the server the price of, or null while a number is missing. It works out every sum; the phone only shows it. */
+export function wishOf(kind, days, buses) {
+  const whole = (v) => /^[0-9]{1,4}$/.test(String(v).trim()) && Number(v) > 0;
+  if (!whole(buses) || (kind === 'daily' && !whole(days))) return null;
+  return kind === 'add' ? `kind=add&buses=${Number(buses)}` : `plan=${kind}&buses=${Number(buses)}${kind === 'daily' ? `&days=${Number(days)}` : ''}`;
+}
+export const PLAN_WORD = { daily: 'coPlDaily', monthly: 'coPlMonthly', enterprise: 'coPlBig', add: 'coPlAdd' };
+/** Why the server gives no price: its code, in the words of the app. */
+export const NO_PRICE = { days: 'coNoDays', too_many_buses: 'coNoBuses', branches: 'coOneBranch', no_plan: 'coNoRunning', not_begun: 'coNoRunning' };
+export const BILL_LINE = { buses: 'coLnBuses', more: 'coLnBuses', offer: 'coLnOffer', extra: 'coLnExtra' };
 export const BILL_STATE = { trial: ['plan', 'coBsTrial'], paid: ['ok', 'coBsPaid'], grace: ['warn', 'coBsDue'], expired: ['bad', 'coBsStopped'] };
 export const METHOD = { bkash: 'bKash', nagad: 'Nagad', bank: 'coPayBank', cash: 'coPayCash', free: 'coPayFree' };

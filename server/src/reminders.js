@@ -8,6 +8,8 @@ import { snapshot, tripsNow } from './tracking.js';
 import { mine as riderAt } from './riders.js';
 import { planned, withProblems, clock, mayTell } from './schedule.js';
 import { deliver, devicesOf } from './push.js';
+import { allOrgs } from './orgs.js';
+import { endsSoon } from './billing.js';
 
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 const BEFORE = 30 * MIN;      // a driver hears of a trip this long before it leaves
@@ -89,6 +91,24 @@ async function office(trips, now) {
   return out;
 }
 
+// ---------- the plan ----------
+const ENDS = {
+  bn: (n) => ({ title: `আপনার প্ল্যান আর ${n.toLocaleString('bn')} দিন আছে`, body: 'সার্ভিস চালু রাখতে “Billing” পাতা থেকে রিনিউ করুন।' }),
+  en: (n) => ({ title: `Your plan ends in ${n} day${n === 1 ? '' : 's'}`, body: 'Renew it under Billing to keep the service on.' }),
+};
+/** Two days before the end, once and in the daytime, to those who can renew. */
+async function plans(_trips, now) {
+  const hour = new Date(now).getHours(), out = [];
+  if (hour < 9 || hour >= 21) return out;
+  for (const org of allOrgs()) {
+    const b = org.status === 'active' && endsSoon(org, now);
+    if (!b || !(await first(`plan:${org.id}:${b.until}`, now))) continue;
+    const admins = await all("SELECT id FROM users WHERE org_id = ? AND role = 'admin' AND admin_level = 'company' AND status = 'active'", org.id);
+    for (const sub of await devicesOf(admins.map((u) => u.id))) out.push({ sub, message: { tag: 'plan', ...ENDS[sub.lang](b.daysLeft), url: '/#/billing', seconds: DAY / 1000, urgent: false } });
+  }
+  return out;
+}
+
 // ---------- the rider ----------
 /** Time to leave for the stop: the bus is as far away as the walk, and two minutes. */
 async function riders(trips, now) {
@@ -115,7 +135,7 @@ export async function remind(now = Date.now()) {
     const trips = tripsNow();
     if (now - cleaned > DAY / 4) { cleaned = now; await run('DELETE FROM reminders_sent WHERE at < ?', now - 3 * DAY); }
     const lists = [];
-    for (const part of [drivers, office, riders]) lists.push(...await part(trips, now).catch((e) => { console.error('[reminders]', e.message); return []; }));
+    for (const part of [drivers, office, plans, riders]) lists.push(...await part(trips, now).catch((e) => { console.error('[reminders]', e.message); return []; }));
     return await deliver(lists);
   } catch (e) { console.error('[reminders]', e.message); return 0; } finally { busy = false; }
 }
