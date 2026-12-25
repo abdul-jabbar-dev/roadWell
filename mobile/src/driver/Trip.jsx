@@ -16,6 +16,7 @@ import Parcels from './Parcels.jsx';
 import Costs from './Costs.jsx';
 import Duty from './Duty.jsx';
 import Tester from './Tester.jsx';
+import RideCode from '../common/RideCode.jsx';
 import { tester, useTester } from './tester.js';
 
 const NONE = [];
@@ -79,6 +80,7 @@ export default function Trip() {
         </>}
 
         {parts.length > 1 && <Choice options={parts.map(([k, label, count]) => [k, label, count ? t.n(count) : null])} value={shown} onChange={setTab} />}
+        {trip && <RideCode tripId={trip.id} />}
         {trip && shown === 'people' && <Riders key={trip.id} bus={mine} ahead={ahead} skip={skip} status={status} stops={stops} waiting={waiting} spots={spots} onSpace={(v) => sayStatus(trip.id, v)} />}
         {shown === 'parcels' && <Parcels mine={parcels} stops={stops} next={next} />}
         {shown === 'costs' && trip && <Costs trip={trip.id} />}

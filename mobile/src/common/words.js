@@ -267,3 +267,25 @@ const CODES = { wrong_code: 'wrongCode', locked: 'locked', full: 'noSeat', count
 export const troubleOf = (e) => CODES[e.code] ?? e.key ?? (e.status === 0 ? (e.late ? 'slow' : 'offline') : e.status === 401 ? 'expired' : e.message);
 /** The server speaks English; to others only the next step helps. */
 export const say = (lang, trouble) => wordsOf(lang)[trouble] ?? (lang === 'en' ? trouble : wordsOf(lang).failed);
+
+// A ride by its code (RideCode.jsx, RideByCode.jsx).
+addWords({
+  rcButton: ['রাইড কোড', 'Ride code', 'राइड कोड'],
+  rcSay: ['এই কোড যার কাছে থাকবে, অ্যাকাউন্ট ছাড়াই এই রাইড দেখতে পারবে। রাইড শেষ হলে কোডও শেষ।', 'Anyone with this code can follow this ride, without an account. It ends with the ride.', 'जिसके पास यह कोड है, वह बिना अकाउंट के यह राइड देख सकता है। राइड खत्म होने पर कोड भी खत्म।'],
+  rcOff: ['এই রাইডের কোড বন্ধ আছে।', 'The code of this ride is switched off.', 'इस राइड का कोड बंद है।'],
+  rcSwitchOff: ['বন্ধ করুন', 'Switch off', 'बंद करें'],
+  rcOn: ['চালু করুন', 'Switch on', 'चालू करें'],
+  rcHave: ['আমার কাছে রাইড কোড আছে', 'I have a ride code', 'मेरे पास राइड कोड है'],
+  rcEnter: ['রাইডের ৬ অঙ্কের কোড লিখুন', 'Enter the 6-digit code of the ride', 'राइड का 6 अंकों का कोड लिखें'],
+  rcSee: ['রাইড দেখুন', 'See the ride', 'राइड देखें'],
+  rcLeave: ['বের হোন', 'Leave', 'बाहर निकलें'],
+  rcOver: ['এই রাইড শেষ হয়ে গেছে।', 'This ride is over.', 'यह राइड खत्म हो गई।'],
+  rcBad: ['এই কোড কাজ করছে না। মিলিয়ে দেখুন।', 'This code does not work. Check it.', 'यह कोड काम नहीं कर रहा। जाँच लें।'],
+  rcMany: ['অনেকবার চেষ্টা হয়েছে। একটু পরে আবার করুন।', 'Too many tries. Wait a while.', 'बहुत बार कोशिश हुई। थोड़ी देर बाद करें।'],
+  rcOffline: ['উত্তর আসছে না। আবার চেষ্টা হচ্ছে।', 'No answer. Trying again.', 'जवाब नहीं आ रहा। फिर कोशिश हो रही है।'],
+  rcWaiting: ['গাড়ি এখনো তার অবস্থান পাঠায়নি।', 'The vehicle has not sent its place yet.', 'गाड़ी ने अभी अपनी जगह नहीं भेजी।'],
+  rcPaused: ['গাড়ি থেমে আছে।', 'The vehicle is waiting.', 'गाड़ी रुकी हुई है।'],
+  rcOld: ['দেখানো অবস্থানটা নতুন না।', 'The place shown is not new.', 'दिखाई गई जगह नई नहीं है।'],
+  rcPassed: ['পার হয়েছে', 'Passed', 'निकल गया'],
+  rcMin: ['মিনিট', 'min', 'मिनट'],
+});

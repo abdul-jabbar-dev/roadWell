@@ -7,13 +7,14 @@ import { forgotPassword, login, register, wake } from './api.js';
 import { usePull } from './person.jsx';
 import { LANGS, troubleOf } from './words.js';
 import { setPref, usePref } from './prefs.js';
+import RideByCode from './RideByCode.jsx';
 
 const SLOW_MS = 5000; // then we say why it takes so long
 const EMAIL = /^\S+@\S+\.\S+$/;
 /** `mayJoin`: people make their own account here. */
 export default function Login({ logo, mayJoin }) {
   const t = useWords(), c = useColors(), inset = useSafeAreaInsets(), lang = usePref('lang'), [fresh, setFresh] = useState(false);
-  const [name, setName] = useState(''), [email, setEmail] = useState(''), [password, setPassword] = useState(''), [seen, setSeen] = useState(false), [busy, setBusy] = useState(false), [slow, setSlow] = useState(false), [error, setError] = useState(''), [said, setSaid] = useState('');
+  const [name, setName] = useState(''), [email, setEmail] = useState(''), [password, setPassword] = useState(''), [seen, setSeen] = useState(false), [busy, setBusy] = useState(false), [slow, setSlow] = useState(false), [error, setError] = useState(''), [said, setSaid] = useState(''), [riding, setRiding] = useState(false);
   const run = async (work) => { setBusy(true); setError(''); setSaid(''); const clock = setTimeout(() => setSlow(true), SLOW_MS); try { await work(); } catch (e) { setError(troubleOf(e)); } clearTimeout(clock); setSlow(false); setBusy(false); };
   const pull = usePull(() => { setError(''); setSaid(''); return wake(); }); // the free server sleeps: this wakes it
   const mail = email.trim().toLowerCase();
@@ -23,6 +24,7 @@ export default function Login({ logo, mayJoin }) {
   };
   const go = () => (fresh ? join() : mail && password ? run(() => login(mail, password)) : setError('both'));
   const forgot = () => (mail ? run(async () => { await forgotPassword(mail); setSaid(t.forgotSent); }) : setError('forgotFirst'));
+  if (riding) return <RideByCode onBack={() => setRiding(false)} />;
   return (
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: c.bg }}>
       <ScrollView refreshControl={pull} keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, paddingTop: inset.top + 20, paddingBottom: inset.bottom + 20, paddingHorizontal: 20, gap: 16 }}>
@@ -36,6 +38,7 @@ export default function Login({ logo, mayJoin }) {
         <Btn label={fresh ? t.join : t.login} busy={busy} onPress={go} />
         {slow && <Hint center>{t.waking}</Hint>}
         {mayJoin && <Btn small kind="plain" label={fresh ? t.haveAccount : t.noAccount} disabled={busy} onPress={() => { setFresh(!fresh); setError(''); setSaid(''); }} />}
+        {mayJoin && !fresh && <Btn small kind="plain" icon="key-variant" label={t.rcHave} disabled={busy} onPress={() => setRiding(true)} />}
         {!fresh && <Btn small kind="quiet" label={t.forgot} disabled={busy} onPress={forgot} />}
       </ScrollView>
     </KeyboardAvoidingView>

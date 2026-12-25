@@ -20,6 +20,7 @@ import TripChange from './TripChange.jsx';
 import TripMove from './TripMove.jsx';
 import Tell from './Tell.jsx';
 import Seats from './Seats.jsx';
+import RideCode from '../../common/RideCode.jsx';
 
 const findBus = (buses, id) => { for (const b of buses.values()) if (b.trip?.id === id) return b; return null; };
 const KIND = { passenger: 'passenger', parcel: 'parcel', mixed: 'mixed', charter: 'charter' };
@@ -95,6 +96,7 @@ export default function Trip({ id, started }) {
           edit && live && { key: 'end', icon: 'stop', tone: 'badFg', title: t.trEnd, chevron: false, onPress: () => setOpen('end') },
         ].filter(Boolean).map(({ key, ...r }, i) => <Row key={key} first={!i} {...r} />)}
       </Rows>
+      {edit && live && bus && <RideCode tripId={id} canSwitch />}
 
       {live && <Waiting id={id} stops={line?.stops} />}
       {line?.stops?.length > 0 && <><Head>{t.trStops}</Head><Card><Stops list={line.stops} bus={bus} /></Card></>}
