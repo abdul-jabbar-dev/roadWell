@@ -16,7 +16,8 @@ jest.mock('expo-file-system', () => {
     delete() { files.delete(this.name); }
     move() {}
   }
-  return { File, Paths: { document: { list: () => [] }, cache: {} }, UploadType: { BINARY_CONTENT: 0 } };
+  class Directory { get exists() { return false; } list() { return []; } }
+  return { File, Directory, Paths: { document: { list: () => [] }, cache: { uri: 'file:///cache/' } }, UploadType: { BINARY_CONTENT: 0 } };
 });
 jest.mock('expo-network', () => ({ addNetworkStateListener: () => ({ remove() {} }), getNetworkStateAsync: async () => ({ type: 'WIFI', isConnected: true }) }));
 jest.mock('socket.io-client', () => ({ io: () => ({ on() {}, emit() {}, connect() {}, disconnect() {}, removeAllListeners() {}, connected: false, active: true }) }));

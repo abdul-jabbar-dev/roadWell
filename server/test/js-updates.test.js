@@ -39,7 +39,7 @@ test('a development update is only for the apps for testing', async () => {
 });
 test('the files come zipped, and whole for who cannot unzip', async () => {
   const r = await fetch(`${base}/js/${FILE}`, { headers: { 'accept-encoding': 'zstd, br, gzip' } });
-  assert.equal(r.headers.get('content-encoding'), 'br'); assert.equal(await r.text(), 'the code'); assert.match(r.headers.get('cache-control'), /immutable/);
+  assert.equal(r.headers.get('content-encoding'), 'br'); assert.equal(await r.text(), 'the code'); assert.equal(r.headers.get('cache-control'), 'no-store');
   const plain = await fetch(`${base}/js/${FILE}`, { headers: { 'accept-encoding': 'identity' } });
   assert.equal(plain.headers.get('content-encoding'), null); assert.equal(await plain.text(), 'the code');
   assert.deepEqual([(await fetch(`${base}/js/${'b'.repeat(64)}`)).status, (await fetch(`${base}/js/..%2Frider-1.0.3.json`)).status], [404, 404]);

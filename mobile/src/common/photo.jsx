@@ -1,7 +1,7 @@
 // One picture that a driver takes or chooses, made small before it is sent: a photo of a new phone has 5 MB, this one 200 KB.
 import { useEffect, useRef, useState } from 'react';
 import { Image, View } from 'react-native';
-import { File } from 'expo-file-system';
+import { File, Paths } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { Btn, Hint, useWords } from './ui.jsx';
@@ -21,7 +21,8 @@ export async function pick(from, options) {
   if (from === 'camera' && !(await ImagePicker.requestCameraPermissionsAsync()).granted) throw Object.assign(new Error('No camera'), { key: 'noCamera' });
   const r = await (from === 'camera' ? ImagePicker.launchCameraAsync : ImagePicker.launchImageLibraryAsync)({ mediaTypes: ['images'], quality: 1, exif: false });
   if (r.canceled || !r.assets?.[0]) return null;
-  try { return await shrink(r.assets[0], options); } catch { throw Object.assign(new Error('Bad picture'), { key: 'badPhoto' }); } finally { if (from === 'camera') drop(r.assets[0].uri); }
+  const { uri } = r.assets[0], copy = from === 'camera' || uri.startsWith(Paths.cache.uri); // a chosen one is copied for us, in full size
+  try { return await shrink(r.assets[0], options); } catch { throw Object.assign(new Error('Bad picture'), { key: 'badPhoto' }); } finally { if (copy) drop(uri); }
 }
 
 /** `uri`: the picture, or null. `take('camera' | 'gallery')`. The file goes when the form does. */

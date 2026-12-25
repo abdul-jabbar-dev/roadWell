@@ -29,11 +29,14 @@ jsUpdates.get('/app/:app/js', (req, res) => {
   if (!m || m.id === req.get('expo-current-update-id')?.toLowerCase()) return res.status(204).end(); // nothing new
   res.type('application/expo+json').send(JSON.stringify(m));
 });
-/** A file never changes: its name is the hash of what is in it. It lies there zipped, so sending it costs no work. */
+/**
+ * A file never changes: its name is the hash of what is in it. It lies there zipped, so sending it costs no work.
+ * Not to be stored on the way: the app keeps it itself, and its network part would keep every old one beside it, up to 50 MB.
+ */
 jsUpdates.get('/app/js/:file', (req, res) => {
   const { file } = req.params, from = path.join(DIR, 'files', `${file}.br`);
   if (!/^[0-9a-f]{64}$/.test(file) || !fs.existsSync(from)) return res.status(404).json({ error: 'Not found' });
-  res.set({ 'content-type': 'application/octet-stream', 'cache-control': 'public, max-age=31536000, immutable', vary: 'Accept-Encoding' });
+  res.set({ 'content-type': 'application/octet-stream', 'cache-control': 'no-store', vary: 'Accept-Encoding' });
   const zipped = /\bbr\b/.test(req.get('accept-encoding') ?? '');
   if (zipped) res.set({ 'content-encoding': 'br', 'content-length': fs.statSync(from).size });
   pipeline(...[fs.createReadStream(from), ...(zipped ? [] : [zlib.createBrotliDecompress()]), res], () => {});
