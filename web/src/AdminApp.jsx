@@ -2,7 +2,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from './api.js';
 import { useOrg } from './brand.js';
-import { reminder } from './money.js';
+import { reminder, trialThen } from './money.js';
 import { LiveProvider, useLiveSteady } from './useLiveBuses.jsx';
 import TellDriver, { LostDrivers } from './TellDriver.jsx';
 import { OnlineCount } from './Presence.jsx';
@@ -111,7 +111,7 @@ function Shell({ user, at, reload, refresh, onLogout }) {
 
   const placeMenu = PLACE.filter((p) => !p || (can(p.need) && (!p.branchOnly || place.branch)));
   const menu = inCompany ? COMPANY : placeMenu;
-  const due = user.billing && reminder(user.billing); // only a company admin gets `billing`
+  const due = user.billing && (reminder(user.billing) ?? trialThen(user.billing)); // only a company admin gets `billing`
   const placeName = place.branch?.name ?? (branches.length ? 'All branches' : 'Whole organization');
   const { page } = at;
   const seatsOf = page === 'trips' && /^seats-\d+$/.test(at.sub ?? '') ? Number(at.sub.slice(6)) : null;

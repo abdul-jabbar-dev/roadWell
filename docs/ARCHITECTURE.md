@@ -420,3 +420,9 @@ A cheap device sends its IMEI and no password, so anyone who knows an IMEI can s
 
 - **Code** (`server/src/ridecode.js`): a running trip can have a 6-digit code, shown to the office and its driver. Whoever writes it sees that one vehicle (place, stops, times) without logging in, until the trip ends or the code is switched off. Wrong codes are limited.
 - **Requests** (`server/src/requests.js`): a rider asks (places, time, kind of vehicle, note, route if they know one). The office answers yes or no. Yes needs a route, a vehicle and a driver, and makes a schedule of that one day, so it starts, is followed and is kept like any trip. At most 5 wait per rider.
+
+## The owner's panel
+
+`<web address>/#owner` (`web/src/Owner.jsx`, `server/src/owner.js`) is for the owner of the product only. It is not a role: its one email and password are `OWNER_EMAIL` and `OWNER_PASSWORD` in the server's settings, and its own records (what was approved or rejected, and when) are in a database of its own, `ADMIN_DATABASE_URL`. It stays locked until all three are set. It shows subscribers, their plans and counts of use, and the payment screenshots that wait; approving one writes the payment down, which starts or extends the plan. It never shows a customer's passengers or positions.
+
+A plan bought during the trial begins when the trial ends; both are shown until then.

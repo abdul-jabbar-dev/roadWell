@@ -824,3 +824,7 @@ input.ride-code { font-size: 28px; letter-spacing: 8px; text-align: center; }
 /* Trip requests */
 .request { display: grid; gap: 4px; } .request > div:first-child { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
 .requests > summary { cursor: pointer; min-height: 32px; } .requests .request { padding: 10px 0; border-top: 1px solid var(--soft); }
+
+/* The owner's panel */
+.owner { max-width: 900px; margin: 0 auto; padding: 14px; display: grid; gap: 14px; }
+.owner img { max-width: 100%; border-radius: 8px; }

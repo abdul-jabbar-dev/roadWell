@@ -269,6 +269,7 @@ addWords({
   coBillGrace: ['আপনার প্ল্যান {day}-এ শেষ হয়েছে। {by}-এর মধ্যে টাকা দিন, না হলে সবার জন্য সার্ভিস বন্ধ হবে।', 'Your plan ended on {day}. Please pay by {by}, or the service stops for everyone.', 'आपका प्लान {day} को ख़त्म हुआ। {by} तक भुगतान करें, नहीं तो सबके लिए सेवा बंद होगी।'],
   coBillTrialEnds: ['আপনার ট্রায়াল {n} দিনে, {day}-এ শেষ হবে।', 'Your trial ends in {n} days, on {day}.', 'आपका ट्रायल {n} दिन में, {day} को ख़त्म होगा।'],
   coBillPlanEnds: ['আপনার প্ল্যান {n} দিনে, {day}-এ শেষ হবে।', 'Your plan ends in {n} days, on {day}.', 'आपका प्लान {n} दिन में, {day} को ख़त्म होगा।'],
+  coTrialThen: ['ট্রায়াল: আর {n} দিন, তারপর কেনা {d} দিন', 'Trial: {n} days left, then {d} days bought', 'ट्रायल: {n} दिन बाक़ी, फिर ख़रीदे {d} दिन'],
   coRunsUntil: ['চলবে যতদিন', 'Runs until', 'चलेगा तक'],
   coEndedOn: ['শেষ হয়েছে', 'Ended on', 'ख़त्म हुआ'],
   coBusesInPlan: ['প্ল্যানে বাস', 'Buses in the plan', 'प्लान में बसें'],

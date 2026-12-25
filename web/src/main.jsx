@@ -11,10 +11,12 @@ import { FIRST } from './firstPage.js';
 
 const App = React.lazy(() => import('./App.jsx'));
 const GuestDriver = React.lazy(() => import('./GuestDriver.jsx'));
+const Owner = React.lazy(() => import('./Owner.jsx')); // the owner's panel: its own login, no account of anyone
+const owner = window.location.hash === '#owner';
 takeRouteLink();
 const token = linkToken(); // a driver from outside, who has no account
 // The page of one's own role is fetched next to the app itself, not after it: on 2G that is seconds.
-if (!token) FIRST[session.get()?.user?.role]?.().catch(() => {});
+if (!token && !owner) FIRST[session.get()?.user?.role]?.().catch(() => {});
 window.addEventListener('hashchange', () => { if (takeRouteLink() || linkToken() !== token) window.location.reload(); });
 
 const sendWebLog = (message, detail) => {
@@ -51,4 +53,4 @@ class Safe extends React.Component {
       : this.props.children;
   }
 }
-createRoot(document.getElementById('root')).render(<Safe><React.Suspense fallback={null}>{token ? <GuestDriver token={token} /> : <App />}</React.Suspense></Safe>);
+createRoot(document.getElementById('root')).render(<Safe><React.Suspense fallback={null}>{owner ? <Owner /> : token ? <GuestDriver token={token} /> : <App />}</React.Suspense></Safe>);

@@ -157,6 +157,10 @@ test('a trip request belongs to its organization', async () => {
   assert.equal((await call('POST', '/requests', T.riderA, { places: 'x y', start_at: Date.now() + 86_400_000, route_id: B.route })).status, 400);
 });
 
+test('the owner’s panel is no role of an organization', async () => {
+  assert.ok([401, 503].includes((await call('GET', '/owner/overview', T.adminA)).status));
+});
+
 test('a rider standing next to another organization\'s bus is not counted on it', async () => {
   await call('POST', '/driver/location', T.driverB, { lat: 22.39, lng: 91.78, accuracy: 5 });
   const r = await call('POST', '/here', T.riderA, { lat: 22.39, lng: 91.78, waiting: false });

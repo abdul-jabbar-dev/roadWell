@@ -6,6 +6,9 @@ export const lastDay = (until) => day(until - 1);
 export const STATE = { trial: ['plan', 'Trial'], paid: ['ok', 'Paid'], grace: ['wait', 'Payment due'], expired: ['bad', 'Stopped'] };
 const days = (n) => `${n} day${n === 1 ? '' : 's'}`;
 
+/** Bought during the trial: both, in the order they are used. */
+export const trialThen = (b) => (b?.trialDaysLeft > 0 ? `Trial: ${days(b.trialDaysLeft)} left, then ${days(b.boughtDays)} bought` : null);
+
 /** One sentence for the customer's admin, or null while there is nothing to do. */
 export function reminder(b) {
   if (b.state === 'expired') return `The service stopped because the plan ended on ${lastDay(b.until)}. Your data is safe. It opens again when the payment arrives.`;

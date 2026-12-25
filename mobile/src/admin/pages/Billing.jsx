@@ -25,6 +25,7 @@ export default function Billing() {
       <Loading got={got}>
         {note && <Card strong={b.state === 'expired'}><T w={600} c={b.state === 'expired' ? 'badFg' : 'text'}>{fill(t[note[0]], { day: day(note[1]), by: day(note[2]), n: t.n(b.daysLeft) })}</T></Card>}
         {word && <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}><Hint>{t.coPlan}</Hint><Pill tone={tone}>{t[word]}</Pill>{b.plan && <Hint>{fill(t.coPlDays, { plan: t[PLAN_WORD[b.plan]], n: t.n(b.days) })}</Hint>}</View>}
+        {b?.trialDaysLeft > 0 && <Card><T w={600}>{fill(t.coTrialThen, { n: t.n(b.trialDaysLeft), d: t.n(b.boughtDays) })}</T></Card>}
         <Stats items={[
           [b?.state === 'trial' || b?.state === 'paid' ? t.coRunsUntil : t.coEndedOn, day(b?.until ? b.until - 1 : null)],
           [t.coBusesInPlan, b?.plan === 'enterprise' ? t.coNoLimit : t.n(b?.maxBuses ?? 0)],

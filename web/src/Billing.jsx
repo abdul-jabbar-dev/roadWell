@@ -4,7 +4,7 @@ import { useFiles, FileList, SendPaper } from './media.jsx';
 import Table from './Table.jsx';
 import PlanPicker from './PlanPicker.jsx';
 import VehiclePlaces from './VehiclePlaces.jsx';
-import { taka, METHODS, day, lastDay, STATE, reminder } from './money.js';
+import { taka, METHODS, day, lastDay, STATE, reminder, trialThen } from './money.js';
 import { PLAN, PLACES, BILLING as W } from './billingWords.js';
 
 export const paymentColumns = [
@@ -31,6 +31,7 @@ export default function Billing() {
   return (
     <>
       {note && <div className={b.state === 'expired' ? 'error' : 'summary'} role="status">{note}</div>}
+      {trialThen(b) && <div className="summary">{trialThen(b)}</div>}
       <div className="figures">
         <div><span>Plan</span><strong><span className={`pill ${tone}`}>{label}</span></strong>{W.runs(b) && <small>{W.runs(b)}</small>}</div>
         <div><span>{b.state === 'trial' || b.state === 'paid' ? 'Runs until' : 'Ended on'}</span><strong>{lastDay(b.until)}</strong></div>

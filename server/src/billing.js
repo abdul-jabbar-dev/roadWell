@@ -44,14 +44,17 @@ export function billingOf(org, now = Date.now()) {
   const graceDays = PLANS[(org.periods ?? []).findLast((x) => x.kind !== 'add')?.plan]?.graceDays ?? GRACE_DAYS, cutoff = addDays(until, graceDays);
   const state = now < until ? (org.paid_until == null ? 'trial' : 'paid') : now < cutoff ? 'grace' : 'expired';
   const maxBuses = period?.buses ?? org.max_buses, pricePerBus = period?.price_per_bus ?? PRICE_PER_BUS;
+  // Bought during the trial: the trial runs out first, the bought days follow it.
+  const trialDaysLeft = org.paid_until != null && now < org.trial_until ? daysTo(org.trial_until, now) : 0;
   return {
+    trialDaysLeft, boughtDays: trialDaysLeft ? Math.round((org.paid_until - org.trial_until) / DAY) : 0,
     state, until, cutoff, graceDays, daysLeft: daysTo(until, now), remindDays: REMIND_DAYS, pricePerBus, maxBuses, monthly: pricePerBus * maxBuses,
     plan: period?.plan ?? null, days: period?.days ?? null, periodFrom: period?.from_at ?? null, periodEnds: period?.until_at ?? null, agreedPrice: org.price_per_day ?? null,
   };
 }
 /** How many buses may be registered. */
 export const busLimit = (org, now) => { const b = billingOf(org, now); return b.plan === 'enterprise' ? Infinity : b.maxBuses; };
-export const oneBranch = (org, now) => { const b = billingOf(org, now); return b.plan === 'daily' && b.days < PLANS.daily.oneBranchUnder; };
+export const oneBranch = (org, now) => { const b = billingOf(org, now); return !b.trialDaysLeft && b.plan === 'daily' && b.days < PLANS.daily.oneBranchUnder; };
 /** Whom to remind now, and of what; null while there is nothing to say. Not for a plan so short that it was bought just now. */
 export function endsSoon(org, now = Date.now()) {
   const b = billingOf(org, now);
