@@ -6,6 +6,7 @@ import * as Updates from 'expo-updates';
 import { on } from './server.js';
 import Updating from '../src/common/Updating.jsx';
 import { beginUpdate, hideUpdate } from '../src/common/update.js';
+import { safe } from '../src/common/disk.js';
 
 let id = 0, tell, end;
 /** A small update waits on the server; `come()` says how far it is, `end()` finishes it. */
@@ -60,3 +61,13 @@ test('it fails: that is said, and can be tried again', async () => {
   await later();
   expect(screen.getByText('0%')).toBeTruthy();
 });
+test('after it the app says that it worked, also when the server has nothing newer, and only once', async () => {
+  safe.set('updateHad', '0.0.1'); Updates.checkForUpdateAsync = async () => ({ isAvailable: false });
+  await draw();
+  await begin(); await later(300);
+  expect(screen.getByText(/^The app is updated/)).toBeTruthy();
+  await later(6000);
+  expect(screen.queryByText(/^The app is updated/)).toBeNull();
+  await begin();
+  expect(screen.queryByText(/^The app is updated/)).toBeNull();
+}, 15_000);

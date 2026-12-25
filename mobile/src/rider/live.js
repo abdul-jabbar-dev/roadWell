@@ -8,7 +8,7 @@ import { getPrefs, setPref, usePref } from '../common/prefs.js';
 import { useShown } from '../common/Shell.jsx';
 import { createStore } from '../common/store.js';
 import { hereNow, useHere } from './here.js';
-import { look, SAME_M, viewOf } from './pick.js';
+import { look, SAME_M, viewOf, withPassed } from './pick.js';
 import { useCross, wayNow } from './cross.js';
 import { riding, useWaiting } from './waiting.js';
 
@@ -51,7 +51,8 @@ export function Looking() {
 /** The same, without a screen: for the alert. */
 export function lookNow() {
   const routes = kept('/routes'), { route = null, stop: stopId = null, walk = 5, trip = null, used } = getPrefs(), { lines, trips } = linesFor(routes, kept('/board')?.trips, liveNow().over);
-  return { trips, ...look({ lines, routes, trips, buses: [...liveNow().buses.values()], here: hereNow().at, route, stopId, picked: nav.get().picked, walk, trip, used, riding: riding(), way: wayNow() }) };
+  const buses = [...liveNow().buses.values()];
+  return { trips: withPassed(trips, buses), ...look({ lines, routes, trips, buses, here: hereNow().at, route, stopId, picked: nav.get().picked, walk, trip, used, riding: riding(), way: wayNow() }) };
 }
 
 /** The running trip that the page is about. Null: the nearest one again, by itself; so it is too when a chosen trip is over. */

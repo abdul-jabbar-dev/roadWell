@@ -38,7 +38,7 @@ export function useLines(place) {
   return useMemo(() => {
     const mine = (Array.isArray(routes.data) ? routes.data : []).filter((r) => place.inPlace(r.branch_id));
     const day = board.data && { ...board.data, trips: (board.data.trips ?? []).filter((x) => place.inPlace(x.branchId)) };
-    return { routes: mine, board: day, error: routes.error ?? board.error, reload: () => { routes.reload(); board.reload(); }, ...linesOf(mine, day?.trips) };
+    return { routes: mine, known: !!routes.data, board: day, error: routes.error ?? board.error, reload: () => { routes.reload(); board.reload(); }, ...linesOf(mine, day?.trips) };
   }, [routes.data, board.data, routes.error, board.error, place.id, place.company]); // eslint-disable-line
 }
 

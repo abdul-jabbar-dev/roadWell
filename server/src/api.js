@@ -7,7 +7,7 @@ import { billingOf, paymentView, GRACE_DAYS, trialEnd, TRIAL_DAYS, PRICE_PER_BUS
 import { all, get, run, bool, isDuplicate, isPg } from './db.js';
 import { facesOf } from './media.js';
 import { signToken, requireAuth, noEntry, forgetSessions, createAccount, useSupabase, SUPABASE_URL, SUPABASE_KEY } from './auth.js';
-import { snapshot, busForDriver, busFor, reload, estimate, activeTrip, resetBus, closeTrip, makePlan, numberStops, ownNumbers, isCustom, parsePlan, setStatus, setPaused, reopen, stopsFor, stopsAhead, roadOfTrip, setReport } from './tracking.js';
+import { snapshot, busForDriver, busFor, reload, estimate, activeTrip, resetBus, closeTrip, makePlan, numberStops, ownNumbers, isCustom, parsePlan, setStatus, setPaused, reopen, stopsFor, stopsAhead, stopsBehind, roadOfTrip, wentBy, setReport } from './tracking.js';
 import { setWaiting, waitingOf, peopleAt } from './waiting.js';
 import * as riders from './riders.js';
 import { sync, live, MAX_ITEMS } from './sync.js';
@@ -324,7 +324,7 @@ async function boardOf(req, q, day, driver) {
       mine: d.driver_id === driver,
       driverName: d.driver_name, driverPhone: d.driver_phone,
       startAt: d.start_at, expectedEnd: plan.open ? null : d.expected_end, endedAt: d.ended_at, endReason: d.end_reason,
-      active: activeTrip(d.bus_id)?.id === d.id,
+      active: activeTrip(d.bus_id)?.id === d.id, passed: stopsBehind(d.id), // an early bus has been there, whatever the timetable says
       audience: plan.audience ?? 'all', custom: !!plan.custom, self: !!plan.self, instant: !!plan.instant, note: plan.note ?? '',
       stops: plan.stops.map((s) => ({ id: s.id, name: s.name, lat: s.lat, lng: s.lng, via: s.via, at: s.at ?? d.start_at + (s.offset ?? 0) * 1000 })),
       path: usual ? null : path,
@@ -855,8 +855,9 @@ api.post('/waiting', requireAuth(['rider']), (req, res) => {
     const soon = (b) => (b.trip.id === d.tripId ? -1 : b.etas?.find((e) => e.stopId === d.stopId)?.seconds ?? Infinity);
     for (const b of buses.toSorted((x, y) => soon(x) - soon(y))) { place = stopsAhead(b.trip.id).find((s) => s.id === d.stopId); if (place) { bus = b; break; } }
   } else if (buses.length) {
-    const stops = roadOfTrip(d.tripId);
-    if (stops.length < 2 || snapToPolyline(d.spot, pointsOf(cachedRoad(waypoints(stops)) ?? stops.map((s) => [s.lat, s.lng]))).dist > BESIDE_M) return res.status(409).json({ error: 'This bus does not drive there', code: 'off_road' });
+    const stops = roadOfTrip(d.tripId), off = stops.length < 2 ? Infinity : snapToPolyline(d.spot, pointsOf(cachedRoad(waypoints(stops)) ?? stops.map((s) => [s.lat, s.lng]))).dist;
+    if (off > BESIDE_M) return res.status(409).json({ error: 'This bus does not drive there', code: 'off_road' });
+    if (wentBy(d.tripId, d.spot, off)) return res.status(409).json({ error: 'This bus has already passed there', code: 'went_by' });
     [bus] = buses; place = d.spot;
   }
   if (!bus) return res.status(404).json({ error: 'No trip comes there now', code: 'no_trip' });

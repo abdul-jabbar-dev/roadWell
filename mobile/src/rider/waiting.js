@@ -70,7 +70,7 @@ async function tick() {
   } catch { /* the next one tells it */ }
 }
 const run = () => { clock ??= setInterval(tick, TICK_MS); };
-const press = async (work, wrong = { 409: 'notThere' }) => { asked++; store.set({ busy: true, error: '' }); let ok = true; try { await work(); } catch (e) { ok = false; store.set({ error: wrong[e.status] ?? troubleOf(e) }); } store.set({ busy: false }); return ok; };
+const press = async (work, wrong = { 409: 'notThere' }) => { asked++; store.set({ busy: true, error: '' }); let ok = true; try { await work(); } catch (e) { ok = false; store.set({ error: wrong[e.code] ?? wrong[e.status] ?? troubleOf(e) }); } store.set({ busy: false }); return ok; };
 
 /** `place`: { tripId, stopId } or { tripId, lat, lng }, from waitPoint() or tripTo(). Null: I do not wait any more. */
 export const wait = (place) => press(async () => {
@@ -79,7 +79,7 @@ export const wait = (place) => press(async () => {
   setRide(null, placeOf(place && { stopId: place.stopId, spot, tripId }));
   sentAt = 0;
   if (place) { find().catch(() => {}); tick(); } else forget();
-}, { 404: 'noTripNow', 409: 'offRoad' });
+}, { 404: 'noTripNow', 409: 'offRoad', went_by: 'wentHere' });
 /** "I am on this bus", by hand. Works without the location too. */
 export const board = (bus) => press(async () => {
   const at = placed(), out = await api('/here/board', { method: 'POST', body: { busId: bus.busId, ...(at && body(at)) } });

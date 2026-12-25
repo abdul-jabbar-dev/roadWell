@@ -129,12 +129,13 @@ function Figures({ fix, next, last, arrival }) {
   </View>;
 }
 
-const ARMED_MS = 4000;
+const ARMED_MS = 6000;
 /** Two presses, so that a pocket or a bump on the road does not call the office. */
 function Sos({ state }) {
-  const t = useWords(), c = useColors(), [armed, setArmed] = useState(false), clock = useRef(null), full = armed || state === 'waiting' || state === 'sending';
+  const t = useWords(), c = useColors(), [armed, setArmed] = useState(false), clock = useRef(null), once = useRef(false), full = armed || state === 'waiting' || state === 'sending';
+  const arm = (on) => { clearTimeout(clock.current); once.current = on; setArmed(on); if (on) clock.current = setTimeout(() => arm(false), ARMED_MS); }; // `once`: on a slow phone the second press comes before the first one is drawn
   useEffect(() => () => clearTimeout(clock.current), []);
-  const busy = ['sending', 'waiting', 'sent'].includes(state), press = () => { clearTimeout(clock.current); if (armed) { setArmed(false); callForHelp(); } else { setArmed(true); clock.current = setTimeout(() => setArmed(false), ARMED_MS); } };
+  const busy = ['sending', 'waiting', 'sent'].includes(state), press = () => { const sure = once.current; arm(!sure); if (sure) callForHelp(); };
   const words = armed ? t.sosSure : { idle: t.sosShort, sending: t.wait, waiting: t.sosWaiting, sent: t.sosSent, failed: t.failed }[state];
   return (
     <Pressable accessibilityRole="button" disabled={busy} onPress={press} accessibilityLiveRegion="assertive" style={{ minHeight: 54, borderRadius: 14, borderWidth: 2, borderColor: c.sos, backgroundColor: full ? c.sos : c.card, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 8 }}>

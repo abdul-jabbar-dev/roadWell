@@ -1,7 +1,7 @@
 // The colours, light and dark, from web/src/styles.css, and the styles made of them. Dark is quiet on purpose: a phone on the
 // dashboard at night must not glare, not even with a warning.
-import { StyleSheet, useColorScheme } from 'react-native';
-import { usePref } from './prefs.js';
+import { Appearance, StyleSheet, useColorScheme } from 'react-native';
+import { getPrefs, usePref } from './prefs.js';
 
 const LIGHT = {
   dark: false, bg: '#f5f5f5', card: '#ffffff', bar: '#ffffff', line: '#dcdcdc', text: '#1a1a1a', muted: '#5c5c5c', soft: '#eceef8',
@@ -15,9 +15,12 @@ const DARK = {
   ok: '#21422f', onOk: '#a6d3bb', okFg: '#a6d3bb', bad: '#6f3a36', onBad: '#f3dcd8', badBg: '#2d2221', badFg: '#d9a49d',
   warn: '#38301f', onWarn: '#dcc48f', plan: '#2a2e45', onPlan: '#b9c1e2', note: '#25231d', noteLine: '#3d3727', sos: '#e0574b', veil: '#000000a6', ripple: '#ffffff1a',
 };
+const isDark = (look, phone) => (look === 'auto' ? phone : look) === 'dark';
+/** Outside of what is drawn. */
+export const colorsNow = () => (isDark(getPrefs().look, Appearance.getColorScheme()) ? DARK : LIGHT);
 export function useColors() {
   const phone = useColorScheme(), look = usePref('look');
-  return (look === 'auto' ? phone : look) === 'dark' ? DARK : LIGHT;
+  return isDark(look, phone) ? DARK : LIGHT;
 }
 /** Styles that need colours are made once for light and once for dark, not at every drawing. */
 export function styled(make) {

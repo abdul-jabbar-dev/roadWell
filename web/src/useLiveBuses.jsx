@@ -4,7 +4,7 @@ import { usePlace } from './place.jsx';
 import { activity as changesOf } from './presence.js';
 
 const TRAIL_POINTS = 100;
-const DRAW_MS = 200;
+const DRAW_MS = 200, NONE = [];
 const RETRY_MS = 10_000; // something could not be loaded
 const KEPT_EVENTS = 30;
 
@@ -48,9 +48,9 @@ export const useLiveBuses = () => useContext(Live);
  */
 export function LiveProvider({ children, rests, driver }) {
   const { follows, inPlace, can } = usePlace(), office = can('view');
-  const [allRoutes, setRoutes] = useState([]);
+  const [allRoutes, setRoutes] = useState(NONE);
   const [allBoard, setBoard] = useState(null);
-  const [buses, setBuses] = useState({});
+  const [buses, setBuses] = useState({}), [arrived, setArrived] = useState(false);
   const [connected, setConnected] = useState(false);
   const [cargo, setCargo] = useState({}); // trip id -> how often its parcels changed; a new object for every change, also of parcels without a trip
   const [talk, setTalk] = useState({}); // trip id -> how often its messages changed
@@ -99,7 +99,7 @@ export function LiveProvider({ children, rests, driver }) {
     s.on('config:changed', loaded);
     s.on('disconnect', () => setConnected(false));
     let fresh = [], drawing;
-    s.on('buses:snapshot', (list) => { fresh = []; setBuses((prev) => Object.fromEntries(list.map((b) => [b.busId, merge(prev[b.busId], b)]))); });
+    s.on('buses:snapshot', (list) => { fresh = []; setArrived(true); setBuses((prev) => Object.fromEntries(list.map((b) => [b.busId, merge(prev[b.busId], b)]))); });
     s.on('waiting', setWaiting);
     s.on('ride', () => setRidden((n) => n + 1)); // the driver ticked my seat, or took it back
     s.on('spots', setSpots);
@@ -168,5 +168,5 @@ export function LiveProvider({ children, rests, driver }) {
     };
   }, [routes, board]);
 
-  return <Live.Provider value={{ routes, board, lines, lineOf, list, fleet, everyone, places, connected, socket, version, cargo, waiting, ridden, spots, talk, sos, activity, messages, confirm, costNews }}>{children}</Live.Provider>;
+  return <Live.Provider value={{ known: arrived && allRoutes !== NONE, routes, board, lines, lineOf, list, fleet, everyone, places, connected, socket, version, cargo, waiting, ridden, spots, talk, sos, activity, messages, confirm, costNews }}>{children}</Live.Provider>;
 }

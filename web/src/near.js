@@ -32,6 +32,8 @@ function etaAt(line, cum, stops, along, bus, at) {
 
 const soonest = (list) => list.filter((x) => x.seconds != null).sort((a, b) => a.seconds - b.seconds)[0] ?? null;
 
+const soon = (r) => r.atStop?.seconds ?? (r.silent ? 1e8 : 1e9);
+
 /** lines: routes and running trips as drawn. Nearest first; one entry for each route and direction. */
 export function around(me, lines, buses, now = Date.now()) {
   const found = new Map();
@@ -47,20 +49,21 @@ export function around(me, lines, buses, now = Date.now()) {
     const entry = found.get(key) ?? {
       key, routeId: l.id, name: l.name, color: l.color, outgoing: l.direction === 'outgoing', stop,
       walk: Math.round(metres(me, stop)), roadWalk: Math.round(road.off), point: { lat: road.point[0], lng: road.point[1] },
-      stopBuses: [], roadBuses: [], planned: null,
+      stopBuses: [], roadBuses: [], planned: null, silent: false,
     };
     for (const bus of coming) {
       const atStop = bus.etas.find((e) => e.stopId === stop.id);
       if (atStop) entry.stopBuses.push({ bus, seconds: atStop.seconds });
       entry.roadBuses.push({ bus, seconds: etaAt(path, cum, l.stops, along, bus, road.at) });
     }
-    const at = l.stops.find((s) => s.id === stop.id)?.at;
+    if (l.tripId && buses.some((b) => b.trip?.id === l.tripId && !b.online && !b.waiting && !b.passed?.includes(stop.id))) entry.silent = true; // on its way, but nothing is heard of it now
+    const at = l.tripId && buses.find((b) => b.trip?.id === l.tripId)?.passed?.includes(stop.id) ? null : l.stops.find((s) => s.id === stop.id)?.at;
     if (at > now && (!entry.planned || at < entry.planned)) entry.planned = at;
     found.set(key, entry);
   }
   return [...found.values()]
     .map(({ stopBuses, roadBuses, ...e }) => ({ ...e, atStop: soonest(stopBuses), atRoad: soonest(roadBuses) }))
-    .sort((a, b) => a.walk - b.walk || (a.atStop?.seconds ?? 1e9) - (b.atStop?.seconds ?? 1e9));
+    .sort((a, b) => a.walk - b.walk || soon(a) - soon(b));
 }
 
 const SAME_M = 80; // this close to a stop, one waits at the stop

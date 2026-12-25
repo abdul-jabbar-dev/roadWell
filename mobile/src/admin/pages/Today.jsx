@@ -36,8 +36,8 @@ export default function Today() {
   const buses = useLive((s) => s.buses), linked = useLive((s) => s.linked), waiting = useLive((s) => s.waiting), costs = useLive((s) => s.costs), cargo = useLive((s) => s.cargo);
   useEvery(15_000, () => tick((n) => n + 1)); // "online" ends without a message
   const list = useMemo(() => liveList(buses, place.inPlace), [buses, clock, place.id, place.company, me?.branchIds?.join()]); // eslint-disable-line
-  const day = useMemo(() => dayOf(list), [list]);
-  const { routes, board, lineOf, reload: reloadLines } = useLines(place);
+  const arrived = useLive((s) => s.arrived), sos = useLive((s) => s.sos), day = useMemo(() => dayOf(list, sos), [list, sos]);
+  const { routes, known, board, lineOf, reload: reloadLines } = useLines(place);
   const [days, setDays] = useState(7), [open, setOpen] = useState(null), [seenCost, setSeenCost] = useState(0); // open: { tell, bill, goods, join }
   const can = place.can, mayCost = !!me?.org?.costs && can('buses');
 
@@ -102,7 +102,7 @@ export default function Today() {
 
       {can('trips') && <Alerts list={list} onTell={(id) => setOpen({ tell: id })} onMap={onMap} />}
 
-      {people.data && can('routes') && <Setup steps={[
+      {people.data && known && arrived && can('routes') && <Setup steps={[
         { page: 'routes', title: t.tdStepRoute, text: t.tdStepRouteMore, done: routes.length > 0 },
         { page: 'transport', title: t.tdStepBus, text: t.tdStepBusMore, done: day.fleet.length > 0 },
         { page: 'people', title: t.tdStepDriver, text: t.tdStepDriverMore, done: drivers > 0 },
@@ -114,7 +114,7 @@ export default function Today() {
         <Tile icon="bus-side" label={t.tdOnRoad} value={`${t.n(day.running.length - day.guests)} / ${t.n(day.fleet.length)}`} note={day.guests ? `+ ${t.n(day.guests)} ${t.tdInstant}` : null} />
         <Tile icon="clock-outline" label={t.onTime} value={day.moving.length ? `${t.n(day.moving.length - day.late.length)} / ${t.n(day.moving.length)}` : '—'} note={day.late.length ? `${t.n(day.late.length)} ${t.late}` : null} />
         <Tile icon="calendar-clock" label={t.tdNextDeparture} value={next ? t.at(next.at) : '—'} note={next?.name} />
-        <Tile icon="alert" label={t.tdOpenIssues} value={t.n(day.issues)} note={day.issues && needs[0] ? needs[0].title : null} />
+        <Tile icon="alert" label={t.tdOpenIssues} value={t.n(day.issues)} note={day.sos.length ? `SOS: ${day.sos[0].name}` : day.issues && needs[0] ? needs[0].title : null} />
         <Tile icon="human-greeting-variant" label={t.tdRidersWaiting} value={t.n(wait.total)} note={t.tdAtStopsNow} />
       </View>
 

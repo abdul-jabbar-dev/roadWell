@@ -1,13 +1,17 @@
 // How far an update is: a sheet while it comes in, and one line when it has worked. Never while the person is on a trip (update.js).
+import { useEffect } from 'react';
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Btn, Hint, Icon, Sheet, T, useWords } from './ui.jsx';
 import { useColors } from './look.js';
-import { SHOWN, againSmall, hideUpdate, install, useUpdate } from './update.js';
+import { SHOWN, againSmall, doneSeen, hideUpdate, install, useUpdate } from './update.js';
 
+const DONE_MS = 6000; // from when it is on the screen: a slow phone needs some seconds to begin
 export default function Updating() {
   const t = useWords(), c = useColors(), inset = useSafeAreaInsets(), { small, open, next, part, ready, error } = useUpdate();
-  if (small?.state === 'done') {
+  const worked = small?.state === 'done';
+  useEffect(() => { if (!worked) return undefined; const x = setTimeout(doneSeen, DONE_MS); return () => clearTimeout(x); }, [worked]);
+  if (worked) {
     return (
       <View pointerEvents="none" accessibilityLiveRegion="polite" style={{ position: 'absolute', left: 16, right: 16, bottom: inset.bottom + 76, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, borderRadius: 14, backgroundColor: c.ok }}>
         <Icon name="check-circle" c="onOk" /><T w={600} c="onOk" style={{ flex: 1 }}>{t.upDone}: {t.digits(SHOWN)}</T>

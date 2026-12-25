@@ -45,7 +45,7 @@ function server() {
   on('GET', '/files', []);
   on('GET', /^\/admin\/trips\/\d+\/messages$/, [{ id: 1, kind: 'text', text: 'Hello', by: 'Asha Admin', at: NOW - 60_000, deliveredAt: NOW - 50_000, seenAt: null }]);
 }
-const live = (o = {}) => act(async () => { setLive({ buses: new Map([[5, bus5], [6, bus6], [7, bus7]]), linked: true, waiting: { 1: 3, 2: 1 }, sos: [], costs: [], spots: [], talk: {}, cargo: {}, ...o }); });
+const live = (o = {}) => act(async () => { setLive({ buses: new Map([[5, bus5], [6, bus6], [7, bus7]]), linked: true, arrived: true, waiting: { 1: 3, 2: 1 }, sos: [], costs: [], spots: [], talk: {}, cargo: {}, ...o }); });
 const pressAll = (text) => fireEvent.press(screen.getAllByText(text)[0]);
 const pressLast = (text) => fireEvent.press(screen.getAllByText(text).at(-1)); // the one in the window on top
 const sent = (method, path) => asked.filter((r) => r.method === method && r.path === path);
@@ -81,13 +81,21 @@ test('a vehicle that broke down on its trip: another one is sent with the same r
   await sees('TripForm page {"prefill":{"route":1,"direction":"outgoing"}}');
 });
 
+test('the first steps are not shown for a moment while the vehicles are still on their way', async () => {
+  await given(); server(); await live({ buses: new Map(), arrived: false });
+  await show(Today);
+  await sees('Route A'); expect(screen.queryByText('To your first live trip')).toBeNull();
+  await live({ buses: new Map() });
+  await sees('To your first live trip');
+});
+
 test('the office answers an SOS, pokes a lost driver and lets a person in', async () => {
   await given(); server(); await live({ sos: [{ busId: 6, tripId: 78, branchId: 2, busName: 'Bus 6', driverName: 'Rahim', driverPhone: '01811000000', at: NOW - 30_000 }] });
   on('DELETE', '/admin/buses/6/sos', { ok: true });
   on('POST', '/admin/trips/78/messages', { id: 2, kind: 'poke', text: null }, 201);
   on('PATCH', '/admin/users/9', { ok: true });
   await show(Today);
-  await sees('SOS: Bus 6');
+  await sees('SOS: Bus 6'); await sees('Needs attention');
   await pressAll('Seen');
   await waitFor(() => expect(sent('DELETE', '/admin/buses/6/sos').length).toBe(1));
   await pressAll('Poke');

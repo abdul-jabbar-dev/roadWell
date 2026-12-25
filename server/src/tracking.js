@@ -199,6 +199,18 @@ export function stopsAhead(tripId) {
   const gone = trips.get(d.bus_id)?.passed;
   return (lastFix.get(d.bus_id)?.ts ?? 0) < d.created_at ? stopsOfTrip(d) : stopsOfTrip(d).filter((s) => !gone?.has(s.id));
 }
+/** The ids of the stops that a running trip has been through. */
+export const stopsBehind = (tripId) => { const d = activeById(tripId); return d && (lastFix.get(d.bus_id)?.ts ?? 0) >= d.created_at ? [...(trips.get(d.bus_id)?.passed.keys() ?? [])] : []; };
+const WENT_BY_M = 150; // this far behind the bus nobody is picked up any more
+/** Has the bus of this trip driven past a place that is `off` metres beside its road? Not when it comes by there once more. */
+export function wentBy(tripId, spot, off) {
+  const { line, reached } = trips.get(activeById(tripId)?.bus_id) ?? {}, from = (reached?.along ?? 0) - WENT_BY_M;
+  if (!line || from <= 0) return false;
+  const { cumulative } = snapToPolyline(spot, line), i = cumulative.findIndex((m) => m > from), [a, b] = [line[i - 1], line[i]];
+  if (i < 1) return false;
+  const f = (from - cumulative[i - 1]) / (cumulative[i] - cumulative[i - 1]), rest = [{ lat: a.lat + (b.lat - a.lat) * f, lng: a.lng + (b.lng - a.lng) * f }, ...line.slice(i)];
+  return snapToPolyline(spot, rest).dist > off + 50;
+}
 export const roadOfTrip = (tripId) => { const d = activeById(tripId); return d ? stopsOfTrip(d) : []; };
 export const branchOfStop = (id) => { for (const [routeId, list] of stopsByRoute) if (list.some((s) => s.id === id)) return branchOfRoute.get(routeId) ?? null; return null; };
 export const orgOfBus = (busId) => buses.find((b) => b.id === busId)?.org_id ?? null;

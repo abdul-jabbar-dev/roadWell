@@ -84,13 +84,14 @@ export function waitingByRoute(routes, waiting) {
   return { list: list.filter((x) => x.n > 0).sort((a, b) => b.n - a.n), total: list.reduce((sum, x) => sum + x.n, 0) };
 }
 
-/** The day at a glance, from the vehicles of the place. */
-export function dayOf(list) {
+/** The day at a glance, from the vehicles of the place. `calls`: the drivers who call for help. */
+export function dayOf(list, calls = []) {
   const running = list.filter((b) => b.trip), guests = running.filter((b) => b.guest).length;
   const moving = running.filter((b) => b.online && !b.link && !b.waiting && !isBroken(b));
   const late = moving.filter(isLate), lost = running.filter((b) => isLost(b) && !isBroken(b));
   const broken = list.filter(isBroken), reported = running.filter((b) => b.report && !isBroken(b));
-  return { running, guests, moving, late, lost, broken, reported, fleet: list.filter((b) => !b.guest), issues: broken.length + lost.length + reported.length };
+  const sos = list.filter((b) => calls.some((x) => x.busId === b.busId));
+  return { running, guests, moving, late, lost, broken, reported, sos, fleet: list.filter((b) => !b.guest), issues: sos.length + broken.length + lost.length + reported.length };
 }
 
 /** Trips of the board that are made but not started yet, and the runs of schedules still to come today, by time. */

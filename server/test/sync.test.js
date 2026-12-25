@@ -120,3 +120,19 @@ test('driving too fast for 10 seconds is seen by the server and written down, by
   await sync(t, run(7, 30).map((x) => ({ ...x, ts: x.ts + 20_000 })), Date.now() + 20_000);
   assert.equal(bus().speeding, null, 'under a higher limit it is nothing');
 });
+
+test('the first position can be from just before Start: the log still belongs to the trip, also after a restart', async () => {
+  const t = 9, begun = now - 300_000;
+  await db.run("INSERT INTO users (id,org_id,name,email,role) VALUES (9,1,'D','d9@x','driver')");
+  await db.run("INSERT INTO buses (id,org_id,name,plate,route_id,driver_id) VALUES (9,1,'Bus 9','P9',1,9)");
+  await db.run('INSERT INTO dispatches (id,org_id,route_id,bus_id,driver_id,created_at,start_at,expected_end) VALUES (9,1,1,9,9,?,?,?)', begun, begun, now + 6e5);
+  await tracking.reload();
+  const bus = () => tracking.snapshot(1).find((b) => b.busId === t);
+  assert.ok((await live(t, fix(t, 23.80, 320_000), Date.now())).view);
+  assert.equal(bus().waiting, false, 'the trip runs, whatever the age of that place');
+  await sync(t, [fix(t, 23.80, 320_000), fix(t, 23.805, 250_000), fix(t, 23.82, 200_000)], Date.now());
+  assert.deepEqual(await stops(t), ['A', 'B']);
+  assert.ok((await db.get('SELECT started FROM trip_log WHERE bus_id = ?', t)).started >= begun);
+  await tracking.reopen(await db.get('SELECT * FROM dispatches WHERE id = ?', t)); // puts it together from the log, like a restart
+  assert.equal(bus().passed.length, 2);
+});

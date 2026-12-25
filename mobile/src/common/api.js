@@ -193,7 +193,7 @@ export function fresh(path, options) {
 }
 async function load(path, { lasting: onDisk = true, ...options } = {}) {
   const old = entryOf(path), who = session?.user.id;
-  const r = await api(path, { ...options, full: true, headers: old?.etag ? { 'if-none-match': old.etag } : undefined });
+  const r = await api(path, { ...options, full: true, headers: { 'cache-control': 'no-store', ...(old?.etag && { 'if-none-match': old.etag }) } }); // kept here: the network part of Android would keep each a second time, up to 10 MB
   if (r.status === 304 && old) return old.data;
   if (session?.user.id === who) {
     store(path, { etag: r.etag, data: r.data });

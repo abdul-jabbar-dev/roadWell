@@ -38,8 +38,10 @@ export default function SmartStop({ stop, buses, trips, waiting, wait, trip, bes
   const coming = buses.filter((b) => b.eta?.seconds != null);
   const bus = coming.find((b) => b.status !== 'full') ?? coming[0];
   const after = coming.find((b) => b !== bus);
+  // One that is on its way here, but whose phone has no internet or whose driver has stopped for a while: it may still come.
+  const silent = !bus && buses.find((b) => b.trip && !b.online && !b.waiting && b.status !== 'broken' && b.etas?.some((e) => e.stopId === stop.id));
   const planned = trips
-    .flatMap((t) => t.stops.filter((s) => s.id === stop.id && s.at > Date.now()).map((s) => ({ at: s.at, route: t.routeName, direction: t.direction })))
+    .flatMap((t) => t.stops.filter((s) => s.id === stop.id && s.at > Date.now() && !((t.active && buses.find((b) => b.trip?.id === t.id)) || t).passed?.includes(s.id)).map((s) => ({ at: s.at, route: t.routeName, direction: t.direction })))
     .sort((a, b) => a.at - b.at)[0];
   const tooFar = walkMin > 20; // nobody runs for a bus that far away
   const say = !bus ? null : tooFar ? { tone: 'wait', text: 'This stop is a long walk. See when the bus passes the road near you, below.', go: false } : advice(bus.eta.seconds, walk);
@@ -106,6 +108,8 @@ export default function SmartStop({ stop, buses, trips, waiting, wait, trip, bes
           {after && <div className="muted small">After that: {after.name} in {fmtEta(after.eta.seconds)}</div>}
           <button className="ghost small" onClick={share}>📤 Share arrival time</button>
         </>
+      ) : silent ? (
+        <p role="status"><strong>{silent.name}</strong> {silent.paused ? 'is on its way, but stands still for a while.' : <>is on its way, but has no signal now. Last seen at <strong>{fmtTime(silent.seenAt)}</strong>.</>}</p>
       ) : (
         <p className="muted">{planned ? <>No bus on the way yet. Next planned: <strong>{fmtTime(planned.at)}</strong> ({planned.route})</> : 'No bus on the way to this stop today.'}</p>
       )}

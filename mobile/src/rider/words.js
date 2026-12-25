@@ -107,6 +107,7 @@ addWords({
   waitTap: ['ম্যাপে রাস্তার উপর চাপ দিয়েও জায়গা দেখাতে পারেন।', 'You can also press the road on the map.', 'नक़्शे पर सड़क दबाकर भी जगह दिखा सकते हैं।'],
   waitNoTrip: ['কোনো ট্রিপ এদিকে আসতে থাকলে জানাতে পারবেন যে আপনি দাঁড়িয়ে আছেন।', 'When a trip is on its way here, you can say that you are waiting.', 'जब कोई ट्रिप इधर आ रही हो, तब बता सकते हैं कि आप खड़े हैं।'],
   noTripNow: ['এখানে এখন কোনো ট্রিপ আসছে না।', 'No trip comes here now.', 'यहाँ अभी कोई ट्रिप नहीं आ रही।'],
+  wentHere: ['বাসটা এই জায়গা পার হয়ে গেছে। সামনের কোনো স্টপে দাঁড়ান, বা পরের বাস দেখুন।', 'The bus has already passed here. Wait at a stop ahead of it, or see the next bus.', 'बस यहाँ से निकल चुकी है। आगे के किसी स्टॉप पर रुकें, या अगली बस देखें।'],
   offRoad: ['জায়গাটা বাসের রাস্তা থেকে দূরে। রাস্তার উপরে চাপুন।', 'That is too far from the road of the bus. Press on the road.', 'यह जगह बस की सड़क से दूर है। सड़क पर दबाएँ।'],
   you: ['আপনি', 'You', 'आप'],
 

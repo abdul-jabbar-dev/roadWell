@@ -41,6 +41,11 @@ function clockOf(driverId, sentAt) {
   clocks.set(driverId, now);
   return now;
 }
+/**
+ * When something of a trip was, by our clock. Never before that trip: a phone first sends the place that it knew already, from
+ * some seconds before Start, and with that time the log of the trip would begin before the trip and belong to no trip at all.
+ */
+const within = (at, trip, now) => Math.min(Math.max(at, Number(trip.created_at)), now);
 
 /**
  * The phone's clock was set (back or forward). Its times before and after say nothing about each other any more: what was
@@ -93,7 +98,7 @@ export async function live(driverId, fix, sentAt) {
   const trip = tripOfDriver(driverId);
   if (!trip || Number(trip.id) !== fix.trip || !validFix(fix) || !Number.isSafeInteger(fix.ts)) return { view: null, trip: trip?.id ?? null };
   const busId = Number(trip.bus_id);
-  const at = Math.min(fix.ts + clockOf(driverId, sentAt), now);
+  const at = within(fix.ts + clockOf(driverId, sentAt), trip, now);
   if (activeTrip(busId)?.id !== fix.trip || after(busId, driverId, fix, at) <= 0) return { view: null, trip: trip.id };
   const view = ingest(busId, fix, Math.max(at, lastSeen(busId)), { showOnly: true });
   show(busId, fix.trip, driverId, fix.ts);
@@ -121,10 +126,10 @@ async function handle(driverId, items, sentAt) {
   const good = items.filter((x) => x && Number.isSafeInteger(x.trip) && x.trip > 0 && Number.isSafeInteger(x.ts) &&
     (x.k === 'fix' ? validFix(x) : EVENTS.has(x.k)));
   const ids = [...new Set(good.map((x) => x.trip))];
-  const own = ids.length ? await all(`SELECT id, bus_id, org_id FROM dispatches WHERE driver_id = ? AND id IN (${ids.map(() => '?').join(',')})`, driverId, ...ids) : [];
+  const own = ids.length ? await all(`SELECT id, bus_id, org_id, created_at FROM dispatches WHERE driver_id = ? AND id IN (${ids.map(() => '?').join(',')})`, driverId, ...ids) : [];
   const trip = new Map(own.map((d) => [Number(d.id), d]));
   const list = good.filter((x) => trip.has(x.trip)).sort((a, b) => a.ts - b.ts)
-    .map((x) => ({ ...x, busId: Number(trip.get(x.trip).bus_id), orgId: trip.get(x.trip).org_id, at: Math.min(x.ts + offset, now) }));
+    .map((x) => ({ ...x, busId: Number(trip.get(x.trip).bus_id), orgId: trip.get(x.trip).org_id, at: within(x.ts + offset, trip.get(x.trip), now) }));
 
   // What was handled before? A phone repeats a batch when the answer got lost.
   const memory = new Map(own.map((d) => {

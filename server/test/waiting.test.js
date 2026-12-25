@@ -109,6 +109,11 @@ test('somebody at the stop of such a trip is served when the bus comes', async (
 test('before the bus has left every stop can be chosen, after it only those ahead; and when the trip ends, nobody waits for it any more', async () => {
   const one = await boardTrip(S.trip1), last = one.stops[2], rider = await listen(T.rider2);
   await no(404, 'POST', '/waiting', T.rider1, { stopId: one.stops[0].id });
+  // The same between the stops: the bus is at 23.88. The board says which stops it has been through, so that nobody waits for an early one that is gone.
+  const gone = await call('POST', '/waiting', T.rider1, { spot: { lat: 23.889, lng: 90.4 }, tripId: S.trip1 }); assert.deepEqual([gone.status, gone.data.code], [409, 'went_by']);
+  await ok('POST', '/waiting', T.rider1, { spot: { lat: 23.8809, lng: 90.4 }, tripId: S.trip1 }); // a hundred metres behind it: they may still run
+  await until('the board knows it too', async () => (await boardTrip(S.trip1)).passed.includes(one.stops[1].id), 12_000);
+  assert.deepEqual((await boardTrip(S.trip1)).passed, one.stops.slice(0, 2).map((s) => s.id));
   await ok('POST', '/waiting', T.rider1, { stopId: last.id });
   await ok('POST', '/waiting', T.rider2, { spot: { lat: 23.87, lng: 90.4 }, tripId: S.trip1 });
   await ok('POST', `/admin/trips/${S.trip1}/end`, T.boss);

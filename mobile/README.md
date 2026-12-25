@@ -34,6 +34,14 @@ How the rider app works:
 - `alerts.js`: "leave now". When the app is closed it is an alarm set for the last known time, not a live message. For an exact
   time it uses `USE_EXACT_ALARM`; Google Play allows that only for alarm and calendar apps, so take it out before publishing there.
 
+How all of them update and keep their place on the phone small:
+
+- `common/update.js`: a small update (JavaScript, words, design) comes by itself. `Updating.jsx` shows how far it is, then the app starts
+  again with it. On a trip or with a page open nothing is shown or restarted: it is there at the next start. Each update restarts the
+  app at most once by itself. A new APK is offered in a line above the tabs.
+- `common/tidy.js`: at every start the app puts away copies of chosen photos, second copies of updates and answers about old days.
+  The map keeps 15 MB, seen pictures 10 MB. Never put away: positions, costs and messages that still wait for the internet.
+
 ```
 npm install
 npm test

@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { atOnce, isNew, leftOver, newer, onReturn } from '../src/common/version.js';
-import { advice, around, besideBus, codeIn, dayKey, inDays, keyOf, lineAt, linesOn, look, plannedAt, remindAt, routesOn, samePlace, stopsLeft, timesAt, tripTo, viewOf, waitPoint, walkMinutes, wayLeft } from '../src/rider/pick.js';
+import { advice, around, besideBus, codeIn, dayKey, inDays, keyOf, lineAt, linesOn, look, plannedAt, remindAt, routesOn, samePlace, stopsLeft, timesAt, tripTo, viewOf, waitPoint, walkMinutes, wayLeft, withPassed } from '../src/rider/pick.js';
 import { makeWalks, roughWalk, walkKey } from '../src/rider/walks.js';
 import { linesOf } from '../src/common/line.js';
 import { allWords, LANGS } from '../src/rider/words.js';
@@ -44,6 +44,15 @@ test('without a bus the timetable: the next time that is still to come, in the r
   const trips = [trip(), trip({ id: 51, stops: stops.map((s) => ({ ...s, at: 5_000_000 })), direction: 'outgoing' }), trip({ id: 52, endedAt: 1, stops: stops.map((s) => ({ ...s, at: 1_700_000 })) })], ids = new Set([2]);
   assert.equal(plannedAt(trips, ids, {}, 0).at, 1_600_000); assert.equal(plannedAt(trips, ids, {}, 1_650_000).at, 5_000_000);
   assert.equal(plannedAt(trips, ids, { direction: 'outgoing' }, 0).at, 5_000_000); assert.equal(plannedAt(trips, ids, { routeId: 8 }, 0), null); assert.equal(plannedAt(null, ids), null);
+});
+test('an early bus that has been at the stop is not the next one any more, live or from the board', () => {
+  const later = trip({ id: 51, active: false, stops: stops.map((s) => ({ ...s, at: 5_000_000 })) }), gone = bus({ passed: [1, 2], etas: [{ stopId: 3, seconds: 300 }] });
+  for (const o of [{ trips: [trip(), later], buses: [gone] }, { trips: [trip({ passed: [1, 2] }), later], buses: [] }]) {
+    const v = seen({ stopId: 2, ...o }); assert.equal(v.bus, null); assert.equal(v.mine, null); assert.equal(v.planned.at, 5_000_000);
+    assert.equal(seen({ here: at(23.8502), ...o }).near[0].planned, null, 'nor in the list of what is near');
+  }
+  assert.equal(seen({ stopId: 2, trips: [trip({ passed: [1, 2] })], buses: [bus({ waiting: true })] }).mine.line.tripId, 50, 'started again: it is at the beginning');
+  const all = [trip(), later]; assert.equal(withPassed(all, [bus()]), all); assert.equal(withPassed(undefined, [gone]), undefined);
 });
 test('when to go: later, now, run, or it is there', () => {
   assert.deepEqual(advice(1200, 5), { say: 'later', minutes: 14, go: false });

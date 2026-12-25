@@ -16,7 +16,7 @@ const ASK_MS = 15_000;   // somebody who waits to be let in
 const RETRY = RIDER ? { reconnectionDelay: 3000, reconnectionDelayMax: 10_000, randomizationFactor: 0.9 } : { reconnectionDelay: 1000, reconnectionDelayMax: 10_000 };
 
 const live = createStore({
-  me: null, buses: new Map(), over: [], waiting: {}, linked: false, // linked: the connection stands
+  me: null, buses: new Map(), over: [], waiting: {}, linked: false, arrived: false, // linked: the connection stands; arrived: these are the vehicles, not only what we begin with
   online: true,           // the phone has a network
   expired: false,         // the login itself is over
   version: 0,             // the office changed something, or we were away: lists are asked for again
@@ -103,7 +103,7 @@ function connect() {
   // The server names the state of its lists. The same as last time means that nothing was missed.
   const now = (v) => { if (known !== undefined && known !== v) { again(); reloadMe().catch(() => {}); } known = v; };
   s.on('config:now', now); s.on('config:changed', now);
-  s.on('buses:snapshot', (list, other) => { if (other) others(told); const had = live.get().buses; waits = []; const buses = new Map(list.filter((b) => b.trip || !b.guest).map((b) => [b.busId, seen(b, had.get(b.busId))])); live.set({ buses, over: ended(buses) }); more.me?.(); });
+  s.on('buses:snapshot', (list, other) => { if (other) others(told); const had = live.get().buses; waits = []; const buses = new Map(list.filter((b) => b.trip || !b.guest).map((b) => [b.busId, seen(b, had.get(b.busId))])); live.set({ buses, arrived: true, over: ended(buses) }); more.me?.(); });
   s.on('bus:update', (b) => moved([b])); s.on('bus:updates', moved);
   s.on('waiting', (waiting) => live.set({ waiting }));
   more.connect?.(s);
@@ -140,7 +140,7 @@ Network.addNetworkStateListener(network);
 Network.getNetworkStateAsync().then(network, () => {});
 
 onRefused(() => { reloadMe().catch(() => {}); });
-onSession(() => { close(); known = undefined; ran.clear(); gone.clear(); live.set({ expired: false, over: [] }); remember(); if (signedIn()) { connect(); reloadMe().catch(() => {}); } });
+onSession(() => { close(); known = undefined; ran.clear(); gone.clear(); live.set({ expired: false, arrived: false, over: [] }); remember(); if (signedIn()) { connect(); reloadMe().catch(() => {}); } });
 /** The app is on the screen for the first time. */
 export function begin() { connect(); if (signedIn()) reloadMe().catch(() => {}); }
 

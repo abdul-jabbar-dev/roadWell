@@ -83,7 +83,7 @@ export function around(me, lines, buses, now = Date.now()) {
       if (atStop) entry.stopBuses.push({ bus, seconds: atStop.seconds });
       entry.roadBuses.push({ bus, seconds: etaAt(path, cum, l.stops, along, bus, road.at) });
     }
-    const at = l.stops.find((s) => s.id === stop.id)?.at;
+    const at = l.tripId && (busOf(l, buses) ?? l).passed?.includes(stop.id) ? null : l.stops.find((s) => s.id === stop.id)?.at;
     if (at > now && (!entry.planned || at < entry.planned)) entry.planned = at;
     found.set(key, entry);
   }
@@ -138,10 +138,12 @@ export const codeIn = (text) => (/#\/?route\/([a-z0-9]{8})(?![a-z0-9])/i.exec(te
 // ---------- the rider's stop ----------
 /** One place, like the base, is a stop of several routes. The ids of all of them. */
 export const samePlace = (stop, lines) => new Set(stop ? [stop.id, ...lines.flatMap((l) => l.stops).filter((s) => metres(s, stop) <= SAME_M).map((s) => s.id)] : []);
+/** The trips of the board with the stops that their vehicles, as far as they are known live, have been through since. An early one does not come there again. */
+export const withPassed = (trips, buses) => (buses.some((b) => b.trip && b.passed?.length) ? trips?.map((t) => { const { passed } = (t.active && buses.find((b) => b.trip?.id === t.id)) || {}; return passed?.length ? { ...t, passed } : t; }) : trips);
 /** The next planned time at a place today: { at, route, direction }, or null. */
 export const plannedAt = (trips, ids, { routeId = null, direction = null } = {}, now = Date.now()) => (trips ?? [])
   .filter((t) => !t.endedAt && (!routeId || t.routeId === routeId) && (!direction || t.direction === direction))
-  .flatMap((t) => t.stops.filter((s) => ids.has(s.id) && s.at > now).map((s) => ({ at: s.at, route: t.routeName, direction: t.direction })))
+  .flatMap((t) => t.stops.filter((s) => ids.has(s.id) && s.at > now && !t.passed?.includes(s.id)).map((s) => ({ at: s.at, route: t.routeName, direction: t.direction })))
   .sort((a, b) => a.at - b.at)[0] ?? null;
 
 /**
@@ -155,7 +157,7 @@ export function tripsFor({ lines, buses, near, own, route, picked, used = {} }) 
     const spot = l.tripId && byKey.get(keyOf(l)), stop = l.tripId && (own ?? (spot && l.stops.reduce((a, b) => (metres(spot.stop, b) < metres(spot.stop, a) ? b : a), l.stops[0])));
     if (!stop || (route && l.id !== route) || (only && keyOf(l) !== only)) continue;
     const here = l.stops.filter((s) => metres(s, stop) <= SAME_M), bus = busOf(l, buses);
-    if (!here.length || (bus && !bus.waiting && here.every((s) => bus.passed?.includes(s.id)))) continue;
+    if (!here.length || (!bus?.waiting && here.every((s) => (bus ?? l).passed?.includes(s.id)))) continue;
     found.push({ line: l, walk: own ? 0 : spot.walk, cannot: ['full', 'broken'].includes(bus?.status) ? 1 : 0, times: used[l.id] ?? 0, seconds: (bus?.online && !bus.waiting && bus.etas?.find((e) => here.some((s) => s.id === e.stopId))?.seconds) || (bus?.waiting ? 2e9 : 1e9) });
   }
   const nearest = Math.min(...found.map((x) => x.walk)), place = (x) => (x.walk <= nearest + BESIDE_M ? 0 : x.walk);
@@ -169,7 +171,8 @@ export function tripsFor({ lines, buses, near, own, route, picked, used = {} }) 
  * it goes there, else at its nearest stop. `mine`: { line, bus, auto }; `first`: the trips to know live, so that the right one can be taken.
  * `route`, `stopId`: what the rider chose for good. `picked`: what they tapped in the list of what is near. `walk`: the minutes they said they need.
  */
-export function look({ lines, routes, trips, buses, here, route, stopId, picked, walk, trip = null, used, riding = false, way = null }, now = Date.now()) {
+export function look({ lines, routes, trips: listed, buses, here, route, stopId, picked, walk, trip = null, used, riding = false, way = null }, now = Date.now()) {
+  const trips = withPassed(listed, buses);
   const wish = stopId == null ? null : [...(routes ?? []), ...lines].flatMap((r) => r.stops).find((s) => s.id === stopId) ?? null, nearby = here && !riding ? around(here, lines, buses, now) : [];
   const first = riding ? [] : tripsFor({ lines, buses, near: nearby, own: wish, route, picked, used }), [best] = first;
   // Nobody is sent far for a trip that runs now while a later one comes to the very nearest stop.

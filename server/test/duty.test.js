@@ -93,10 +93,13 @@ test('in, out, and who sees it', async () => {
   await no(404, 'PATCH', `/admin/duty/${r.list[0].id}`, T.other, { in_at: Date.now() - HOUR, out_at: Date.now() - MIN });
 });
 
+/** A trip that was given a while ago: no position of a trip is from before it. */
+const begunAt = (id, at) => db.prepare('UPDATE dispatches SET created_at = ?, start_at = ? WHERE id = ?').run(at, at, id);
 test('a trip begins the duty by itself, is never held up, and no check-out while it runs', async () => {
   const bus = (await ok('GET', '/buses', T.boss)).find((b) => !b.trip), [route] = await ok('GET', '/routes', T.boss);
   const { id } = await ok('POST', '/admin/trips', T.boss, { route_id: route.id, bus_id: bus.busId, driver_id: U.d2, direction: 'incoming', start_at: Date.now(), audience: 'all', note: '' });
   assert.deepEqual((await ok('GET', '/me', T.d2)).duty, { since: null }, 'given a trip is not yet working');
+  begunAt(id, Date.now() - 20 * MIN);
   const fix = (ago) => ({ k: 'fix', trip: id, ts: Date.now() - ago, lat: route.stops[0].lat, lng: route.stops[0].lng, speed: 5, accuracy: 10 });
   await ok('POST', '/driver/sync', T.d2, { sentAt: Date.now(), items: [fix(20 * MIN), fix(MIN), fix(0)] });
   await wait(300);
@@ -146,6 +149,7 @@ test('positions that come after the check-out keep the trip inside the duty', as
   const t0 = Date.now();
   db.prepare('INSERT INTO duties (org_id, driver_id, day, in_at, out_at) SELECT org_id, id, ?, ?, ? FROM users WHERE id = ?').run(new Date(t0).toLocaleDateString('en-CA'), t0 - 40 * MIN, t0 - 30 * MIN, U.d5);
   const trip = await tripFor('d5');
+  begunAt(trip.id, t0 - 35 * MIN);
   await ok('POST', '/driver/sync', T.d5, { sentAt: Date.now(), items: [fixOf(trip, t0 - 35 * MIN), fixOf(trip, t0 - 20 * MIN), fixOf(trip, t0 - 10 * MIN), { k: 'end', trip: trip.id, ts: t0 - 5 * MIN }] });
   await wait(400);
   const list = dutiesOf('d5');

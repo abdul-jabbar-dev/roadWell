@@ -36,6 +36,7 @@ test('the day at a glance counts late, lost, broken and reported vehicles once',
   assert.deepEqual(d.reported.map((b) => b.busId), [4]);
   assert.equal(d.issues, 3);
   assert.equal(d.fleet.length, 5);
+  const called = dayOf(list, [{ busId: 6 }, { busId: 99 }]); assert.deepEqual(called.sos.map((b) => b.busId), [6]); assert.equal(called.issues, 4, 'an emergency is one too, of the vehicles seen here');
 });
 
 test('what drivers did: started, lost, back, ended; a new vehicle tells nothing', () => {

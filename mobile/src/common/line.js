@@ -142,7 +142,7 @@ const way = (t) => (t.direction === 'outgoing' ? 'back' : 'path');
 export function linesOf(routes, trips) {
   const byId = new Map((Array.isArray(routes) ? routes : []).map((r) => [r.id, { ...r, key: `route-${r.id}` }])), running = (Array.isArray(trips) ? trips : []).filter((t) => t?.active);
   const ofTrip = new Map(running.map((t) => [t.id, {
-    key: `trip-${t.id}`, id: t.routeId, tripId: t.id, name: t.routeName, color: t.color, custom: t.custom, note: t.note, direction: t.direction, stops: t.stops,
+    key: `trip-${t.id}`, id: t.routeId, tripId: t.id, name: t.routeName, color: t.color, custom: t.custom, note: t.note, direction: t.direction, stops: t.stops, passed: t.passed,
     path: t.path ?? (t.custom ? null : byId.get(t.routeId)?.[way(t)]),
   }]));
   const busy = new Set(running.map((t) => t.routeId));

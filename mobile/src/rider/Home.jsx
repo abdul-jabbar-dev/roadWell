@@ -110,7 +110,7 @@ function StopCard({ v, mine, onChange, onWalk }) {
   const waiting = useLive((s) => s.waiting), w = useWaiting(), picked = nav.use((s) => s.picked), alert = usePref('alert') ?? false, [mute, setMute] = useState(false);
   const count = [...v.ids].reduce((n, id) => n + (waiting[id] ?? 0), 0), waits = w.stopId != null || !!w.spot;
   // The timetable alone may say there is nothing more today while a trip on a route of this stop runs: it never says both.
-  const ids = new Set(v.ids), running = !bus && !mine && v.list.some((b) => b.trip && v.lineOf(b)?.stops?.some((s) => ids.has(s.id)));
+  const ids = new Set(v.ids), here = bus || mine ? [] : v.list.flatMap((b) => (b.trip ? v.lineOf(b)?.stops?.filter((s) => ids.has(s.id)).map((s) => !b.waiting && !!b.passed?.includes(s.id)) ?? [] : [])), running = here.includes(false), gone = here.includes(true);
   // At the stop it is the stop. On the road of a trip, between two stops, that very place is offered first.
   const able = mine ? v.every.filter((b) => b.trip?.id === mine.trip.id) : v.every, comes = tripTo(v.ids, v.lines, able), beside = v.here && !v.here.manual && metres(v.here, stop) > 100 ? waitPoint(v.here, v.lines, able, 80) : null;
   const wentBy = mine && !mine.waiting && v.mine.line.stops.some((s) => ids.has(s.id) && mine.passed?.includes(s.id)), names = mine ? [] : routesOf(v, bus, picked);
@@ -138,7 +138,7 @@ function StopCard({ v, mine, onChange, onWalk }) {
         </>
       ) : (
         mine ? <View style={{ gap: 2 }}><T w={600}>{wentBy ? t.wentBy : mine.waiting ? t.stWait : t.noTimeYet}</T>{planned && !wentBy ? <><Hint>{t.byPlan}:</Hint><T size={30} w={800}>{t.at(planned.at)}</T></> : null}</View>
-        : <View style={{ gap: 2 }}>{running ? <T w={600}>{t.runsNoTime}</T> : null}{planned ? <><Hint>{t.noBus}{t.stopMark} {t.planned}:</Hint><T size={30} w={800}>{t.at(planned.at)}</T>{planned.route ? <Hint>{planned.route}</Hint> : null}</> : running ? null : <T w={600}>{t.noMore}</T>}</View>
+        : <View style={{ gap: 2 }}>{running ? <T w={600}>{t.runsNoTime}</T> : gone ? <T w={600}>{t.wentBy}</T> : null}{planned ? <><Hint>{t.noBus}{t.stopMark} {t.planned}:</Hint><T size={30} w={800}>{t.at(planned.at)}</T>{planned.route ? <Hint>{planned.route}</Hint> : null}</> : running ? null : <T w={600}>{t.noMore}</T>}</View>
       )}
 
       <View style={{ borderTopWidth: 1, borderColor: c.line, marginHorizontal: -14 }}>

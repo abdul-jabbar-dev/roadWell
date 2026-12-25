@@ -82,7 +82,7 @@ function Setup({ steps, go }) {
 
 export default function Today({ go, onTrip, onMap, onTell }) {
   const org = useOrg(), place = usePlace();
-  const { list, fleet, board, routes, lineOf, waiting, version, connected, cargo, costNews } = useLiveBuses();
+  const { list, fleet, board, routes, lineOf, waiting, version, connected, cargo, costNews, sos, known } = useLiveBuses();
   const [people, setPeople] = useState(null);
   const [days, setDays] = useState(7);
   const [figures, setFigures] = useState(null);
@@ -115,7 +115,7 @@ export default function Today({ go, onTrip, onMap, onTell }) {
   const mayCost = !!org.costs && place.can('buses');
   const { totals, reload: loadTotals } = useRunningCosts(mayCost, costNews, running.map((b) => b.trip.id).join());
   const costsNow = mayCost ? costNews.filter((c) => c.key > seenCosts && place.inPlace(c.branchId)).slice(0, 3) : [];
-  const issues = broken.length + lost.length + reported.length;
+  const calls = list.filter((b) => sos.some((c) => c.busId === b.busId)), issues = calls.length + broken.length + lost.length + reported.length;
   const now = Date.now();
   const next = (board?.trips ?? []).filter((t) => !t.endedAt && t.startAt > now).sort((a, b) => a.startAt - b.startAt)[0];
   const waitingOn = (routeId) => (routes.find((r) => r.id === routeId)?.stops ?? []).reduce((n, s) => n + (waiting[s.id] ?? 0), 0);
@@ -156,7 +156,7 @@ export default function Today({ go, onTrip, onMap, onTell }) {
         </div>
       </header>
       {error && <div className="error" role="alert">{error}</div>}
-      {people && place.can('routes') && <Setup go={go} steps={[
+      {people && known && place.can('routes') && <Setup go={go} steps={[
         { page: 'routes', title: 'Draw a route', text: 'Put its stops on the map.', button: 'New route', done: routes.length > 0 },
         { page: 'transport', title: 'Add a bus', text: 'Its name and number plate.', button: 'Add a bus', done: fleet.length > 0 },
         { page: 'people', title: 'Give a driver a login', text: 'Their phone sends the position. No tracker needed.', button: 'Add a driver', done: drivers > 0 },
@@ -169,7 +169,7 @@ export default function Today({ go, onTrip, onMap, onTell }) {
           <Tile icon="transport" label="Buses on road" value={`${running.length - guests} of ${fleet.length}`} note={guests ? `and ${many(guests, 'instant trip')}` : null} />
           <Tile icon="clock" label="On time" value={moving.length ? `${moving.length - late.length} of ${moving.length}` : '—'} note={late.length ? `${late.length} running late` : null} />
           <Tile icon="schedules" label="Next departure" value={next ? fmtTime(next.startAt) : '—'} note={next?.routeName} />
-          <Tile icon="alert" label="Open issues" value={issues} note={needs[0] && issues ? needs[0].title : null} />
+          <Tile icon="alert" label="Open issues" value={issues} note={calls.length ? `SOS: ${calls[0].name}` : needs[0] && issues ? needs[0].title : null} />
           <Tile icon="people" label="Riders waiting" value={riders} note="at stops, now" />
         </div>
         <section className="box live">
