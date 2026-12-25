@@ -9,6 +9,8 @@ import { may, inScope, canSee, isScoped, isRider } from './scope.js';
 import { seesBus } from './sight.js';
 import { toOrg } from './realtime.js';
 import { filesOn, saveFile, sendFile, room, removeFiles, typeOf, MAX_PICTURE, MAX_PAPER } from './files.js';
+import { orgOf } from './orgs.js';
+import { mailReceipt } from './paymail.js';
 
 export const mediaApi = express.Router();
 const ORG_LIMIT = (Number(process.env.ORG_FILES_MB) || 100) * 1_000_000; // one customer must not fill the storage of all
@@ -131,6 +133,7 @@ mediaApi.post('/files/:kind/:owner', login, uploads, mayAdd, (req, res, next) =>
   if (error) return res.status(status).json({ error });
   if (k.one) await drop(await all(`SELECT id, name FROM files WHERE org_id = ? AND kind = ? AND id < ?${bus ? ' AND bus_id = ?' : person ? ' AND user_id = ?' : ''}`, org, kind, id, ...(req.owner ? [req.owner] : [])));
   if (kind === 'logo') toOrg(org, 'config:changed');
+  if (kind === 'receipt') mailReceipt({ organization: orgOf(org).name, transactionId: d.data.title, type: typeOf(req.body), bytes: req.body });
   res.status(201).json({ id });
 });
 

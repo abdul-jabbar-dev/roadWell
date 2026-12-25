@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws the Routewell logo as SVG (text as paths, so no font is needed to view it) and PNG previews."""
+"""Draws the Bahonix logo as SVG (text as paths, so no font is needed to view it) and PNG previews."""
 import pathlib, subprocess
 from fontTools.ttLib import TTFont
 from fontTools.pens.svgPathPen import SVGPathPen
@@ -20,8 +20,8 @@ def text(word, weight, size, x, y, color, spacing=0):
     return f'<g fill="{color}">{"".join(out)}</g>', cx
 
 def mark(bg, road, _unused=None, dashes=True):
-    """512x512: the letter R drawn as a road. Without dashes for very small sizes."""
-    d = 'M170 412V112H272a84 84 0 0 1 0 168H170M258 280L356 412'
+    """512x512: the letter B drawn as a road. Without dashes for very small sizes."""
+    d = 'M170 412V112H264a70 70 0 0 1 0 140H170M264 252H278a80 80 0 0 1 0 160H170'
     out = f'<rect width="512" height="512" rx="112" fill="{bg}"/><path d="{d}" fill="none" stroke="{road}" stroke-width="72" stroke-linecap="round" stroke-linejoin="round"/>'
     if dashes:
         out += f'<path d="{d}" fill="none" stroke="{AMBER}" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="24 30"/>'
@@ -33,7 +33,7 @@ def save(name, w, h, body, png_width):
     subprocess.run(['inkscape', str(svg), f'--export-filename={OUT / (name + ".png")}', f'--export-width={png_width}'], check=True, capture_output=True)
 
 def lockup(name, icon, word_color, tag_color):
-    word, end = text('Routewell', 'ExtraBold', 250, 580, 300, word_color, -4)
+    word, end = text('Bahonix', 'ExtraBold', 250, 580, 300, word_color, -4)
     tag, end2 = text('NO HARDWARE · NO HASSLE · LOW COST', 'SemiBold', 47, 590, 410, tag_color, 3)
     save(name, int(max(end, end2)) + 30, 512, icon + word + tag, 1400)
 

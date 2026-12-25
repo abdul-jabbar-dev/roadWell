@@ -45,7 +45,7 @@ export default function Billing() {
       </section>
       <div className="summary"><strong>How to pay</strong><span className="pay-to">{b.payTo ?? 'Contact Bahonix for the payment details.'}</span><span className="muted small">Send us the receipt below afterwards.</span></div>
       <section className="box"><h2>Send a receipt</h2><p className="muted">A screenshot of the payment. We look at it and extend your plan.</p>
-        <SendPaper kind="receipt" label="Transaction ID" button="Send receipt" onDone={receipts.reload} />
+        <SendPaper kind="receipt" label="Transaction ID" hint={b.payTo && W.confirm(b.payTo)} button="Send receipt" onDone={receipts.reload} />
         {receipts.error && <div className="error" role="alert">{receipts.error}</div>}
         <FileList files={receipts.list} />
       </section>

@@ -26,4 +26,4 @@ export default function Icon({ name, size = 18 }) {
   return <svg className="icon" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={PATHS[name]} /></svg>;
 }
 /** The R of the logo, for a dark bar. */
-export const Mark = ({ size = 26 }) => <svg width={size} height={size} viewBox="130 70 270 384" aria-hidden="true"><path d="M170 412V112H272a84 84 0 0 1 0 168H170M258 280L356 412" fill="none" stroke="currentColor" strokeWidth="72" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+export const Mark = ({ size = 26 }) => <svg width={size} height={size} viewBox="130 70 270 384" aria-hidden="true"><path d="M170 412V112H264a70 70 0 0 1 0 140H170M264 252H278a80 80 0 0 1 0 160H170" fill="none" stroke="currentColor" strokeWidth="72" strokeLinecap="round" strokeLinejoin="round" /></svg>;

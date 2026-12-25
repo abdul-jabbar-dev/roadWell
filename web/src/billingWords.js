@@ -11,6 +11,7 @@ export const BILLING = {
   line: (l) => ({ buses: `${buses(l.buses)} × ${days(l.days)} × ${taka(l.price)}`, more: `${buses(l.buses)} more × ${days(l.days)} × ${taka(l.price)}`, offer: 'Offer' })[l.kind] ?? l.kind,
   runs: (b) => (b.plan ? `${PLAN[b.plan]}, ${days(b.days)}` : null), upTo: (b) => (b.plan === 'enterprise' ? 'no limit' : null),
   landing: (p) => `From ${taka(p.monthly.rates[0].price)} per bus a day`, landingMore: (p) => `Daily: ${BILLING.rates(p.daily)}. Monthly: ${BILLING.rates(p.monthly)}. More than ${p.monthly.maxBuses} buses: contact us. Riders are not counted, and there is no base fee. Pay by bKash, Nagad or bank.`,
+  confirm: (to) => `After paying, message ${to} on bKash or WhatsApp to confirm.`,
   then: (p) => `Then from ${taka(p.monthly.rates[0].price)} per bus a day`,
   freeDays: (n) => `Free for ${n} days. No payment details needed.`, trade: 'Trade licence number', optional: 'if you have one', phone: 'Phone', agreed: 'Enterprise price, ৳ per bus a day', giveFree: 'Give it free',
 };

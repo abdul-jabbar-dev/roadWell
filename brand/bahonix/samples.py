@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Six Routewell logo ideas on one sheet, to choose from. Each is also saved on its own in samples/."""
+"""Six Bahonix logo ideas on one sheet, to choose from. Each is also saved on its own in samples/."""
 import pathlib, subprocess, sys
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / 'pothik'))
 from make import text, mark, GREEN, AMBER, WHITE
@@ -36,7 +36,7 @@ ideas = [
 
 tiles = []
 for name, caption, icon, color in ideas:
-    word, end = text('Routewell', 'ExtraBold', 130, 0, 0, color, -2)
+    word, end = text('Bahonix', 'ExtraBold', 130, 0, 0, color, -2)
     label, _ = text(f'{name[0]}. {caption}', 'SemiBold', 38, 40, 60, '#6b7280')
     tag, tend = text('NO HARDWARE · NO HASSLE · LOW COST', 'SemiBold', 27, 0, 0, '#6b7280', 1)
     body = (f'<rect width="760" height="660" fill="{WHITE}"/>{label}'

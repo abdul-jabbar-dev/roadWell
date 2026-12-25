@@ -35,7 +35,7 @@ export default function Billing() {
           <T selectable>{b?.payTo ?? t.coPayContact}</T>
           <Hint>{t.coHowToPayMore}</Hint>
         </Card>
-        <Receipt />
+        <Receipt payTo={b?.payTo} />
         <Head>{t.coPayments}</Head>
         <List items={b?.payments ?? []} max={24} empty={t.coNoPayments} row={(p, first) => (
           <Row key={p.id} first={first} icon="cash" title={t.taka(p.amount ?? 0)} chevron={false} right={day(p.at)}
@@ -74,7 +74,7 @@ function Cost({ b }) {
 }
 
 /** A picture of the payment, with its transaction ID, and the receipts sent before. */
-function Receipt() {
+function Receipt({ payTo }) {
   const t = useWords(), act = useAct(), photo = usePhoto(act.setError), [ref, setRef] = useState(''), [sent, setSent] = useState(false), [look, setLook] = useState(null);
   const got = useGet('/files?kind=receipt'), list = Array.isArray(got.data) ? got.data : [];
   const send = () => act.run(async () => {
@@ -90,6 +90,7 @@ function Receipt() {
       <Head>{t.coSendReceipt}</Head>
       <Hint>{t.coSendReceiptMore}</Hint>
       <TextField label={t.coTransaction} value={ref} maxLength={80} autoCapitalize="characters" autoCorrect={false} onChangeText={(v) => { setSent(false); setRef(v); }} />
+      {!!payTo && <Hint>{fill(t.coPayConfirm, { to: payTo })}</Hint>}
       {photo.uri && <Image source={{ uri: photo.uri }} resizeMode="contain" accessibilityLabel={t.coReceipt} style={{ height: 170, borderRadius: 10 }} />}
       <View style={{ flexDirection: 'row', gap: 8 }}>
         <Btn small kind="plain" icon="camera" label={t.camera} disabled={act.busy} onPress={() => photo.take('camera')} style={{ flex: 1 }} />

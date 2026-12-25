@@ -108,7 +108,7 @@ export const FileList = ({ files, onDelete }) => files.map((f) => {
 });
 
 /** A photo is made small, a PDF goes as it is. */
-export function SendPaper({ kind, owner, label, button, dated, onDone }) {
+export function SendPaper({ kind, owner, label, hint, button, dated, onDone }) {
   const [title, setTitle] = useState('');
   const [until, setUntil] = useState('');
   const [file, setFile] = useState(null);
@@ -124,7 +124,7 @@ export function SendPaper({ kind, owner, label, button, dated, onDone }) {
   const names = `names-${kind}`;
   return (
     <Form onSave={save} submit={button} saving="Sending…" cancel={null}>
-      <Field label={label}><input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={USUAL[kind] && `e.g. ${USUAL[kind][0]}`} required maxLength={80} list={USUAL[kind] && names} autoComplete="off" /></Field>
+      <Field label={label} hint={hint}><input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={USUAL[kind] && `e.g. ${USUAL[kind][0]}`} required maxLength={80} list={USUAL[kind] && names} autoComplete="off" /></Field>
       {USUAL[kind] && <datalist id={names}>{USUAL[kind].map((t) => <option key={t} value={t} />)}</datalist>}
       <Field label="Photo or PDF"><input key={sent} type="file" accept="image/*,application/pdf" onChange={(e) => setFile(e.target.files[0] ?? null)} required /></Field>
       {dated && <Field label="Valid until" optional hint="You are warned before it ends."><input type="date" value={until} onChange={(e) => setUntil(e.target.value)} /></Field>}

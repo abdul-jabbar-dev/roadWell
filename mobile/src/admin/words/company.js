@@ -299,6 +299,7 @@ addWords({
   coHowToPay: ['কীভাবে টাকা দেবেন', 'How to pay', 'भुगतान कैसे करें'],
   coPayContact: ['টাকা দেওয়ার তথ্যের জন্য Bahonix-এর সাথে যোগাযোগ করুন।', 'Contact Bahonix for the payment details.', 'भुगतान की जानकारी के लिए Bahonix से संपर्क करें।'],
   coHowToPayMore: ['পরে নিচে রসিদ পাঠান।', 'Send us the receipt below afterwards.', 'बाद में नीचे रसीद भेजें।'],
+  coPayConfirm: ['টাকা দেওয়ার পর নিশ্চিত করতে {to} নম্বরে bKash বা WhatsApp-এ মেসেজ দিন।', 'After paying, message {to} on bKash or WhatsApp to confirm.', 'भुगतान के बाद पुष्टि के लिए {to} पर bKash या WhatsApp से मैसेज करें।'],
   coSendReceipt: ['রসিদ পাঠান', 'Send a receipt', 'रसीद भेजें'],
   coSendReceiptMore: ['টাকা দেওয়ার একটা ছবি বা স্ক্রিনশট। আমরা দেখে প্ল্যান বাড়িয়ে দিই।', 'A picture or screenshot of the payment. We look at it and extend your plan.', 'भुगतान की फ़ोटो या स्क्रीनशॉट। हम देखकर प्लान बढ़ाते हैं।'],
   coTransaction: ['ট্রানজেকশন আইডি', 'Transaction ID', 'ट्रांज़ैक्शन आईडी'],

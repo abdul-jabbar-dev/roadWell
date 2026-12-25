@@ -1,5 +1,5 @@
 {
-  "appId": "app.routewell.web",
+  "appId": "app.bahonix.web",
   "appName": "Bahonix",
   "webDir": "dist",
   "server": { "androidScheme": "https" }

@@ -407,7 +407,7 @@ A cheap device sends its IMEI and no password, so anyone who knows an IMEI can s
 ## 12. Before the first customer goes live
 
 - [x] Connect the server to Bahonix's own Supabase project
-- [ ] Set `PAY_TO`
+- [ ] Set `PAY_TO` (bKash / WhatsApp number) and `PAYMENT_WEBHOOK_URL` (email of each receipt, `docs/payment-mail.gs`)
 - [ ] Own SMTP, Site URL and redirect address in Supabase Auth; then try sign-up and password reset with a real email
 - [ ] Run `npm run backup` every day by itself, keep a copy elsewhere, and restore once into a new project (tried only on an in-memory Postgres)
 - [ ] Uptime monitor on `/readyz` that calls or messages someone

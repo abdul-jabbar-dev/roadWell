@@ -3,6 +3,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { addDays, billingOf, busLimit, endsSoon, nextPeriod, oneBranch, priceList, quote, quoteMore } from '../src/billing.js';
@@ -98,11 +99,14 @@ test('the offer and the trial are settings, and the offer has a floor', () => {
 });
 
 const PORT = 3199, BASE = `http://localhost:${PORT}`;
-let tmp, proc, file;
+let tmp, proc, file, mail;
+const mails = []; // what the owner's email script was sent
 before(async () => {
+  mail = http.createServer((req, res) => { let body = ''; req.on('data', (c) => { body += c; }); req.on('end', () => { mails.push(JSON.parse(body)); res.end('ok'); }); });
+  await new Promise((r) => mail.listen(0, r));
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'routewell-billing-'));
   file = path.join(tmp, 't.sqlite');
-  const env = { ...process.env, DB_FILE: file, PORT: String(PORT), JWT_SECRET: 'test-secret', ROAD_URL: '', PAY_TO: 'bKash 01700000000' };
+  const env = { ...process.env, DB_FILE: file, PORT: String(PORT), JWT_SECRET: 'test-secret', ROAD_URL: '', PAY_TO: 'bKash 01700000000', PAYMENT_WEBHOOK_URL: `http://127.0.0.1:${mail.address().port}` };
   delete env.DATABASE_URL; delete env.SUPABASE_URL;
   execFileSync('node', ['src/seed.js'], { env, stdio: 'ignore' });
   proc = spawn('node', ['src/index.js'], { env, stdio: 'ignore' });
@@ -113,7 +117,7 @@ before(async () => {
   }
   assert.ok(up, 'server did not start');
 });
-after(() => { proc?.kill(); fs.rmSync(tmp, { recursive: true, force: true }); });
+after(() => { proc?.kill(); mail?.close(); fs.rmSync(tmp, { recursive: true, force: true }); });
 async function call(method, p, token, body) {
   const res = await fetch(`${BASE}/api${p}`, { method, headers: { 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }) }, body: body && JSON.stringify(body) });
   return { status: res.status, data: await res.json().catch(() => null) };
@@ -253,4 +257,14 @@ test('one company has one account: by phone and by trade licence', async () => {
   const start = (more) => call('POST', '/orgs', token, { name: 'Ria Lines', phone: '01711000093', base: { name: 'B', lat: 23.8, lng: 90.4 }, ...more });
   assert.equal((await start({ trade_license: 'TRAD/DNCC/0091/2027' })).data.code, 'license_taken');
   assert.equal((await start()).status, 201);
+});
+
+test('a payment receipt reaches the owner by email, with its picture', async () => {
+  const admin = await login('admin'), picture = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(200, 1)]);
+  const res = await fetch(`${BASE}/api/files/receipt/org?title=TRX99`, { method: 'POST', headers: { 'content-type': 'image/jpeg', authorization: `Bearer ${admin}` }, body: picture });
+  assert.equal(res.status, 201);
+  for (let i = 0; i < 40 && !mails.length; i++) await new Promise((r) => setTimeout(r, 50));
+  assert.equal(mails.length, 1);
+  assert.deepEqual([mails[0].transactionId, mails[0].type, mails[0].file === picture.toString('base64')], ['TRX99', 'image/jpeg', true]);
+  assert.ok(mails[0].organization);
 });

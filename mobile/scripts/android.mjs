@@ -18,9 +18,9 @@ const here = dirname(fileURLToPath(import.meta.url));
 const androidDir = join(here, '..', 'android');
 
 const APPS = {
-  dr: { name: 'driver', pkg: 'app.routewell.driver' },
-  rd: { name: 'rider', pkg: 'app.routewell.rider' },
-  ad: { name: 'admin', pkg: 'app.routewell.admin' },
+  dr: { name: 'driver', pkg: 'app.bahonix.driver' },
+  rd: { name: 'rider', pkg: 'app.bahonix.rider' },
+  ad: { name: 'admin', pkg: 'app.bahonix.admin' },
 };
 
 function fail(msg) {
