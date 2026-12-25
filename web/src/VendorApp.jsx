@@ -10,7 +10,8 @@ import { ChangePassword } from './Password.jsx';
 import Icon, { Mark } from './icons.jsx';
 import Modal from './Modal.jsx';
 import { Field, Form, Part, PasswordInput, PHONE } from './Form.jsx';
-import { isPhone } from './usePhone.js';
+import { isPhone, usePhone } from './usePhone.js';
+import TabBar from './TabBar.jsx';
 import Table from './Table.jsx';
 import { Scorecard, vendorTrips, vendorTripsPhone, endState } from './Fleet.jsx';
 
@@ -28,7 +29,7 @@ export default function VendorApp({ user, refresh, onLogout }) {
   const { costs } = useOrg();
   const { data, error, setError, reload } = useGet('/vendor', 20_000);
   const [page, setPage] = useState('home');
-  const [open, setOpen] = useState(() => !isPhone());
+  const [open, setOpen] = useState(() => window.innerWidth > 1100), phone = usePhone();
   const [adding, setAdding] = useState(false);
   const [done, setDone] = useState('');
   const go = (p) => { setPage(p); setDone(''); if (isPhone()) setOpen(false); };
@@ -51,7 +52,7 @@ export default function VendorApp({ user, refresh, onLogout }) {
   const title = PAGES.find(([id]) => id === page)[2];
 
   return (
-    <div className="app admin-app">
+    <div className="app admin-app vendor-app tabbed">
       <header className="topbar">
         <button className="ghost burger" onClick={() => setOpen(!open)} aria-label="Menu" aria-expanded={open}><Icon name="menu" /></button>
         <span className="mark"><Pic id={user.logo} alt=""><Mark /></Pic></span>
@@ -60,10 +61,10 @@ export default function VendorApp({ user, refresh, onLogout }) {
         <span className="grow" /><MyFace user={user} refresh={refresh} />
       </header>
       <div className="body">
-        {open && <nav className="sidebar" aria-label="Pages">
+        {(open || !phone) && <nav className={open ? 'sidebar' : 'sidebar rail'} aria-label="Pages">
           <p className="side-note"><strong>{v?.name}</strong>Vendor account</p>
-          {PAGES.map(([id, icon, label]) => <button key={id} className={page === id ? 'item active' : 'item'} aria-current={page === id ? 'page' : undefined} onClick={() => go(id)}><Icon name={icon} /> {label}</button>)}
-          <hr /><ChangePassword /><button className="item" onClick={onLogout}><Icon name="logout" /> Logout</button>
+          {PAGES.map(([id, icon, label]) => <button key={id} className={page === id ? 'item active' : 'item'} title={label} aria-current={page === id ? 'page' : undefined} onClick={() => go(id)}><Icon name={icon} /> {label}</button>)}
+          <hr /><ChangePassword /><button className="item" title="Logout" onClick={onLogout}><Icon name="logout" /> Logout</button>
         </nav>}
         <main><div className="page wide-page">
           <header className="head"><div><h1>{title}</h1><p>{user.org.name} · {new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</p></div>{['home', 'drivers'].includes(page) && data && <button onClick={() => { setDone(''); setAdding(true); }}>Add my driver</button>}</header>
@@ -87,6 +88,7 @@ export default function VendorApp({ user, refresh, onLogout }) {
         </div></main>
         {open && <div className="scrim" onClick={() => setOpen(false)} />}
       </div>
+      {phone && <TabBar className="phone-bar" pages={PAGES.map(([id, icon, label]) => [id, icon, label.replace('My ', '')])} current={page} go={go} />}
       {adding && <AddMine onClose={() => setAdding(false)} onDone={(name) => { setAdding(false); setDone(`${name} is written down. The office lets them in, then you can choose a bus for them.`); reload(); }} />}
     </div>
   );

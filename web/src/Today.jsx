@@ -163,15 +163,20 @@ export default function Today({ go, onTrip, onMap, onTell }) {
         { page: 'people', title: 'Share the code', text: 'Riders enter it, and you let them in.', button: 'See the code', done: mine.some((u) => u.role === 'rider') },
       ]} />}
 
+      <div className="tiles">
+        <Tile icon={issues ? 'alert' : 'check'} label="Status" value={!connected ? 'Reconnecting…' : issues ? 'Needs attention' : running.length ? 'All running' : 'No trip now'} />
+        <Tile icon="transport" label="Buses on road" value={`${running.length - guests} of ${fleet.length}`} note={guests ? `and ${many(guests, 'instant trip')}` : null} />
+        <Tile icon="clock" label="On time" value={moving.length ? `${moving.length - late.length} of ${moving.length}` : '—'} note={late.length ? `${late.length} running late` : null} />
+        <Tile icon="schedules" label="Next departure" value={next ? fmtTime(next.startAt) : '—'} note={next?.routeName} />
+        <Tile icon="alert" label="Open issues" value={issues} note={needs[0] && issues ? needs[0].title : null} />
+        <Tile icon="people" label="Riders waiting" value={riders} note="at stops, now" />
+      </div>
       <div className="today-top">
-        <div className="tiles">
-          <Tile icon={issues ? 'alert' : 'check'} label="Status" value={!connected ? 'Reconnecting…' : issues ? 'Needs attention' : running.length ? 'All running' : 'No trip now'} />
-          <Tile icon="transport" label="Buses on road" value={`${running.length - guests} of ${fleet.length}`} note={guests ? `and ${many(guests, 'instant trip')}` : null} />
-          <Tile icon="clock" label="On time" value={moving.length ? `${moving.length - late.length} of ${moving.length}` : '—'} note={late.length ? `${late.length} running late` : null} />
-          <Tile icon="schedules" label="Next departure" value={next ? fmtTime(next.startAt) : '—'} note={next?.routeName} />
-          <Tile icon="alert" label="Open issues" value={issues} note={needs[0] && issues ? needs[0].title : null} />
-          <Tile icon="people" label="Riders waiting" value={riders} note="at stops, now" />
-        </div>
+        <section className={`box${needs.length ? ' has-needs' : ''}`}>
+          <h2>Needs you{needs.length > 0 && <b className="count">{needs.length}</b>}</h2>
+          {!needs.length && <p className="muted">Nothing now.</p>}
+          {needs.map((n) => <div className="need" key={n.key}><div><strong>{n.title}</strong><span>{n.text}</span></div>{n.button && <button className={n.main ? '' : 'ghost'} onClick={n.run}>{n.button}</button>}</div>)}
+        </section>
         <section className="box live">
           <header><h2><i className={`beat${connected ? '' : ' off'}`} /> Live now</h2><button className="link" onClick={() => go('map')}>Open live map</button></header>
           {!running.length && <p className="muted">No bus is on a trip.{place.can('trips') && ' Start one with “Start a trip”.'}</p>}
@@ -193,12 +198,6 @@ export default function Today({ go, onTrip, onMap, onTell }) {
           {running.length > 0 && <footer>On time <b>{moving.length - late.length}</b> Late <b>{late.length}</b> Broken <b>{running.filter(isBroken).length}</b> Full <b>{running.filter((b) => b.status === 'full').length}</b></footer>}
         </section>
       </div>
-
-      <section className="box">
-        <h2>Needs you</h2>
-        {!needs.length && <p className="muted">Nothing now.</p>}
-        {needs.map((n) => <div className="need" key={n.key}><div><strong>{n.title}</strong><span>{n.text}</span></div>{n.button && <button className={n.main ? '' : 'ghost'} onClick={n.run}>{n.button}</button>}</div>)}
-      </section>
 
       <DriverActivity onMap={onMap} />
 

@@ -811,3 +811,34 @@ fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; } legend {
 @media (max-width: 760px) { .cross { right: 72px; max-width: none; font-size: 13px; } }
 .route-link { display: grid; gap: 8px; justify-items: start; margin: 12px 0; padding: 12px 0; border-block: 1px solid var(--line); } .route-link p { margin: 0; } .route-link input { width: 100%; }
 .link-note { position: absolute; inset: 10px 10px auto; z-index: 1200; display: flex; align-items: center; justify-content: space-between; gap: 10px; max-width: 520px; margin: 0 auto; }
+
+/* ---------- a layout for each role: the office has a menu beside its pages, a rider the map, a driver the panel of the trip ---------- */
+.tabbar { display: flex; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; } .tabbar::-webkit-scrollbar { display: none; }
+.tabbar button { flex: none; display: flex; align-items: center; gap: 8px; background: none; color: var(--muted); font-weight: 600; white-space: nowrap; } .tabbar button:hover { background: var(--soft); color: var(--text); }
+.tabbar button:is([aria-current], [aria-expanded=true]) { background: var(--done-bg); color: var(--text); }
+.tabbed:is(.rider-app, .driver-app) .brand { flex: 0 1 auto; } .tabbed:is(.rider-app, .driver-app) .tabbar { flex: 1; margin-left: 10px; } .driver-app .burger { display: none; }
+.count { margin-left: 8px; padding: 1px 8px; border-radius: 99px; background: var(--warn-bg); color: var(--warn-fg); font-size: 12px; } .has-needs { border-color: var(--warn-dot); }
+/* The office: the menu closes to a rail of icons, so that every page stays one press away. */
+.sidebar.rail, :root[data-theme=app] .sidebar.rail { width: 58px; } .sidebar.rail .item, :root[data-theme=app] .sidebar.rail .item { font-size: 0; gap: 0; justify-content: center; padding-inline: 0; } .sidebar.rail .item-mark { font-size: 15px; } .sidebar.rail .side-note { display: none; }
+@media (min-width: 1200px) { .today .tiles { grid-template-columns: repeat(6, minmax(0, 1fr)); } .today .tile { border-left: 1px solid var(--line); padding-left: 14px; } .today .tile i { display: none; } .today .tile div { align-content: start; } }
+/* The room of the old menu goes to the panel and not to the map: a wider map would fetch more tiles. A driver has the panel on the right. */
+@media (min-width: 761px) {
+  .rider-app .split, :root[data-theme=app] .rider-app .split { grid-template-columns: minmax(300px, 40%) minmax(0, 1fr); }
+  .split.drive { grid-template-columns: minmax(0, 1fr) minmax(320px, 40%); } .drive > .mapwrap { order: -1; } .drive > .panel { border-right: 0; border-left: 1px solid var(--line); }
+}
+@media (max-width: 1000px) { .tabbed:is(.rider-app, .driver-app) .brand span, .tabbed .user > div { display: none; } .tabbed .user { border: 0; padding: 0; } }
+@media (min-width: 761px) and (max-width: 1000px) { .driver-app .tabbar button { padding-inline: 8px; } .driver-app .tabbar .icon { display: none; } }
+@media (max-width: 760px) {
+  .tabbed { --tabs: calc(58px + env(safe-area-inset-bottom)); padding-bottom: var(--tabs); }
+  .tabbed .tabbar { position: fixed; inset: auto 0 0; z-index: 1250; height: var(--tabs); margin: 0; padding: 0 4px env(safe-area-inset-bottom); gap: 0; background: var(--bar); border-top: 1px solid var(--line); }
+  .tabbed .tabbar button { flex: 1 1 0; min-width: 0; flex-direction: column; justify-content: center; gap: 3px; padding: 4px 2px; border-radius: 0; font-size: 12px; line-height: 1.15; } .tabbar span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .tabbar button:is([aria-current], [aria-expanded=true]) { background: none; color: var(--text); box-shadow: inset 0 3px var(--brand); }
+  .tabbed:is(.rider-app, .driver-app) .brand { flex: 1; } .admin-app.tabbed .burger { display: none; } .tabbed .lost { bottom: calc(var(--tabs) + 10px); }
+  /* A rider reads when the bus comes; the map over it is for a look. */
+  .rider-app .split { grid-template-rows: minmax(230px, 42%) minmax(0, 1fr); } .rider-app .mapwrap { min-height: 0; } .rider-app .map { min-height: 0; }
+  /* On a trip the driver's whole screen is the trip. The tabs come back with the menu button, and on any other page. */
+  .driver-app:has(.dr-end):not(:has(.overlay)) .burger { display: grid; }
+  .driver-app:has(.dr-end):not(:has(.overlay), .tabs-open) { padding-bottom: 0; } .driver-app:has(.dr-end):not(:has(.overlay), .tabs-open) .tabbar { display: none; }
+}
+@media (min-width: 761px) { .phone-bar { display: none; } }
+@media print { .tabbar { display: none !important; } .app { padding: 0 !important; } }

@@ -8,7 +8,7 @@ import Dashboard from './Dashboard.jsx';
 import Gate from './Gate.jsx';
 import { FromEmail } from './Password.jsx';
 import Icon, { Mark } from './icons.jsx';
-import { isPhone } from './usePhone.js';
+import TabBar from './TabBar.jsx';
 import { MyFace, Pic } from './media.jsx';
 import { LiveProvider } from './useLiveBuses.jsx';
 import { useLang } from './guestWords.js';
@@ -29,7 +29,7 @@ const Profile = lazy(() => import('./Profile.jsx'));
 const noAlert = () => localStorage.getItem('routewell.alert') !== '1';
 const isApp = !!window.Capacitor?.isNativePlatform?.() || window.matchMedia?.('(display-mode: standalone)').matches;
 const MENU = {
-  rider: [['map', 'map', 'Live map'], ['home', 'schedules', 'Bus schedule'], ['timetable', 'routes', 'Routes'], ['me', 'people', 'My profile']],
+  rider: [['map', 'map', 'Live map'], ['home', 'schedules', 'Schedule'], ['timetable', 'routes', 'Routes'], ['me', 'people', 'Profile']],
   driver: [['map', 'transport', 'My trip'], ['home', 'schedules', 'Bus schedule'], ['history', 'reports', 'My history'], ['timetable', 'routes', 'Routes'], ['me', 'people', 'My profile']],
 };
 
@@ -41,7 +41,7 @@ export default function App() {
   const [door, setDoor] = useState(isApp || linkedCode() ? 'login' : null); // the installed app has no use for the public page
   const [link, setLink] = useState(!!auth.link); // opened from an email
   const [trial, setTrial] = useState(false); // came to start an organization, not to join one
-  const [open, setOpen] = useState(() => !isPhone());
+  const [open, setOpen] = useState(false); // a driver on a trip asked for the tabs, which make room for the trip on a phone
   const [lang, otherLang] = useLang(), words = user?.role === 'driver' ? DRIVER_WORDS[lang] : null; // only drivers read Bangla here
 
   // What was saved at login can be old: the role, the organization and whether it is paid are asked again.
@@ -98,7 +98,7 @@ export default function App() {
   const current = page ?? menu[0]?.[0];
   const go = (p) => {
     setPage(p);
-    if (isPhone()) setOpen(false);
+    setOpen(false);
   };
 
   const showOnMap = (trip) => { setFocus({ busId: trip.active ? trip.busId : null, routeId: trip.routeId }); go('map'); };
@@ -106,11 +106,12 @@ export default function App() {
   return (
     <OrgContext.Provider value={user.org}>
     <LiveProvider key={user.role} rests={user.role === 'rider' ? noAlert : undefined} driver={user.role === 'driver'}>
-    <div className="app">
+    <div className={`app tabbed ${user.role}-app${open ? ' tabs-open' : ''}`}>
       <header className="topbar">
-        <button className="ghost burger" onClick={() => setOpen(!open)} aria-label="Menu" aria-expanded={open}><Icon name="menu" /></button>
+        {user.role === 'driver' && <button className="ghost burger" onClick={() => setOpen(!open)} aria-label="Menu" aria-expanded={open}><Icon name="menu" /></button>}
         <span className="mark"><Pic id={user.logo} alt=""><Mark /></Pic></span>
         <div className="brand"><strong>{user.org.name}</strong><span>{PRODUCT}</span></div>
+        <TabBar pages={menu.map(([id, icon, label]) => [id, icon, words?.menu[id] ?? label])} current={current} go={go} />
         {words && <button className="ghost go-lang" onClick={otherLang}>{words.other}</button>}
         <div className="user">
           <MyFace user={user} refresh={refresh} onOpen={() => go('me')} />
@@ -118,16 +119,6 @@ export default function App() {
         </div>
       </header>
       <div className="body">
-        {open && (
-          <nav className="sidebar">
-            {menu.map(([id, icon, label]) => (
-              <button key={id} className={current === id ? 'item active' : 'item'} onClick={() => go(id)}>
-                <Icon name={icon} /> {words?.menu[id] ?? label}
-              </button>
-            ))}
-            <button className="item" onClick={logout}><Icon name="logout" /> {words?.menu.logout ?? 'Logout'}</button>
-          </nav>
-        )}
         <main>
           {opened && <div className={`link-note ${opened.no ? 'error' : 'summary'}`} role="status"><span>{opened.ok ?? opened.no}</span><button className="ghost small" aria-label="Close" onClick={() => setOpened(null)}>✕</button></div>}
           {/* The map stays mounted under the timetable, so a driver's trip keeps running. */}
@@ -140,7 +131,6 @@ export default function App() {
           {current === 'timetable' && <div className="overlay"><Timetable /></div>}
           {current === 'me' && <div className="overlay"><Suspense fallback={<p className="muted page">Loading…</p>}><div className="page"><Profile user={user} refresh={refresh} onLogout={logout} /></div></Suspense></div>}
         </main>
-        {open && <div className="scrim" onClick={() => setOpen(false)} />}
       </div>
     </div>
     </LiveProvider>

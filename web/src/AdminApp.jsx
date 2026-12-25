@@ -14,6 +14,7 @@ import { RemindItem } from './RemindMe.jsx';
 import { OFFICE_REMIND } from './officeWords.js';
 import Icon, { Mark } from './icons.jsx';
 import { isPhone, usePhone } from './usePhone.js';
+import TabBar from './TabBar.jsx';
 import Admin from './Admin.jsx';
 import Today from './Today.jsx';
 import LiveMap from './LiveMap.jsx';
@@ -36,6 +37,7 @@ const PLACE = [
   { id: 'trips', label: 'Trips', need: 'trips' }, { id: 'parcels', label: 'Parcels', need: 'trips' }, { id: 'schedules', label: 'Schedules', need: 'view' }, { id: 'routes', label: 'Routes', need: 'routes' }, { id: 'places', icon: 'place', label: 'Places', need: 'trips' }, { id: 'transport', label: 'Transport', need: 'buses' }, { id: 'people', label: 'People', need: 'people' }, null,
   { id: 'reports', label: 'Reports', need: 'view' }, { id: 'settings', label: 'Branch settings', need: 'branch', branchOnly: true },
 ];
+const DAILY = ['today', 'map', 'trips', 'schedules'], OF_COMPANY = ['branches', 'team', 'billing', 'org']; // in the bar of a phone; the rest is under More
 const PAGES = [...PLACE.filter(Boolean), { id: 'item', need: 'view' }]; // the page of one thing is reached by links only
 const COMPANY_PAGES = new Set(['branches', 'team', 'permissions', 'billing', 'org']);
 
@@ -91,7 +93,7 @@ function Shell({ user, at, reload, refresh, onLogout }) {
   const [focus, setFocus] = useState(null); // trip to show on the map
   const [prefill, setPrefill] = useState(null); // what a new trip starts with
   const [formKey, setFormKey] = useState(0);
-  const [open, setOpen] = useState(() => !isPhone());
+  const [open, setOpen] = useState(() => window.innerWidth > 1100); // closed it is a rail of icons, and on a phone it is away
   const [searching, setSearching] = useState(false), phone = usePhone();
   const [tell, setTell] = useState(null); // trip whose driver gets a message
   useEffect(() => { if (version) { reload(); refresh().catch(() => {}); } }, [version, reload, refresh]);
@@ -111,13 +113,14 @@ function Shell({ user, at, reload, refresh, onLogout }) {
 
   const placeMenu = PLACE.filter((p) => !p || (can(p.need) && (!p.branchOnly || place.branch)));
   const menu = inCompany ? COMPANY : placeMenu;
+  const daily = menu.filter((p) => p && (inCompany ? OF_COMPANY : DAILY).includes(p.id));
   const due = user.billing && reminder(user.billing); // only a company admin gets `billing`
   const placeName = place.branch?.name ?? (branches.length ? 'All branches' : 'Whole organization');
   const { page } = at;
   const seatsOf = page === 'trips' && /^seats-\d+$/.test(at.sub ?? '') ? Number(at.sub.slice(6)) : null;
 
   return (
-    <div className="app admin-app">
+    <div className="app admin-app tabbed">
       <header className="topbar">
         <button className="ghost burger" onClick={() => setOpen(!open)} aria-label="Menu" aria-expanded={open}><Icon name="menu" /></button>
         <span className="mark"><Pic id={user.logo} alt=""><Mark /></Pic></span>
@@ -144,17 +147,17 @@ function Shell({ user, at, reload, refresh, onLogout }) {
       {due && page !== 'billing' && <button className="due" onClick={() => go('billing')}>{due} <u>Billing</u></button>}
       {place.branch?.status === 'paused' && !inCompany && <div className="due">{place.branch.name} is paused. No new trip can start.</div>}
       <div className="body">
-        {open && (
-          <nav className="sidebar" aria-label="Pages">
-            {inCompany && <button className="item" onClick={() => to('/all/today')}><Icon name="today" /> {branches.length ? 'All branches today' : 'Today'}</button>}
+        {(open || !phone) && (
+          <nav className={open ? 'sidebar' : 'sidebar rail'} aria-label="Pages">
+            {inCompany && <button className="item" title="Today" onClick={() => to('/all/today')}><Icon name="today" /> {branches.length ? 'All branches today' : 'Today'}</button>}
             {menu.map((p, i) => (p
-              ? <button key={p.id} className={page === p.id ? 'item active' : 'item'} aria-current={page === p.id ? 'page' : undefined} onClick={() => go(p.id)}><Icon name={p.icon ?? p.id} /> {p.label}</button>
+              ? <button key={p.id} className={page === p.id ? 'item active' : 'item'} title={p.label} aria-current={page === p.id ? 'page' : undefined} onClick={() => go(p.id)}><Icon name={p.icon ?? p.id} /> {p.label}</button>
               : <hr key={i} />))}
             <hr />
-            {!inCompany && company && <button className="item" onClick={() => go('branches')}><Icon name="up" /> Company</button>}
+            {!inCompany && company && <button className="item" title="Company" onClick={() => go('branches')}><Icon name="up" /> Company</button>}
             {user.can?.includes('trips') && <RemindItem w={OFFICE_REMIND} />}
             <ChangePassword />
-            <button className="item" onClick={onLogout}><Icon name="logout" /> Logout</button>
+            <button className="item" title="Logout" onClick={onLogout}><Icon name="logout" /> Logout</button>
           </nav>
         )}
         <main>
@@ -178,6 +181,9 @@ function Shell({ user, at, reload, refresh, onLogout }) {
         </main>
         {open && <div className="scrim" onClick={() => setOpen(false)} />}
       </div>
+      {phone && <TabBar className="phone-bar" pages={daily.map((p) => [p.id, p.icon ?? p.id, p.label])} current={open ? null : page} go={go}>
+        <button aria-expanded={open} onClick={() => setOpen(!open)}><Icon name="menu" size={20} /><span>More</span></button>
+      </TabBar>}
       {can('trips') && <LostDrivers onTell={setTell} onMap={showOnMap} />}
       {tell && <TellDriver key={tell} tripId={tell} onClose={() => setTell(null)} />}
       {searching && <Search pages={[...placeMenu, ...(company ? COMPANY : [])].filter(Boolean)} go={go} enter={(b) => to(`/${b}/today`)} onMap={showOnMap} onClose={() => setSearching(false)} />}
