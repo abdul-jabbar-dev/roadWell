@@ -350,6 +350,27 @@ export const tripsNow = () => [...active].map(([busId, d]) => ({
   line: names.routes.get(d.route_id) ?? d.plan?.title ?? '', startAt: d.start_at, createdAt: d.created_at, begun: (lastFix.get(busId)?.ts ?? 0) >= d.created_at, self: !!d.plan?.self, instant: !!d.plan?.instant,
 }));
 
+const shares = new Map(); // trip id -> { at, begun, share }
+const SHARE_MS = 55_000;
+/**
+ * Where a running trip goes, and how much of it is driven, 0 to 1: from the furthest place its positions reached on the road
+ * that is known already, or by the timetable when that says nothing. Null: neither is known. Worked out once a minute.
+ */
+export function howFar(busId, now = Date.now()) {
+  const d = active.get(busId);
+  if (!d) return null;
+  const stops = stopsOfTrip(d), begun = (lastFix.get(busId)?.ts ?? 0) >= d.created_at, ends = { from: stops[0]?.name ?? null, to: stops.length > 1 ? stops.at(-1).name : null };
+  let known = shares.get(d.id);
+  if (!known || known.begun !== begun || now - known.at > SHARE_MS) {
+    const trip = trips.get(busId), along = begun && trip?.line && trip.reached?.along != null && stops.length > 1 ? alongRoad(trip.line, stops) : null, whole = along ? along.at(-1) - along[0] : 0;
+    const planned = d.plan?.open || !(d.expected_end > d.start_at) ? null : (now - d.start_at) / (d.expected_end - d.start_at);
+    const share = !begun ? 0 : whole > 0 ? (trip.reached.along - along[0]) / whole : planned;
+    known = { at: now, begun, share: share == null ? null : Math.round(100 * Math.min(0.99, Math.max(0, share))) / 100 }; // whole only when it is over
+    shares.set(d.id, known);
+  }
+  return { ...ends, share: known.share };
+}
+
 /** Finish the bus's started trip. `by`: arrived, driver, admin, silent (nothing heard any more) or idle (never began). Returns the view to broadcast. */
 export function closeTrip(busId, by = 'admin', at = Date.now()) {
   const d = active.get(busId);
@@ -361,6 +382,7 @@ export function closeTrip(busId, by = 'admin', at = Date.now()) {
       unfinished.set(d.id, trips.get(busId));
     }
     active.delete(busId);
+    shares.delete(d.id);
     closed.add(d.id);
     closedAt.set(busId, Date.now());
     reports.delete(busId);

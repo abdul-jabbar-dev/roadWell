@@ -299,12 +299,17 @@ test('the last trips that are over: ten at most, newest first, of the own branch
   db.exec('DELETE FROM dispatches WHERE ended_at IS NOT NULL');
   const north = Array.from({ length: 12 }, (_, i) => add(X, i + 1)), south = add(Y, 0.5);
   db.close();
-  const ids = async (p, t) => (await ok('GET', `/admin/trips/recent${p}`, t)).map((x) => x.id);
+  const ids = async (p, t) => (await ok('GET', `/admin/trips/list?closed=10${p}`, t)).closed.map((x) => x.id);
   assert.deepEqual(await ids('', T.north), north.slice(0, 10));
   assert.deepEqual(await ids('', T.boss), [south, ...north.slice(0, 9)]);
-  assert.deepEqual(await ids(`?branch=${Y.id}`, T.boss), [south]);
-  assert.equal((await call('GET', `/admin/trips/recent?branch=${Y.id}`, T.north)).status, 404);
-  assert.equal((await call('GET', '/admin/trips/recent', T.oldRider)).status, 403);
-  const [first] = await ok('GET', '/admin/trips/recent', T.north);
-  assert.deepEqual(Object.keys(first), ['id', 'startAt', 'endReason', 'routeName', 'busName', 'driverName']);
+  assert.deepEqual(await ids(`&branch=${Y.id}`, T.boss), [south]);
+  assert.equal((await call('GET', `/admin/trips/list?branch=${Y.id}`, T.north)).status, 404);
+  assert.equal((await call('GET', '/admin/trips/list', T.oldRider)).status, 403);
+  // Counted: only the last seven days, and what runs now by its state.
+  const week = await ok('GET', '/admin/trips/list?week=1&closed=100', T.north);
+  assert.deepEqual(week.closed.map((x) => x.id), north.slice(0, 6));
+  assert.equal(week.counts.closed, 6);
+  assert.equal(Object.entries(week.counts).reduce((n, [k, v]) => n + (k === 'closed' ? 0 : v), 0), week.trips.length);
+  assert.equal((await ok('GET', '/admin/trips/list?week=1', T.boss)).counts.closed, 7);
+  assert.deepEqual((await ok('GET', '/admin/trips/list?week=1', T.north)).closed, [], 'only counted');
 });

@@ -462,18 +462,6 @@ api.get('/admin/figures', can('view'), async (req, res) => {
   res.json({ trips: rows.length, measured: late.length, onTime: late.filter((s) => s <= ON_TIME_SEC).length, delaySec: late.length ? Math.round(late.reduce((a, b) => a + b, 0) / late.length) : null });
 });
 
-/** The last trips that are over, of any day. Those on the road are with the buses already. */
-api.get('/admin/trips/recent', can('view'), async (req, res) => {
-  const d = parse(z.object({ branch: z.coerce.number().int().positive().optional() }), req.query, res);
-  if (!d) return;
-  if (d.branch && !inScope(req.user, d.branch)) return res.status(404).json({ error: 'No such branch' });
-  const [scope, ...args] = d.branch ? [' AND d.branch_id = ?', d.branch] : scopeSql(req.user, 'd.branch_id');
-  const rows = await all(`SELECT d.id, d.plan, d.start_at, d.end_reason, u.name AS driver_name, b.name AS bus_name, r.name AS route_name
-    FROM dispatches d JOIN users u ON u.id = d.driver_id JOIN buses b ON b.id = d.bus_id LEFT JOIN routes r ON r.id = d.route_id
-    WHERE d.org_id = ? AND d.ended_at IS NOT NULL${scope} ORDER BY d.start_at DESC, d.id DESC LIMIT 10`, req.user.orgId, ...args);
-  res.json(rows.map((t) => ({ id: t.id, startAt: t.start_at, endReason: t.end_reason, routeName: t.route_name ?? parsePlan(t.plan)?.title ?? null, busName: t.bus_name, driverName: t.driver_name })));
-});
-
 export const EMAIL_TAKEN = 'This email already has an account. If the person is in your list, change the role there; else ask them to join with your code.';
 /** An account for someone else, in this organization. Returns its id, or null when the email is taken. */
 export async function addAccount(orgId, d, role, branch, level = 'company') {

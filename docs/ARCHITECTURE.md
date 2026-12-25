@@ -287,7 +287,7 @@ REST under `/api`, JSON, `Authorization: Bearer <token>`.
 | Account | `POST /auth/login`, `POST /auth/register`, `GET /me`, `POST /join`, `POST /orgs` | everyone |
 | Reading | `GET /buses`, `/routes`, `/board`, `/history` | members (history: drivers and admins) |
 | Driving | `POST /driver/live`, `/driver/sync`, `/driver/status`, `/driver/sos` | drivers |
-| Managing | `/admin/users`, `/admin/routes`, `/admin/buses`, `/admin/trips`, `/admin/trips/recent`, `/admin/figures` | by role, in the person's branches |
+| Managing | `/admin/users`, `/admin/routes`, `/admin/buses`, `/admin/trips`, `/admin/trips/list`, `/admin/figures` | by role, in the person's branches |
 | Carrying | `/admin/types`, `/trips/:id/seats`, `/admin/parcels`, `/admin/parcels/differing`, `/driver/parcels`, `/driver/parcels/:id/count` | types: company admins; seats and parcels: the office and the trip's driver; `/trips/:id/seat`: riders, for themselves |
 | Connections | `/admin/links/:kind/:id`, `/admin/trips/check`, `PATCH /admin/trips/:id`, `/admin/trips/:id/move`, `/admin/parcels/:id/trips`, `/admin/routes/:id/riders`, `/admin/activity` | the office, in the person's branches; `/admin/rules`: changed by company admins; `/admin/routes/:id/rules`: by who may edit routes |
 | Company | `/admin/branches`, `/admin/team`, `/admin/users/:id/access`, `PATCH /admin/org` | company admins (a branch admin may change their own branch) |

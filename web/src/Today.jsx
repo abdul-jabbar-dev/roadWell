@@ -13,6 +13,8 @@ import { useFiles, validity } from './media.jsx';
 import { GoodsModal, gapsOf } from './Goods.jsx';
 import { status } from './Dashboard.jsx';
 import { To } from './links.jsx';
+import Ring from './Ring.jsx';
+import { useTripList } from './useTripList.js';
 import TripBill from './TripBill.jsx';
 import { COST } from './Fleet.jsx';
 import { taka } from './money.js';
@@ -22,7 +24,9 @@ const isBroken = (b) => b.status === 'broken';
 /** 'Driver: name, phone', with the phone a link that calls. */
 const driverOf = (trip) => <>Driver: {trip.driverName}{trip.driverPhone && <>, <a href={`tel:${trip.driverPhone.replace(/[^\d+]/g, '')}`}>{trip.driverPhone}</a></>}</>;
 
-const SHOWN = 10; // trips on this page; the rest is under Trips
+const SHOWN = 10; // what is on the road or ready, however many, and up to this many with those that are over; the rest is under Trips
+/** 'Uttara → Base': where a trip begins and ends. Only its name when the driver alone knows the way. */
+const Ends = ({ from, to, line }) => (from && to ? <>{from} <span aria-label="to">→</span> {to}</> : line ?? 'Trip');
 /** '14:05' today, '24 Dec, 14:05' before. */
 const began = (ms) => (new Date(ms).toDateString() === new Date().toDateString() ? '' : `${new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}, `) + fmtTime(ms);
 
@@ -115,16 +119,9 @@ export default function Today({ go, onTrip, onMap, onTell }) {
   const mine = (people ?? []).filter((u) => place.inPlace(u.branchId));
   const pending = mine.filter((u) => u.status === 'pending');
   const running = list.filter((b) => b.trip), guests = running.filter((b) => b.guest).length;
-  // The board comes again when a trip starts or ends, so the trips that are over are asked for after it.
-  const [over, setOver] = useState([]);
-  useEffect(() => {
-    if (!board) return;
-    let current = true;
-    api(`/admin/trips/recent${id === 'all' ? '' : `?branch=${id}`}`).then((t) => current && setOver(t)).catch((e) => current && setError(e.message));
-    return () => { current = false; };
-  }, [board, id]);
-  const onRoad = running.toSorted((a, b) => !!a.waiting - !!b.waiting || b.trip.startAt - a.trip.startAt).slice(0, SHOWN);
-  const before = over.filter((t) => !running.some((b) => b.trip.id === t.id)).slice(0, SHOWN - onRoad.length);
+  const trips = useTripList(SHOWN, false, setError);
+  const onRoad = running.toSorted((a, b) => trips.placeOf(a) - trips.placeOf(b));
+  const before = trips.closed.filter((t) => !running.some((b) => b.trip.id === t.id)).slice(0, Math.max(0, SHOWN - onRoad.length));
   const moving = running.filter((b) => b.online && !b.link && !b.waiting && !isBroken(b));
   const late = moving.filter(isLate), lost = running.filter((b) => isLost(b) && !isBroken(b));
   const broken = list.filter(isBroken), reported = running.filter((b) => b.report && !isBroken(b));
@@ -200,26 +197,30 @@ export default function Today({ go, onTrip, onMap, onTell }) {
             {costsNow.map((c) => <p key={c.key}>{c.tripId ? <button className="link" onClick={() => setBill(running.find((b) => b.trip.id === c.tripId) ?? { trip: { id: c.tripId }, name: c.bus })}>{costText(c)}</button> : costText(c)}</p>)}
             <button className="ghost small close" aria-label="Close the news of costs" onClick={() => setSeenCosts(costNews[0].key)}>✕</button>
           </div>}
-          {onRoad.map((b) => {
-            const stop = b.etas?.[0], spent = totals?.[b.trip.id];
-            return (
-              <div className="live-row" key={b.busId} onClick={() => onMap(b)}>
-                <button className="live-open"><strong className={alarm(b)}>{lineOf(b)?.name ?? b.trip.title ?? 'Trip'}</strong><small><Presence bus={b} /> · <span className={alarm(b)}>{b.name}</span>{b.waiting ? '' : stop ? ` · next ${stop.name}` : ''}{b.trip.seats ? ` · ${b.trip.seats.free} seats free` : ''}{b.trip.load ? ` · ${b.trip.load.parcels - b.trip.load.delivered} to deliver` : ''}</small></button>
-                <b className={stop ? undefined : 'none'}>{stop ? fmtEta(stop.seconds) : '—'}</b>
-                {isBroken(b) && !b.sos ? <StatusPill bus={b} /> : <span className={`pill ${tripTone(b)}`}>{tripStatus(b)}</span>}
-                {spent != null && <button className="cost-tag" title="Costs of this trip" aria-label={`Costs of ${b.name}: ${taka(spent)}`} onClick={(e) => { e.stopPropagation(); setBill(b); }}>{taka(spent)}</button>}
-              </div>
-            );
-          })}
-          {before.map((t) => {
-            const [tone, text] = status(t);
-            return (
-              <div className="live-row over" key={`t${t.id}`}>
-                <To kind="trip" id={t.id} className="live-open"><strong>{t.routeName ?? 'Trip'}</strong><small>{began(t.startAt)} · {t.busName} · {t.driverName}</small></To>
-                <span className={`pill ${tone}`}>{text}</span>
-              </div>
-            );
-          })}
+          {onRoad.length + before.length > 0 && <div className="live-list">
+            {onRoad.map((b) => {
+              const stop = b.etas?.[0], spent = totals?.[b.trip.id], t = trips.of(b), stops = lineOf(b)?.stops;
+              return (
+                <div className="live-row" key={b.busId} onClick={() => onMap(b)}>
+                  <Ring share={t?.share} ready={b.waiting} />
+                  <button className="live-open"><strong className={alarm(b)}><Ends from={t?.from ?? stops?.[0]?.name} to={t?.to ?? stops?.at(-1)?.name} line={lineOf(b)?.name ?? b.trip.title} /></strong><small><Presence bus={b} />{b.waiting ? ` · starts ${began(b.trip.startAt)}` : stop ? ` · next ${stop.name}` : ''}{b.trip.seats ? ` · ${b.trip.seats.free} seats free` : ''}{b.trip.load ? ` · ${b.trip.load.parcels - b.trip.load.delivered} to deliver` : ''}</small></button>
+                  <b className={t?.left != null ? undefined : 'none'}>{t?.left != null ? fmtEta(t.left) : '—'}</b>
+                  {isBroken(b) && !b.sos ? <StatusPill bus={b} /> : <span className={`pill ${tripTone(b)}`}>{tripStatus(b)}</span>}
+                  {spent != null && <button className="cost-tag" title="Costs of this trip" aria-label={`Costs of ${b.name}: ${taka(spent)}`} onClick={(e) => { e.stopPropagation(); setBill(b); }}>{taka(spent)}</button>}
+                </div>
+              );
+            })}
+            {before.map((t) => {
+              const [tone, text] = status(t);
+              return (
+                <div className="live-row over" key={`t${t.id}`}>
+                  <Ring over arrived={t.endReason === 'arrived'} />
+                  <To kind="trip" id={t.id} className="live-open"><strong><Ends from={t.from} to={t.to} line={t.routeName ?? t.title} /></strong><small>{began(t.startAt)} · {t.driverName}</small></To>
+                  <span className={`pill ${tone}`}>{text}</span>
+                </div>
+              );
+            })}
+          </div>}
           {place.can('trips') && onRoad.length + before.length > 0 && <button className="link see-all" onClick={() => go('trips')}>See all</button>}
           {running.length > 0 && <footer>On time <b>{moving.length - late.length}</b> Late <b>{late.length}</b> Broken <b>{running.filter(isBroken).length}</b> Full <b>{running.filter((b) => b.status === 'full').length}</b></footer>}
         </section>

@@ -320,3 +320,46 @@ test('a new connection is told how long ago something changed, so that a page th
   assert.equal(later.version, fresh.version);
   assert.ok(later.ago >= 1500, `${later.ago}`);
 });
+
+test('the list of trips: who calls for help comes first, then who drives; how far each one is and what is left', async () => {
+  const people = {}, made = {};
+  for (const n of [5, 6, 7]) {
+    const { id } = await ok('POST', '/admin/users', T.boss, { name: `list ${n}`, email: `list${n}@demo.test`, password: 'password123', role: 'driver', branch_id: S.south });
+    people[n] = await login(`list${n}@demo.test`);
+    const bus = (await ok('POST', '/admin/buses', T.boss, { name: `Bus L${n}`, plate: `L-${n}`, branch_id: S.south })).id, at = Date.now();
+    made[n] = { bus, trip: (await ok('POST', '/admin/trips', T.boss, { route_id: null, driver_id: id, bus_id: bus, type: 'passenger', stops: [{ name: 'A', lat: 23.9, lng: 90.4, at }, { name: 'B', lat: 23.7, lng: 90.4, at: at + 3_600_000 }] })).id };
+  }
+  const list = async (more = '') => (await ok('GET', `/admin/trips/list?week=1&branch=${S.south}${more}`, T.southdesk));
+  const of = (l, n) => l.trips.find((t) => t.id === made[n].trip);
+  const start = await list();
+  assert.deepEqual([start.trips.length, start.counts.waiting, of(start, 5).share, of(start, 5).left, of(start, 5).from, of(start, 5).to], [3, 3, 0, null, 'A', 'B'], 'ready, not started');
+
+  const send = (n, lat, ts) => ok('POST', '/driver/location', people[n], { lat, lng: 90.4, accuracy: 5, speed: 8, ts });
+  await send(7, 23.9, Date.now());
+  await wait(30);
+  await send(6, 23.9, Date.now());
+  const going = await list();
+  assert.deepEqual(going.trips.map((t) => t.state), ['active', 'active', 'waiting']);
+  assert.equal(going.trips.at(-1).id, made[5].trip, 'who has not left yet is last');
+  assert.ok(of(going, 7).share < 0.05, 'at its start');
+  assert.ok(of(going, 7).left > 0);
+  assert.equal(of(await list(), 7).share, of(going, 7).share, 'the same within the minute');
+
+  await ok('POST', '/driver/sos', people[7], {});
+  await ok('POST', '/driver/sos', people[5], {});
+  const alarm = await list();
+  assert.deepEqual(new Set(alarm.trips.slice(0, 2).map((t) => t.id)), new Set([made[5].trip, made[7].trip]));
+  assert.deepEqual([alarm.counts.sos, alarm.counts.active, alarm.counts.waiting], [2, 1, undefined]);
+  await ok('DELETE', `/admin/buses/${made[7].bus}/sos`, T.southdesk);
+  await ok('DELETE', `/admin/buses/${made[5].bus}/sos`, T.southdesk);
+  assert.equal((await list()).counts.sos, undefined);
+  assert.equal((await ok('GET', '/admin/trips/list', T.desk)).trips.some((t) => Object.values(made).some((m) => m.trip === t.id)), false, 'nothing of another branch');
+
+  await ok('POST', `/admin/trips/${made[6].trip}/end`, T.boss);
+  const after = await until('closed', async () => { const l = await list('&closed=5'); return l.counts.closed === 1 && l; });
+  assert.deepEqual([after.closed[0].id, after.closed[0].from, after.closed[0].to, after.closed[0].endReason], [made[6].trip, 'A', 'B', 'admin']);
+
+  await send(5, 23.8, Date.now());
+  const half = of(await list(), 5);
+  assert.ok(Math.abs(half.share - 0.5) < 0.02, `halfway: ${half.share}`);
+});

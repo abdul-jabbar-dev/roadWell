@@ -18,6 +18,8 @@ import { useLiveBuses } from './useLiveBuses.jsx';
 import { usePlace } from './place.jsx';
 import { To } from './links.jsx';
 import { InstantTrip, InstantList } from './Instant.jsx';
+import { useTripList } from './useTripList.js';
+import { status } from './Dashboard.jsx';
 import { useGet } from './useGet.js';
 import { ChangeTrip, MoveTrip, Checks, choice } from './TripChange.jsx';
 
@@ -55,9 +57,16 @@ function PlacePicker({ places, onAdd }) {
   );
 }
 
+/** The states of trips, as the server counts them. The first four are always there, the others only when there is one. */
+const STATES = [['all', 'All'], ['active', 'Active'], ['waiting', 'Waiting'], ['closed', 'Closed'], ['sos', 'SOS'], ['stopped', 'Stopped'], ['paused', 'Paused'], ['lost', 'No signal']];
+const startOf = (b) => (new Date(b.trip.startAt).toDateString() === new Date().toDateString() ? '' : `${new Date(b.trip.startAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}, `) + fmtTime(b.trip.startAt);
+const MOST = 100; // trips that are over, in the list
+/** A trip that is over, in the shape of a vehicle on the road, for the same table. */
+const asBus = (t) => ({ closed: t, busId: t.busId, name: t.busName, plate: t.plate, etas: [], trip: { id: t.id, startAt: t.startAt, title: t.routeName ?? t.title, direction: t.direction, instant: t.instant, type: t.type, driverName: t.driverName, expectedEnd: t.endedAt } });
+
 export default function Trips({ types, onSeats, onNewRoute, focus, form, prefill, onForm, started }) {
   const { routes, lines, lineOf, list, fleet, connected, version } = useLiveBuses();
-  const { inPlace } = usePlace();
+  const { inPlace, id: placeId } = usePlace();
   const [drivers, setDrivers] = useState([]);
   const [base, setBase] = useState(null);
   const [open, setOpen] = useState(form);
@@ -69,7 +78,14 @@ export default function Trips({ types, onSeats, onNewRoute, focus, form, prefill
   useEffect(() => { api('/admin/users').then((u) => setDrivers(u.filter((x) => x.role === 'driver' && x.status !== 'pending' && inPlace(x.branchId)))).catch((e) => setError(e.message)); }, [version, inPlace]);
   useEffect(() => { api('/base').then(setBase).catch((e) => setError(e.message)); }, []);
 
-  const active = list.filter((b) => b.trip);
+  const [state, setState] = useState('all');
+  const trips = useTripList(state === 'all' || state === 'closed' ? MOST : 0, true, setError);
+  const active = list.filter((b) => b.trip), counts = trips.counts ?? {};
+  const shown = [
+    ...active.filter((b) => state === 'all' || trips.of(b)?.state === state).toSorted((a, b) => trips.placeOf(a) - trips.placeOf(b)),
+    ...(state === 'all' || state === 'closed' ? trips.closed.filter((t) => !active.some((b) => b.trip.id === t.id)).map(asBus) : []),
+  ];
+  const countOf = (s) => (s === 'all' ? Object.values(counts).reduce((a, b) => a + b, 0) : counts[s] ?? 0);
   const instant = useGet('/admin/instant', 30_000), links = (instant.data ?? []).filter((r) => inPlace(r.branchId));
   const [ending, setEnding] = useState(null); // the bus whose trip somebody wants to end
   const end = async (b) => {
@@ -103,21 +119,25 @@ export default function Trips({ types, onSeats, onNewRoute, focus, form, prefill
         <section className="under">
           {(error || started?.error) && <div className="error" role="alert">{error || started.error}</div>}
           {started?.note && <div className="summary" role="status">{started.note}</div>}
-          <Table rows={active} rowKey={(b) => b.trip.id} search="Search bus, route or driver" empty="No active trips. Create one with “New trip”." sort={{ key: 'start', down: false }}
-            onRow={(b) => setLook({ busId: b.busId, routeId: b.routeId })} rowLabel="Show on map"
+          <div className="states" role="group" aria-label="Trips by status">
+            {STATES.filter(([s], i) => i < 4 || countOf(s) || s === state).map(([s, label]) => <button key={s} className={`ghost small${s === 'sos' ? ' alarm' : ''}`} aria-pressed={state === s} onClick={() => setState(s)} title={s === 'closed' ? 'Of the last 7 days' : undefined}>{label} <b>{trips.counts ? countOf(s) : '…'}</b></button>)}
+          </div>
+          {(state === 'all' || state === 'closed') && counts.closed > MOST && <p className="muted small">Closed: the newest {MOST} of the last 7 days. Older ones are under Reports.</p>}
+          <Table rows={shown} rowKey={(b) => b.trip.id} search="Search bus, route or driver" empty={state === 'all' ? 'No trips. Create one with “New trip”.' : 'No trip in this state now.'} first={(b) => trips.of(b)?.urgent ?? 0}
+            onRow={(b) => (b.closed ? (location.hash = `#/${placeId}/item/trip-${b.trip.id}`) : setLook({ busId: b.busId, routeId: b.routeId }))} rowLabel={(b) => (b.closed ? 'Open the trip' : 'Show on map')}
             phone={{ title: 'route', end: 'status', line: ['start', 'bus', 'driver'] }}
             tools={<><button onClick={() => onForm(true)}>+ New trip</button><button className="ghost" onClick={() => setDialog({ kind: 'instant' })}>⚡ Instant trip</button><span className={`pill ${connected ? 'ok hint' : 'bad'}`}>{connected ? 'Live' : 'Reconnecting…'}</span></>}
             columns={[
-              { key: 'start', label: 'Start', value: (b) => b.trip.startAt, short: (b) => fmtTime(b.trip.startAt), cell: (b) => <><strong>{fmtTime(b.trip.startAt)}</strong><To kind="trip" id={b.trip.id} className="block small">Trip {b.trip.id}</To></> },
+              { key: 'start', label: 'Start', value: (b) => b.trip.startAt, short: (b) => startOf(b), cell: (b) => <><strong>{startOf(b)}</strong><To kind="trip" id={b.trip.id} className="block small">Trip {b.trip.id}</To></> },
               { key: 'route', label: 'Route', value: (b) => lineOf(b)?.name ?? b.trip.title, wide: true, short: (b) => <><span className={alarm(b)}>{lineOf(b)?.name ?? b.trip.title}</span>{lineOf(b)?.custom && <span className="late"> ⚠ {lineOf(b).note || 'Changed for this trip'}</span>} <WaitingAt tripId={b.trip.id} line={lineOf(b)} /></>, cell: (b) => <><i className="dot" style={{ background: lineOf(b)?.color }} /> <span className={alarm(b)}>{lineOf(b)?.name ?? b.trip.title}</span>{lineOf(b)?.custom && <span className="block small changed">⚠ {lineOf(b).note || 'Changed for this trip'}</span>}<WaitingAt tripId={b.trip.id} line={lineOf(b)} /></> },
-              { key: 'way', label: 'Direction', value: (b) => (b.trip.instant ? 'Driver’s own way' : b.trip.title ? 'No fixed route' : b.trip.direction === 'outgoing' ? 'From base' : 'To base') },
+              { key: 'way', label: 'Direction', value: (b) => (b.trip.instant ? 'Driver’s own way' : b.trip.title && !b.closed?.routeName ? 'No fixed route' : b.trip.direction === 'outgoing' ? 'From base' : 'To base') },
               { key: 'kind', label: 'Kind', value: (b) => (b.trip.instant ? 'Instant trip' : TRIP_TYPE[b.trip.type][0]), cell: (b) => <>{b.trip.instant ? '⚡ Instant trip' : TRIP_TYPE[b.trip.type][0]}{b.trip.seats && <button className="link block small" onClick={() => onSeats(b.trip.id)}>{b.trip.seats.free} of {b.trip.seats.offered} seats free</button>}{b.trip.load && <span className="block muted small">{b.trip.load.parcels} {b.trip.load.parcels === 1 ? 'parcel' : 'parcels'}, {kilo(b.trip.load.kg)} of {kilo(b.trip.load.limit)}</span>}</> },
               { key: 'bus', label: 'Bus', value: (b) => `${b.name} ${b.plate}`, short: (b) => <span className={alarm(b)}>{b.name}</span>, cell: (b) => <>{isPriority(b) && <span className="pill fc">★</span>} {iconOf(b).emoji} <span className={alarm(b)}>{b.name}</span> <span className="muted small">{b.plate}</span></> },
-              { key: 'driver', label: 'Driver', value: (b) => `${b.trip.driverName} ${b.trip.driverPhone ?? ''} ${presenceOf(b).label}`, short: (b) => <>{b.trip.driverName} <Presence bus={b} /></>, cell: (b) => <>{b.trip.driverName}<span className="block small"><Presence bus={b} /></span>{b.trip.driverPhone && <a className="block small" href={`tel:${b.trip.driverPhone.replace(/[^\d+]/g, '')}`}>📞 {b.trip.driverPhone}</a>}</> },
+              { key: 'driver', label: 'Driver', value: (b) => `${b.trip.driverName} ${b.trip.driverPhone ?? ''} ${b.closed ? '' : presenceOf(b).label}`, short: (b) => <>{b.trip.driverName} {!b.closed && <Presence bus={b} />}</>, cell: (b) => <>{b.trip.driverName}{!b.closed && <span className="block small"><Presence bus={b} /></span>}{b.trip.driverPhone && <a className="block small" href={`tel:${b.trip.driverPhone.replace(/[^\d+]/g, '')}`}>📞 {b.trip.driverPhone}</a>}</> },
               { key: 'next', label: 'Next stop', value: (b) => b.etas?.[0]?.name ?? null, cell: (b) => (b.etas?.[0] ? <>{b.etas[0].name} <span className="muted small">{fmtEta(b.etas[0].seconds)}</span></> : '—') },
               { key: 'end', label: 'Arrives', value: (b) => b.trip.arrival ?? b.trip.expectedEnd, cell: (b) => { const at = b.trip.arrival ?? b.trip.expectedEnd; return at ? fmtTime(at) : <span className="muted">Not known</span>; } },
-              { key: 'status', label: 'Status', wide: true, value: tripStatus, cell: (b) => <span className="pills"><span className={`pill ${tripTone(b)}`}>{tripStatus(b)}</span><StatusPill bus={b} /></span> },
-              { key: 'x', label: '', cell: (b) => <span className="row"><button className="ghost small" onClick={() => setDialog({ kind: 'tell', bus: b })}>Message</button>{!b.trip.instant && <button className="ghost small" onClick={() => setDialog({ kind: 'change', bus: b })}>Change</button>}{(b.trip.seats || b.trip.load) && <button className="ghost small" onClick={() => setDialog({ kind: 'move', bus: b })}>Move</button>}<button className="danger small" onClick={() => setEnding(b)}>End</button></span> },
+              { key: 'status', label: 'Status', wide: true, value: (b) => (b.closed ? status(b.closed)[1] : tripStatus(b)), cell: (b) => (b.closed ? <span className={`pill ${status(b.closed)[0]}`}>{status(b.closed)[1]}</span> : <span className="pills"><span className={`pill ${tripTone(b)}`}>{tripStatus(b)}</span><StatusPill bus={b} /></span>) },
+              { key: 'x', label: '', cell: (b) => !b.closed && <span className="row"><button className="ghost small" onClick={() => setDialog({ kind: 'tell', bus: b })}>Message</button>{!b.trip.instant && <button className="ghost small" onClick={() => setDialog({ kind: 'change', bus: b })}>Change</button>}{(b.trip.seats || b.trip.load) && <button className="ghost small" onClick={() => setDialog({ kind: 'move', bus: b })}>Move</button>}<button className="danger small" onClick={() => setEnding(b)}>End</button></span> },
             ]} />
           {instant.error && <div className="error" role="alert">{instant.error}</div>}
           {links.length > 0 && <InstantList rows={links} reload={instant.reload} onError={setError} />}

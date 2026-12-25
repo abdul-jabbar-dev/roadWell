@@ -9,9 +9,10 @@ const PAGE = 50;
  *   short: how a phone says it in the closed row; the full cell comes in the opened one. wide: a phone leaves it out there, because something else says it.
  * detail(row): more about a row, opened by clicking it. onRow(row): do this on a click instead.
  * filters: tools that make the list shorter; a phone keeps them behind one button. filtered: one of them is on.
- * phone: what a row says on a phone before it is pressed, see PhoneRow. rowLabel: the name of onRow on its button there.
+ * first(row): a number; rows with a higher one stay on top, however the list is sorted.
+ * phone: what a row says on a phone before it is pressed, see PhoneRow. rowLabel: the name of onRow on its button there, or a function of the row.
  */
-export default function Table({ rows, columns, rowKey, search, empty = 'Nothing here yet.', detail, onRow, onHover, tools, filters, filtered, sort: firstSort, phone = {}, rowLabel }) {
+export default function Table({ rows, columns, rowKey, search, empty = 'Nothing here yet.', detail, onRow, onHover, tools, filters, filtered, sort: firstSort, first, phone = {}, rowLabel }) {
   const small = usePhone();
   const [filtering, setFiltering] = useState(false);
   const [text, setText] = useState('');
@@ -33,6 +34,7 @@ export default function Table({ rows, columns, rowKey, search, empty = 'Nothing 
       return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true })) * (sort.down ? -1 : 1);
     });
   }
+  if (first) shown = shown.toSorted((a, b) => first(b) - first(a));
   const click = onRow ?? (detail && ((r) => setOpen(open === rowKey(r) ? null : rowKey(r))));
   const press = (r) => (e) => { if (click && !e.target.closest('a, button, input, select, label')) click(r); };
 
@@ -112,7 +114,7 @@ function PhoneRow({ row, columns, valueOf, phone, detail, onRow, rowLabel, open,
         <div className="item-more">
           {facts.length > 0 && <dl>{facts.map(([c, x]) => <div key={c.key}><dt>{c.label}</dt><dd>{x}</dd></div>)}</dl>}
           {detail && <div className="item-detail">{detail(row)}</div>}
-          {(does.length > 0 || onRow) && <div className="item-acts">{onRow && <button className="ghost small" onClick={() => onRow(row)}>{rowLabel}</button>}{does.map((x, i) => <Fragment key={i}>{x}</Fragment>)}</div>}
+          {(does.length > 0 || onRow) && <div className="item-acts">{onRow && <button className="ghost small" onClick={() => onRow(row)}>{typeof rowLabel === 'function' ? rowLabel(row) : rowLabel}</button>}{does.map((x, i) => <Fragment key={i}>{x}</Fragment>)}</div>}
         </div>
       )}
     </li>

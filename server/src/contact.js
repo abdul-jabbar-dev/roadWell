@@ -4,9 +4,10 @@ import express from 'express';
 import { z } from 'zod';
 import { rateLimit } from 'express-rate-limit';
 import { requireAuth } from './auth.js';
-import { may, inScope, canSee } from './scope.js';
+import { may, inScope, canSee, scopeSql } from './scope.js';
+import { all, get } from './db.js';
 import { parse, no, answer, idOf } from './transport.js';
-import { onRoad, setLink, busForDriver, activeById, snapshot } from './tracking.js';
+import { onRoad, setLink, busForDriver, activeById, snapshot, howFar, parsePlan } from './tracking.js';
 import { note } from './activity.js';
 import { busUpdate, toOrg, toOffice, socketsOf } from './realtime.js';
 
@@ -144,4 +145,43 @@ contactApi.delete('/admin/buses/:id/sos', login, async (req, res) => {
   if (trip) post(trip, 'sos', null, req.user.name); // the driver learns that somebody knows
   await note(req.user, call.branchId, `Saw the SOS of ${call.driverName || call.busName}`, trip && ['trip', trip.id, `Trip ${trip.id}`]);
   answer(res);
+});
+
+// ---------- the list of trips, for the office ----------
+const WEEK = 7 * 86_400_000;
+/** In one word. A call for help is the first thing to know, whatever else the trip does. */
+const stateOf = (b, sos) => (sos ? 'sos' : b.status === 'broken' ? 'stopped' : b.paused ? 'paused' : b.waiting ? 'waiting' : b.link || !b.online ? 'lost' : 'active');
+const URGENT = { sos: 2, stopped: 1, lost: 1 };
+
+/**
+ * The running trips in the order in which the office looks at them: who needs somebody, who drives, who has not left yet.
+ * Each with its two ends, how much is driven and the seconds left. And the last `closed` ones that are over.
+ * `week`: only those of the last seven days, and how many trips there are of each state.
+ */
+contactApi.get('/admin/trips/list', login, async (req, res) => {
+  if (!may(req.user, 'view')) return res.status(403).json({ error: 'Your role does not allow this' });
+  const d = parse(z.object({ branch: z.coerce.number().int().positive().optional(), closed: z.coerce.number().int().min(0).max(100).default(0), week: z.literal('1').optional() }), req.query, res);
+  if (!d) return;
+  if (d.branch && !inScope(req.user, d.branch)) return answer(res, no(404, 'No such branch'));
+  const now = Date.now(), org = req.user.orgId, helped = new Set(callsOf(org).map((c) => c.tripId));
+  const trips = snapshot(org).filter((b) => b.trip && (d.branch ? b.branchId === d.branch : inScope(req.user, b.branchId))).map((b) => {
+    const state = stateOf(b, helped.has(b.trip.id)), end = b.trip.arrival ?? b.trip.expectedEnd;
+    return { id: b.trip.id, state, urgent: URGENT[state] ?? (b.report ? 1 : 0), startAt: b.trip.startAt, ...howFar(b.busId, now), left: b.waiting || end == null ? null : Math.max(0, Math.round((end - now) / 1000)) };
+  }).sort((a, b) => b.urgent - a.urgent || (a.state === 'waiting') - (b.state === 'waiting') || (a.state === 'waiting' ? a.startAt - b.startAt : b.startAt - a.startAt) || a.id - b.id);
+
+  const [scope, ...args] = d.branch ? [' AND d.branch_id = ?', d.branch] : scopeSql(req.user, 'd.branch_id');
+  const where = `d.org_id = ? AND d.ended_at IS NOT NULL${d.week ? ' AND d.start_at >= ?' : ''}${scope}`, asked = [org, ...(d.week ? [now - WEEK] : []), ...args];
+  const [rows, count] = await Promise.all([
+    d.closed ? all(`SELECT d.id, d.bus_id, d.plan, d.direction, d.trip_type, d.start_at, d.ended_at, d.end_reason, u.name AS driver_name, b.name AS bus_name, b.plate, r.name AS route_name
+      FROM dispatches d JOIN users u ON u.id = d.driver_id JOIN buses b ON b.id = d.bus_id LEFT JOIN routes r ON r.id = d.route_id
+      WHERE ${where} ORDER BY d.start_at DESC, d.id DESC LIMIT ?`, ...asked, d.closed) : [],
+    d.week ? get(`SELECT COUNT(*) AS n FROM dispatches d WHERE ${where}`, ...asked) : null,
+  ]);
+  const closed = rows.map((t) => {
+    const plan = parsePlan(t.plan), stops = plan?.stops ?? [];
+    return { id: t.id, busId: t.bus_id, busName: t.bus_name, plate: t.plate, driverName: t.driver_name, routeName: t.route_name ?? null, title: plan?.title ?? null, instant: !!plan?.instant, type: t.trip_type, direction: t.direction,
+      from: stops[0]?.name ?? null, to: stops.length > 1 ? stops.at(-1).name : null, startAt: t.start_at, endedAt: t.ended_at, endReason: t.end_reason };
+  });
+  const counts = count && trips.reduce((n, t) => ({ ...n, [t.state]: (n[t.state] ?? 0) + 1 }), { closed: Number(count.n) });
+  answer(res, { data: { trips, closed, counts } });
 });
