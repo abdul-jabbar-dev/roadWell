@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import { JsonLd } from '@/components/JsonLd';
-import { Answers, Closing, DemoButtons, Figures, PageHead, Screen, StartButton } from '@/components/parts';
+import { Answers, Closing, DemoButtons, Figures, PageHead, StartButton } from '@/components/parts';
+import { Screen } from '@/components/Screen';
 import { Sectors } from '@/components/Sectors';
 import { INDUSTRIES } from '@/content/industries';
 import { SCREENS } from '@/content/screens';

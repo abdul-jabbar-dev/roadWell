@@ -1,5 +1,4 @@
 /** Small pieces that several pages share. All of them are plain HTML from the server. */
-import Image from 'next/image';
 import type { ReactNode } from 'react';
 import type { Qa } from '@/content/faq';
 import type { Figure } from '@/content/figures';
@@ -10,6 +9,7 @@ import { breadcrumb } from '@/lib/schema';
 import { DEMO_URL, START_LABEL, START_LABEL_BN, START_URL, whatsappUrl } from '@/lib/site';
 import { City } from './City';
 import { JsonLd } from './JsonLd';
+import { Screen } from './Screen';
 
 export function Faq({ items, lang = 'en' }: { items: Qa[]; lang?: Lang }) {
   return (
@@ -76,17 +76,6 @@ export function CloseBand({ title, text, children }: { title: string; text: stri
       <City view="at-close" dark />
       <div className="wrap"><h2>{title}</h2><p>{text}</p><div className="cta">{children}</div></div>
     </section>
-  );
-}
-
-/** A picture of the app: a wide one in a window, a tall one in a phone. */
-export function Screen({ screen, text, sizes }: { screen: Picture; text?: string; sizes?: string }) {
-  const tall = screen.src.height > screen.src.width;
-  return (
-    <figure className={tall ? 'phone' : 'window'}>
-      <Image src={screen.src} alt={screen.alt} sizes={sizes ?? (tall ? '300px' : '(min-width: 1100px) 740px, 94vw')} />
-      {text && <figcaption>{text}</figcaption>}
-    </figure>
   );
 }
 

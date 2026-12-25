@@ -72,6 +72,7 @@ Chosen from the pages that rank today. Search volumes were not measured.
 - The city behind everything: `src/lib/city.ts` (streets, route, arrival time). `npm run city` draws `src/images/city.svg` and `city-night.svg` from it; both are in git. It is a picture, not a map service
 - Which part of the city a page shows: the `.at-…` classes in `src/app/globals.css`
 - The first screen: `src/components/Hero.tsx`. How the map moves: `useSway.ts`. With a mouse it leans and can be dragged; on Android it follows the tilt; on an iPhone it stands still, because that would need a permission. It never listens to touch
+- What a visitor can try: `components/Explorer.tsx` (the modules), `components/FleetDemo.tsx` with `lib/fleet.ts` (a shift to manage), `components/PriceCalc.tsx`
 - Colours and layout: `src/app/globals.css`
 
 Claims come from the product's code and `docs/ARCHITECTURE.md`. Do not add numbers, customers or features that are not true yet.
