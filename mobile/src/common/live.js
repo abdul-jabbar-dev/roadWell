@@ -17,6 +17,7 @@ const RETRY = RIDER ? { reconnectionDelay: 3000, reconnectionDelayMax: 10_000, r
 
 const live = createStore({
   me: null, buses: new Map(), over: [], waiting: {}, linked: false, arrived: false, // linked: the connection stands; arrived: these are the vehicles, not only what we begin with
+  links: 0,               // how often a connection was made: lists are asked for again when one is back, not when it drops
   online: true,           // the phone has a network
   expired: false,         // the login itself is over
   version: 0,             // the office changed something, or we were away: lists are asked for again
@@ -94,7 +95,7 @@ function say() { if (JSON.stringify(looking) !== told) { told = JSON.stringify(l
 function connect() {
   if (socket || !signedIn() || !isAwake() || live.get().me?.blocked) return;
   const s = socket = io(SERVER, { auth: (cb) => token().then((t) => { if (JSON.stringify(looking) !== told) others(JSON.stringify(looking)); cb({ token: t, batch: 1, ...(looking && { view: looking }) }); }, () => cb({ token: null })), transports: ['websocket', 'polling'], tryAllTransports: true, timeout: 20_000, ...RETRY });
-  s.on('connect', () => { live.set({ linked: true }); if (looking) say(); });
+  s.on('connect', () => { live.set({ linked: true, links: live.get().links + 1 }); if (looking) say(); });
   s.on('disconnect', (why) => { live.set({ linked: false }); if (why === 'io server disconnect') { reloadMe().catch(() => {}); setTimeout(() => socket === s && s.connect(), 1500); } });
   s.on('connect_error', (e) => {
     if (e.message === 'no_entry') reloadMe().catch(() => {});
@@ -157,7 +158,7 @@ export async function refreshAll() {
  * comes back, and every `every` ms while it is open. `null` as the path asks nothing.
  */
 export function useGet(path, { every, lasting = true, on, paused = false } = {}) {
-  const version = live.use((s) => s.version), linked = live.use((s) => s.linked), still = useRef(paused);
+  const version = live.use((s) => s.version), links = live.use((s) => s.links), still = useRef(paused);
   still.current = paused; // `paused`: the clock asks nothing, without beginning anew (a page that is hidden)
   const [got, setGot] = useState(() => ({ path, data: path && kept(path), error: null, asked: false }));
   const [turn, setTurn] = useState(0);
@@ -171,7 +172,7 @@ export function useGet(path, { every, lasting = true, on, paused = false } = {})
     const clock = every && setInterval(() => isAwake() && !still.current && ask(), every);
     const back = AppState.addEventListener('change', (now) => now === 'active' && !still.current && ask());
     return () => { mine = false; clearInterval(clock); back.remove(); };
-  }, [path, version, turn, on, every, lasting, linked]);
+  }, [path, version, turn, on, every, lasting, links]);
   const right = got.path === path;
   return { data: right ? got.data : path && kept(path), error: right ? got.error : null, asked: right && got.asked, reload };
 }
