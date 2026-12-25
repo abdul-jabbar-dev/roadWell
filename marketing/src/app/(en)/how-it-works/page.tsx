@@ -27,10 +27,10 @@ const SETUP = [
 const DAY = [
   { when: 'The evening before', title: 'The office checks tomorrow', text: 'Trips are written down 12 hours ahead. A trip without a driver or bus shows under “Needs you”.' },
   { when: '30 minutes before', title: 'The driver gets a reminder', text: 'The trip is open in the Driver app, with the stops and the time to leave.' },
-  { when: 'Departure', title: 'The driver presses Start', text: 'The phone sends its position. The bus appears on the map for the office and for the riders of that route.' },
+  { when: 'Departure', title: 'The driver presses Start', text: 'The bus appears on the map for the office and for the riders of that route.' },
   { when: 'On the road', title: 'Riders know when to leave', text: 'They see the minutes to their stop, get a “leave now” alert, and can tell the driver that they are waiting.' },
   { when: 'If something happens', title: 'The office acts', text: 'Late, off route, broken down or disconnected: the trip changes its status. The office can message the driver, or change the bus or the driver.' },
-  { when: 'Arrival', title: 'The trip ends by itself', text: 'The phone stops sending. The driven road, the delay and the people carried go into the reports.' },
+  { when: 'Arrival', title: 'The trip ends by itself', text: 'The driven road, the delay and the people carried go into the reports.' },
 ];
 const ROLES = [
   ['Company admin', 'Everything, in every branch, with billing and the team'],
@@ -70,7 +70,7 @@ export default function HowItWorks() {
 
       <section className="section wrap">
         <h2>Who does what</h2>
-        <p className="intro">Each person sees only what their work needs. The server checks every action, not only the screen.</p>
+        <p className="intro">Each person sees only what their work needs.</p>
         <div className="table-box">
           <table>
             <thead><tr><th scope="col">Role</th><th scope="col">What they do in Routewell</th></tr></thead>

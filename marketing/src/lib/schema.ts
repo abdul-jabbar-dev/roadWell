@@ -41,6 +41,10 @@ export const faqPage = (items: Qa[]) => ({
   mainEntity: items.map(({ q, a }) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })),
 });
 
+export const service = (d: { name: string; description: string; path: string }) => ({
+  '@type': 'Service', name: d.name, description: d.description, url: absolute(d.path), serviceType: d.name, areaServed: 'BD', provider: { '@id': ORG },
+});
+
 export const article = (p: { title: string; description: string; path: string; date: string }) => ({
   '@type': 'BlogPosting', headline: p.title, description: p.description, datePublished: p.date, mainEntityOfPage: absolute(p.path), image: absolute('/og.png'),
   author: { '@id': ORG }, publisher: { '@id': ORG }, inLanguage: 'en',

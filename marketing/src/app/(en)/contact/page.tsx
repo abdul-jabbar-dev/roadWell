@@ -8,7 +8,7 @@ import { LeadForm, LeadFormFromUrl } from './LeadForm';
 
 const PATH = '/contact';
 export const metadata = pageMeta({
-  title: 'Book a Demo or Get Support',
+  title: 'Contact Routewell: Book a Demo or Get Support',
   description: `Book a demo of Routewell, start ${TRIAL_DAYS} free days with ${BASE_BUSES} buses, or get help with the Rider, Driver and Admin apps.`,
   path: PATH,
 });
@@ -24,7 +24,7 @@ export default function Contact() {
           {chat && <><h2>WhatsApp</h2><p><a className="button" href={chat}>Message us on WhatsApp</a></p></>}
           {EMAIL && <p>Write to <a href={`mailto:${EMAIL}`}>{EMAIL}</a></p>}
           <p>Ready already? <a href={START_URL}>Start the free trial yourself</a></p>
-          {!FORMS && !WHATSAPP && !EMAIL && <p className="error">No contact details are set up yet. If this is your site, fill in .env (see README.md) and build it again.</p>}
+          {!FORMS && !WHATSAPP && !EMAIL && <p>Our contact form opens soon. Until then you can start the free trial, look around and try it with your own buses.</p>}
           <h2>For a demo, tell us</h2>
           <ul className="plain">
             <li>how many buses you run, and whether they are your own or rented</li>

@@ -26,6 +26,8 @@ Under Settings > Variables and secrets add those of `.env.example` that you need
 Pages and pictures are free without a limit. The function shares the 100,000 requests a day of the free Workers plan.
 
 
+The pages under `/services`, `/solutions` and `/industries` come from `src/content/details.ts`. A new entry there makes its own page, menu link and sitemap line. Keep the words on business: technical details belong in the product's documents, and in the privacy policy where the law and Google Play ask for them.
+
 ## Before it goes live
 
 1. Set `NEXT_PUBLIC_SITE_URL` to the real domain. Canonical links, the sitemap and share pictures use it.

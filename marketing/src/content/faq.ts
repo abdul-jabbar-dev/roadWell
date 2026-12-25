@@ -8,7 +8,7 @@ const noDevice: Qa = {
 };
 const offline: Qa = {
   q: 'What happens when the driver loses internet?',
-  a: 'The phone keeps recording and saves every position. When the connection is back, the newest position goes first, so the map is right at once, and the rest of the trip is filled in after it. Your office sees that the bus is disconnected in the meantime.',
+  a: 'The trip is still recorded. Your office sees that the bus is out of contact, and gets the whole way when the network is back.',
 };
 const privacy: Qa = {
   q: 'Can anyone see where our buses are?',

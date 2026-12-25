@@ -75,7 +75,7 @@ export const POSTS: Post[] = [
       </ul>
       <h2>Look at it once a month</h2>
       <p>Compare the planned and the real arrival. If a route is late more than once a week, it does not have a bad driver. It has too little time. Move the departure, or remove a stop.</p>
-      <p>In Routewell the plan makes each day’s trips by itself, and the shift arrival report does this comparison. <Link href="/features#planning">See the planning features</Link>.</p>
+      <p>In Routewell the plan makes each day’s trips by itself, and the shift arrival report does this comparison. <Link href="/services/trip-planning">See trip planning</Link>.</p>
     </>,
   },
   {
@@ -104,7 +104,7 @@ export const POSTS: Post[] = [
         <li><strong>Do we pay for each student?</strong> If so, the price grows every January.</li>
         <li><strong>Can we try it with our own buses first?</strong> A week of real mornings tells you more than any demo.</li>
       </ol>
-      <p>Our own answers are on the pages about <Link href="/features#security">security</Link> and <Link href="/pricing">pricing</Link>.</p>
+      <p>Our own answers are on the pages about <Link href="/why-routewell#privacy">privacy</Link> and <Link href="/pricing">pricing</Link>.</p>
     </>,
   },
 ];

@@ -12,9 +12,9 @@ import driverLive from '@/images/driverphone-live-phone.webp';
 import { City } from './City';
 import { JsonLd } from './JsonLd';
 
-export function Faq({ items, title = 'Questions people ask first' }: { items: Qa[]; title?: string }) {
+export function Faq({ items, title = 'Questions people ask first', id = 'faq' }: { items: Qa[]; title?: string; id?: string }) {
   return (
-    <section className="section wrap faq" id="faq">
+    <section className="section wrap faq" id={id}>
       <h2>{title}</h2>
       <div>
         {items.map(({ q, a }) => (

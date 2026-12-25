@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { SOLUTIONS } from '@/content/solutions';
+import { DETAILS, KINDS } from '@/content/details';
 import { LOGIN_URL, MOTTO, NAME, whatsappUrl } from '@/lib/site';
 import { Mark } from './Mark';
 
@@ -12,22 +12,28 @@ export function Footer({ bn = false }: { bn?: boolean }) {
           <span className="brand"><Mark />{NAME}</span>
           <p>{bn ? 'যন্ত্র নেই। ঝামেলা নেই। খরচ কম।' : MOTTO}</p>
         </div>
-        <nav aria-label="Product" lang="en">
-          <h2>Product</h2>
+        {KINDS.map((k) => (
+          <nav key={k} aria-label={k} lang="en">
+            <h2><Link href={`/${k}`}>{k[0]!.toUpperCase() + k.slice(1)}</Link></h2>
+            {DETAILS[k].map((d) => <Link key={d.slug} href={`/${k}/${d.slug}`}>{d.name}</Link>)}
+          </nav>
+        ))}
+        <nav aria-label="Company" lang="en">
+          <h2>Company</h2>
+          <Link href="/about">About us</Link>
+          <Link href="/why-routewell">Why Routewell</Link>
           <Link href="/how-it-works">How it works</Link>
           <Link href="/features">Features</Link>
-          <Link href="/features#security">Security</Link>
+          <Link href="/apps">Apps</Link>
+          <Link href="/live-demo">Try it</Link>
           <Link href="/pricing">Pricing</Link>
           <Link href="/blog">Blog</Link>
-          <a href={LOGIN_URL}>Log in to your dashboard</a>
-        </nav>
-        <nav aria-label="Who it’s for" lang="en">
-          <h2>Who it’s for</h2>
-          {SOLUTIONS.map((s) => <Link key={s.id} href={`/solutions#${s.id}`}>{s.name}</Link>)}
+          <a href={LOGIN_URL}>Log in</a>
         </nav>
         <nav aria-label="Help and policies" lang="en">
           <h2>Help and policies</h2>
           <Link href="/contact">Contact and support</Link>
+          <Link href="/faq">Questions and answers</Link>
           {chat && <a href={chat}>WhatsApp</a>}
           <Link href="/policies/privacy">Privacy policy</Link>
           <Link href="/policies/terms">Terms and conditions</Link>

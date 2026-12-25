@@ -71,7 +71,7 @@ export default function Privacy() {
       <Rows head={['Permission', 'What it is for']} rows={PERMISSIONS} />
 
       <h2>Who receives data</h2>
-      <p>Inside your organization, each role sees only its part. <Link href="/features#security">See who sees what</Link>. Outside it, these companies work for us and receive only what they need:</p>
+      <p>Inside your organization, each role sees only its part. <Link href="/why-routewell#privacy">See who sees what</Link>. Outside it, these companies work for us and receive only what they need:</p>
       <Rows head={['Company', 'What for']} rows={PARTNERS} />
       <p>When somebody opens a phone call, WhatsApp or Google Maps from the app, that service receives the number or the place that was pressed. We give data to an authority only when the law requires it.</p>
 

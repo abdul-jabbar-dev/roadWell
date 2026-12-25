@@ -37,8 +37,8 @@ export const APPS: AppInfo[] = [
     who: 'Bus, microbus and shuttle drivers',
     image: { src: driverLive, wide: false, alt: 'Driver screen in Bangla during a trip: next stop in 7 minutes, buttons for jam, breakdown and accident, an SOS button, and a large red End button' },
     does: [
-      { title: 'One button to start', text: 'The trip is already there from the schedule. The location is sent until the trip ends, and not after it.' },
-      { title: 'Works without internet', text: 'Positions are saved on the phone and sent when the connection is back. Nothing that was recorded is lost.' },
+      { title: 'One button to start', text: 'The trip is already there from the schedule. The bus is visible until the trip ends, and not after it.' },
+      { title: 'Works without internet', text: 'The trip goes on, and the office gets the whole way when the network is back.' },
       { title: 'Jam, breakdown, accident', text: 'One press tells the office and the riders. No typing and no phone call while driving.' },
       { title: 'SOS', text: 'Two presses show a call for help on every office screen that looks after this bus.' },
       { title: 'People and parcels', text: 'Mark seats, count people who stand, and hand over parcels on the way.' },
