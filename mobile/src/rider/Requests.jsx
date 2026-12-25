@@ -33,7 +33,7 @@ export default function Requests({ onBack }) {
         <Field label={t.rqPlaces}><Input accessibilityLabel={t.rqPlaces} maxLength={300} value={places} onChangeText={setPlaces} /></Field>
         <Field label={t.rqDay}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            <Btn small kind="plain" icon="chevron-left" accessibilityLabel={t.rqEarlier} disabled={days === 0} onPress={() => setDays(days - 1)} />
+            <Btn small kind="plain" icon="arrow-left" accessibilityLabel={t.rqEarlier} disabled={days === 0} onPress={() => setDays(days - 1)} />
             <T w={600} style={{ flex: 1, textAlign: 'center' }}>{t.date(day.getTime())}</T>
             <Btn small kind="plain" icon="chevron-right" accessibilityLabel={t.rqLater} disabled={days >= 59} onPress={() => setDays(days + 1)} />
           </View>

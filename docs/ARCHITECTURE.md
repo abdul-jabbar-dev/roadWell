@@ -415,3 +415,8 @@ A cheap device sends its IMEI and no password, so anyone who knows an IMEI can s
 - [ ] Phone apps with the join screen, released under their own signing key
 - [ ] Privacy policy: riders' positions are personal data
 - [ ] Load test with the numbers of section 8
+
+## A ride by its code, and trip requests
+
+- **Code** (`server/src/ridecode.js`): a running trip can have a 6-digit code, shown to the office and its driver. Whoever writes it sees that one vehicle (place, stops, times) without logging in, until the trip ends or the code is switched off. Wrong codes are limited.
+- **Requests** (`server/src/requests.js`): a rider asks (places, time, kind of vehicle, note, route if they know one). The office answers yes or no. Yes needs a route, a vehicle and a driver, and makes a schedule of that one day, so it starts, is followed and is kept like any trip. At most 5 wait per rider.
