@@ -390,7 +390,7 @@ Positions in are easy for one server. Two things need attention before this size
 | Payments recorded by hand | few customers at first | manual work | about 10 customers: add bKash/SSLCommerz |
 | Each admin change reloads all organizations | simplest correct code | slower as customers are added | admin saves feel slow: reload only that organization |
 | Public Valhalla server | free | fair use only, no guarantee | **before the first paying customer**: own server or a paid one |
-| Public OpenStreetMap map tiles and place search | free | the same | **before the first paying customer** |
+| OpenFreeMap streets (web and apps) and public OpenStreetMap place search | free | the same | **before the first paying customer** |
 | All positions kept forever | nothing is lost | the table grows quickly | **before 10 customers**: delete raw positions after an agreed time, keep the stop history |
 
 ## 11. External GPS devices (next)
@@ -426,3 +426,7 @@ A cheap device sends its IMEI and no password, so anyone who knows an IMEI can s
 `<web address>/#owner` (`web/src/Owner.jsx`, `server/src/owner.js`) is for the owner of the product only. It is not a role: its one email and password are `OWNER_EMAIL` and `OWNER_PASSWORD` in the server's settings, and its own records (what was approved or rejected, and when) are in a database of its own, `ADMIN_DATABASE_URL`. It stays locked until all three are set. It shows subscribers, their plans and counts of use, and the payment screenshots that wait; approving one writes the payment down, which starts or extends the plan. It never shows a customer's passengers or positions.
 
 A plan bought during the trial begins when the trial ends; both are shown until then.
+
+## The maps
+
+Web and apps draw the same streets (`mobile/src/common/streets*.json`, tiles from OpenFreeMap): roads, areas and places people find their way by (hospital, school, station and the like), and no shop or business. The web draws them with MapLibre inside its Leaflet maps (`web/src/streets.js`, loaded with the first map); a browser that cannot gets OpenStreetMap's picture tiles, which do name shops.

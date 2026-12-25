@@ -4,12 +4,28 @@
 // - `asleep`: nobody can see the map now, so no tiles are fetched.
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { MapContainer, TileLayer, useMap } from 'react-leaflet';
+import { MapContainer, useMap } from 'react-leaflet';
 import { LeafletContext, createLeafletContext } from '@react-leaflet/core';
 import L from 'leaflet';
 import './tileGuard.js';
 
-const tileProps = { attribution: '&copy; OpenStreetMap contributors', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', maxZoom: 19, className: 'soft-tiles' };
+const CREDIT = '&copy; OpenFreeMap &copy; OpenMapTiles &copy; OpenStreetMap contributors', MAX_ZOOM = 19;
+/** Puts the streets on a map; gives back what takes them away. A browser that cannot draw them gets plain picture tiles. */
+function addStreets(map) {
+  let layer = null, gone = false;
+  const pictures = () => { layer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OpenStreetMap contributors', maxZoom: MAX_ZOOM, className: 'soft-tiles' }).addTo(map); };
+  import('./streets.js').then(({ streets }) => {
+    if (gone) return;
+    const drawn = streets(CREDIT);
+    try { drawn.addTo(map); layer = drawn; } catch { map.removeLayer(drawn); pictures(); }
+  }).catch(() => { if (!gone) pictures(); });
+  return () => { gone = true; layer?.remove(); };
+}
+function Streets() {
+  const map = useMap();
+  useEffect(() => addStreets(map), [map]);
+  return null;
+}
 const still = { animate: false };
 
 const Shared = createContext(null);
@@ -17,13 +33,13 @@ const Shared = createContext(null);
 function makeShared() {
   const box = document.createElement('div');
   box.className = 'map';
-  let map = null, context = null, tiles = null, left = null; // left: what the page showed when a window took the map
+  let map = null, context = null, tiles = null, left = null; // tiles: takes the streets away // left: what the page showed when a window took the map
   const users = []; // the last one has the map: a window over a page takes it, and the page gets it back
   const give = (user) => {
     const last = users.at(-2);
     user.slot.append(box);
     if (!map) {
-      map = L.map(box).setView(user.center, user.zoom);
+      map = L.map(box, { maxZoom: MAX_ZOOM }).setView(user.center, user.zoom);
       context = createLeafletContext(map);
     } else {
       map.stop();
@@ -49,8 +65,8 @@ function makeShared() {
       if (had && users.length) give(users.at(-1));
     },
     /** After the page has said what to look at, so that nothing is fetched for a view that is left at once. */
-    fetchTiles() { if (map && !tiles) tiles = L.tileLayer(tileProps.url, tileProps).addTo(map); },
-    end() { map?.remove(); map = context = tiles = left = null; box.remove(); },
+    fetchTiles() { if (map && !tiles) tiles = addStreets(map); },
+    end() { tiles?.(); map?.remove(); map = context = tiles = left = null; box.remove(); },
   };
 }
 
@@ -78,7 +94,7 @@ export default function MapView(props) {
 }
 
 function OwnView({ center, zoom, asleep, onMap, children }) {
-  return <MapContainer center={center} zoom={zoom} className="map" ref={onMap}>{children}<Resize />{!asleep && <TileLayer {...tileProps} />}</MapContainer>;
+  return <MapContainer center={center} zoom={zoom} maxZoom={MAX_ZOOM} className="map" ref={onMap}>{children}<Resize />{!asleep && <Streets />}</MapContainer>;
 }
 
 function SharedView({ center, zoom, borrow, onMap, children }) {
