@@ -21,6 +21,7 @@ const AdminApp = lazy(FIRST.admin), Driver = lazy(FIRST.driver), RiderMap = lazy
 const Login = lazy(() => import('./Login.jsx'));
 const VendorApp = lazy(() => import('./VendorApp.jsx'));
 const Landing = lazy(() => import('./Landing.jsx'));
+const RideByCode = lazy(() => import('./RideByCode.jsx'));
 const Customers = lazy(() => import('./Customers.jsx'));
 const Deliveries = lazy(() => import('./Deliveries.jsx'));
 const Profile = lazy(() => import('./Profile.jsx'));
@@ -38,7 +39,7 @@ export default function App() {
   useLayoutEffect(() => wear(user?.role), [user?.role]);
   const [page, setPage] = useState(null);
   const [focus, setFocus] = useState(null); // trip to show on the map, from the schedule
-  const [door, setDoor] = useState(isApp || linkedCode() ? 'login' : null); // the installed app has no use for the public page
+  const [door, setDoor] = useState(window.location.hash === '#ride' ? 'ride' : isApp || linkedCode() ? 'login' : null); // the installed app has no use for the public page
   const [link, setLink] = useState(!!auth.link); // opened from an email
   const [trial, setTrial] = useState(false); // came to start an organization, not to join one
   const [open, setOpen] = useState(() => !isPhone());
@@ -85,8 +86,9 @@ export default function App() {
     return <FromEmail onLogin={(s) => { leave(); enter(s); }} onCancel={() => { leave(); setDoor('login'); }} />;
   }
   if (!user) {
-    if (!door) return <Suspense fallback={null}><Landing onLogin={() => { setTrial(false); setDoor('login'); }} onStart={() => { setTrial(true); setDoor('register'); }} /></Suspense>;
-    return <Suspense fallback={null}><Login first={door} trial={trial} onBack={isApp ? null : () => setDoor(null)} onLogin={enter} /></Suspense>;
+    if (door === 'ride') return <Suspense fallback={null}><RideByCode onBack={() => { window.history.replaceState(null, '', window.location.pathname); setDoor(isApp ? 'login' : null); }} /></Suspense>;
+    if (!door) return <Suspense fallback={null}><Landing onRide={() => setDoor('ride')} onLogin={() => { setTrial(false); setDoor('login'); }} onStart={() => { setTrial(true); setDoor('register'); }} /></Suspense>;
+    return <Suspense fallback={null}><Login onRide={() => setDoor('ride')} first={door} trial={trial} onBack={isApp ? null : () => setDoor(null)} onLogin={enter} /></Suspense>;
   }
   const logout = async () => { await forgetPhone(); auth.logout(); setUser(null); setDoor('login'); setTrial(false); if (window.location.hash) window.history.replaceState(null, '', window.location.pathname); };
   if (user.role === 'superadmin') return <Suspense fallback={<p className="muted page">Loading…</p>}><Customers user={user} onLogout={logout} /></Suspense>;

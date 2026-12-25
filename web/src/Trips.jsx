@@ -17,6 +17,7 @@ import { iconOf, isPriority } from './busIcons.js';
 import { useLiveBuses, useLiveSteady } from './useLiveBuses.jsx';
 import { usePlace } from './place.jsx';
 import { To } from './links.jsx';
+import RideCode from './RideCode.jsx';
 import { InstantTrip, InstantList } from './Instant.jsx';
 import { useGet } from './useGet.js';
 import { ChangeTrip, MoveTrip, Checks, choice } from './TripChange.jsx';
@@ -117,7 +118,7 @@ export default function Trips({ types, onSeats, onNewRoute, focus, form, prefill
               { key: 'next', label: 'Next stop', value: (b) => b.etas?.[0]?.name ?? null, cell: (b) => (b.etas?.[0] ? <>{b.etas[0].name} <span className="muted small">{fmtEta(b.etas[0].seconds)}</span></> : '—') },
               { key: 'end', label: 'Arrives', value: (b) => b.trip.arrival ?? b.trip.expectedEnd, cell: (b) => { const at = b.trip.arrival ?? b.trip.expectedEnd; return at ? fmtTime(at) : <span className="muted">Not known</span>; } },
               { key: 'status', label: 'Status', wide: true, value: tripStatus, cell: (b) => <span className="pills"><span className={`pill ${tripTone(b)}`}>{tripStatus(b)}</span><StatusPill bus={b} /></span> },
-              { key: 'x', label: '', cell: (b) => <span className="row"><button className="ghost small" onClick={() => setDialog({ kind: 'tell', bus: b })}>Message</button>{!b.trip.instant && <button className="ghost small" onClick={() => setDialog({ kind: 'change', bus: b })}>Change</button>}{(b.trip.seats || b.trip.load) && <button className="ghost small" onClick={() => setDialog({ kind: 'move', bus: b })}>Move</button>}<button className="danger small" onClick={() => setEnding(b)}>End</button></span> },
+              { key: 'x', label: '', cell: (b) => <span className="row"><button className="ghost small" onClick={() => setDialog({ kind: 'tell', bus: b })}>Message</button>{!b.trip.instant && <button className="ghost small" onClick={() => setDialog({ kind: 'change', bus: b })}>Change</button>}{(b.trip.seats || b.trip.load) && <button className="ghost small" onClick={() => setDialog({ kind: 'move', bus: b })}>Move</button>}<RideCode tripId={b.trip.id} canSwitch /><button className="danger small" onClick={() => setEnding(b)}>End</button></span> },
             ]} />
           {instant.error && <div className="error" role="alert">{instant.error}</div>}
           {links.length > 0 && <InstantList rows={links} reload={instant.reload} onError={setError} />}

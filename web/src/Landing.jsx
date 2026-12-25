@@ -11,7 +11,7 @@ const STEPS = [
 ];
 
 /** What a visitor sees first. onStart: they want to try it. */
-export default function Landing({ onLogin, onStart }) {
+export default function Landing({ onLogin, onStart, onRide }) {
   const [plan, setPlan] = useState(null); // the price list of the server; without it the page says no price
   useEffect(() => { api('/config').then((c) => c.plans && setPlan(c)).catch(() => {}); }, []);
   return (
@@ -21,7 +21,7 @@ export default function Landing({ onLogin, onStart }) {
         <div>
           <h1>Everyone sees where the office bus is</h1>
           <p>The driver's phone sends the location. No tracker to buy and no wiring. Works for companies, academies and schools.</p>
-          <div className="cta"><button className="go" onClick={onStart}>{plan ? `Try free for ${plan.trialDays} days` : 'Try it free'}</button>{plan && <span>{W.then(plan.plans)}</span>}</div>
+          <div className="cta"><button className="go" onClick={onStart}>{plan ? `Try free for ${plan.trialDays} days` : 'Try it free'}</button>{plan && <span>{W.then(plan.plans)}</span>}<button className="link" onClick={onRide}>I have a ride code</button></div>
         </div>
         <figure aria-label="Example of what a rider sees">
           <strong>Your bus, Uttara route</strong><b>6 min</b><span>until Khilkhet stop. Leave your house now.</span>

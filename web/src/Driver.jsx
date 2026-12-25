@@ -23,6 +23,7 @@ import DriverNext from './DriverNext.jsx';
 import DriverDuty from './DriverDuty.jsx';
 import Tester from './Tester.jsx';
 import { tester, useTester } from './tester.js';
+import RideCode from './RideCode.jsx';
 
 const BusMap = lazy(() => import('./BusMap.jsx')); // big, and a trip can start without it
 const EVERY_MS = 2000;  // one position in this time is enough for a smooth map
@@ -376,6 +377,7 @@ export default function Driver({ focus, covered }) {
             {end && <div><span>{shown === 'people' && next ? next.name : t.left}</span><strong>{shown === 'people' && next ? (minutes == null ? distanceIn(lang, next.meters) : minutes < 1 ? t.nearly : `${n(minutes)} ${t.minutes}`) : distanceIn(lang, end.meters)}</strong></div>}
             {trip.arrival && <div><span>{t.arrives}</span><strong>{clockIn(lang, trip.arrival)}</strong></div>}
           </div>}
+          {trip && <RideCode tripId={trip.id} lang={lang} className="go-button plain" />}
           {trip && sharing && ahead.length > 1 && <SkipStop key={next.stopId} t={t} stop={next} after={ahead[1]} onSkip={() => skipStop(next.stopId)} />}
           {trip && sharing && <div className="go-tells" role="group">
             {tell('jam', '🚦', mine.report?.kind === 'jam', () => report('jam'))}

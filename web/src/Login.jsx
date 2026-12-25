@@ -3,7 +3,7 @@ import { auth } from './api.js';
 import { PRODUCT, MOTTO } from './brand.js';
 
 /** `trial`: they came to start an organization; joining one is offered after the account too. */
-export default function Login({ onLogin, first = 'login', trial, onBack }) {
+export default function Login({ onLogin, first = 'login', trial, onBack, onRide }) {
   const [mode, setMode] = useState(first);
   const [f, setF] = useState({ name: '', email: '', password: '' });
   const [err, setErr] = useState('');
@@ -40,6 +40,7 @@ export default function Login({ onLogin, first = 'login', trial, onBack }) {
           {mode === 'login' ? 'New here? Create an account' : mode === 'forgot' ? 'Back to login' : 'Have an account? Login'}
         </button>
         {mode === 'login' && canReset && <button type="button" className="link" onClick={() => go('forgot')}>Forgot your password?</button>}
+        {mode === 'login' && <button type="button" className="link" onClick={onRide}>I have a ride code</button>}
         {onBack && <button type="button" className="link" onClick={onBack}>What is {PRODUCT}?</button>}
       </form>
     </div>
