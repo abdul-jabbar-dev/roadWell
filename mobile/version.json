@@ -1,5 +1,14 @@
 {
-  "rider": { "version": "1.0.3", "code": 4 },
-  "driver": { "version": "1.0.4", "code": 5 },
-  "admin": { "version": "1.0.0", "code": 1 }
+ "rider": {
+  "version": "1.0.4",
+  "code": 5
+ },
+ "driver": {
+  "version": "1.0.5",
+  "code": 6
+ },
+ "admin": {
+  "version": "1.0.1",
+  "code": 2
+ }
 }
