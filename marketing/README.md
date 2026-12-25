@@ -46,16 +46,16 @@ The forms have a hidden field against simple bots and no rate limit. Add one at 
 
 | Page | Searches |
 |---|---|
-| `/` | bus tracking software, bus tracking without GPS device |
+| `/` | transport management for companies in Bangladesh |
 | `/bn` | বাস ট্র্যাকিং সফটওয়্যার, জিপিএস ছাড়া বাস ট্র্যাকিং |
-| `/solutions` | employee bus tracking, school bus tracking app, university bus tracking system, shuttle tracking software |
+| `/services/…` | live fleet tracking, staff transport, trip scheduling, vendor management, parcel tracking |
+| `/solutions/…` | late staff bus, fuel cost control, goods missing, transport vendor bill |
+| `/industries/…` | employee transport, garment worker bus, school bus management, university bus, logistics tracking |
 | `/features` | transport management system, bus driver app, bus SOS, seat booking |
 | `/pricing` | bus tracking software price in Bangladesh |
 | `/blog/gps-tracker-vs-phone-tracking` | bus GPS tracker, GPS tracker or phone |
 | `/blog/staff-bus-timetable-before-the-shift` | staff bus timetable, employee transport planning |
 | `/blog/questions-before-school-bus-tracking` | school bus tracking app, how to choose |
-
-One page serves four audiences on purpose, to keep the site small. If one of them becomes important, give it its own page: that ranks better than a part of a page.
 
 Chosen from the pages that rank today. Search volumes were not measured.
 
