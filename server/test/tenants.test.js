@@ -142,6 +142,12 @@ test('live positions, waiting riders and riders are heard only inside the organi
   a.s.close(); b.s.close();
 });
 
+test('the ride code of a trip belongs to its organization', async () => {
+  assert.equal((await call('GET', `/trips/${A.trip}/code`, T.adminB)).status, 404);
+  assert.equal((await call('PUT', `/trips/${A.trip}/code`, T.adminB, { on: false })).status, 404);
+  assert.equal((await call('GET', `/trips/${A.trip}/code`, T.driverB)).status, 404);
+});
+
 test('a rider standing next to another organization\'s bus is not counted on it', async () => {
   await call('POST', '/driver/location', T.driverB, { lat: 22.39, lng: 91.78, accuracy: 5 });
   const r = await call('POST', '/here', T.riderA, { lat: 22.39, lng: 91.78, waiting: false });

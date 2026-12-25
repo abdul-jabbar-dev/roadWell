@@ -721,3 +721,14 @@ ALTER TABLE payments ADD COLUMN IF NOT EXISTS lines TEXT;                 -- the
 ALTER TABLE buses ADD COLUMN IF NOT EXISTS off_at BIGINT;                 -- deactivated: only its history is left
 ALTER TABLE organizations ADD COLUMN IF NOT EXISTS slots_used BIGINT NOT NULL DEFAULT 0; -- the most places for vehicles that were ever taken
 ALTER TABLE organizations ADD COLUMN IF NOT EXISTS swapped_at BIGINT;     -- when a vehicle last took the place of another
+
+-- The 6-digit code of a running trip, see ridecode.js.
+CREATE TABLE IF NOT EXISTS ride_codes (
+  trip_id INTEGER PRIMARY KEY REFERENCES dispatches(id) ON DELETE CASCADE,
+  org_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  code TEXT NOT NULL,
+  off INTEGER NOT NULL DEFAULT 0,
+  created_at BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_ride_codes_code ON ride_codes(code);
+ALTER TABLE ride_codes ENABLE ROW LEVEL SECURITY;

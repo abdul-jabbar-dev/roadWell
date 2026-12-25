@@ -604,3 +604,13 @@ CREATE INDEX IF NOT EXISTS idx_push_subs_user ON push_subs(user_id);
 CREATE INDEX IF NOT EXISTS idx_push_subs_stop ON push_subs(stop_id) WHERE stop_id IS NOT NULL;
 CREATE TABLE IF NOT EXISTS push_keys (id INTEGER PRIMARY KEY CHECK (id = 1), public_key TEXT NOT NULL, private_key TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS reminders_sent (key TEXT PRIMARY KEY, at INTEGER NOT NULL);
+
+-- The 6-digit code of a running trip, see ridecode.js.
+CREATE TABLE IF NOT EXISTS ride_codes (
+  trip_id INTEGER PRIMARY KEY REFERENCES dispatches(id) ON DELETE CASCADE,
+  org_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  code TEXT NOT NULL,
+  off INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_ride_codes_code ON ride_codes(code);

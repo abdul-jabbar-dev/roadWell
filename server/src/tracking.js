@@ -649,6 +649,9 @@ function viewsOf(list) {
   return list.map((bus) => view(bus, lastFix.get(bus.id) || null, now));
 }
 
+/** One bus as the maps get it, and the stops its trip goes through. For the server: the caller decides who may see it. */
+export const viewOfBus = (busId) => viewsOf(buses.filter((b) => b.id === busId))[0];
+export const stopsOfBus = (busId) => stopsOf(buses.find((b) => b.id === busId));
 export const lastSeen = (busId) => lastFix.get(busId)?.ts ?? 0;
 export const statusTime = (busId) => buses.find((b) => b.id === busId)?.status_at ?? 0;
 export const tripOfDriver = (userId) => [...active.values()].find((d) => d.driver_id === userId);

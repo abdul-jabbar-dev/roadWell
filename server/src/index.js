@@ -31,6 +31,7 @@ import { sightApi } from './sight-api.js';
 import { loadSight } from './sight.js';
 import { placesApi } from './places.js';
 import { instantApi, guestApi, endForgotten } from './instant.js';
+import { rideApi } from './ridecode.js';
 import { contactApi, greet, tellOffice, lookForSilence, SWEEP_MS } from './contact.js';
 import { keepLive, live, sync, MAX_ITEMS } from './sync.js';
 import { forgetActivity } from './activity.js';
@@ -121,6 +122,7 @@ app.use('/api/guest', guestApi); // the only thing an instant link opens
 app.use('/api', placesApi);
 app.use('/api', instantApi);
 app.use('/api', contactApi);
+app.use('/api', rideApi);
 app.use('/api', api);
 app.use('/api', (err, req, res, _next) => {
   addLog({ source: 'api', level: 'error', message: err.message, detail: err.stack ?? '', route: `${req.method} ${req.originalUrl}` });
