@@ -55,7 +55,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/out"
           for channel in production development; do
             ROUTEWELL_CHANNEL=$channel npx expo prebuild --platform android --clean --no-install
-            (cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a --console=plain)
+            # Once a plugin could not be downloaded for a moment, and the whole build was lost. What is done already is not done again.
+            apk() { (cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a --console=plain); }
+            apk || { sleep 30; apk; } || { sleep 90; apk; }
             [ $channel = development ] && dev=-Dev || dev=
             cp android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/out/Routewell-${EXPO_PUBLIC_APP^}$dev-$V.apk"
           done
