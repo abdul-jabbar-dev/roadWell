@@ -90,7 +90,7 @@ export default function Features() {
         </section>
       ))}
 
-      <section className="section tint" id="apps">
+      <section className="section white" id="apps">
         <div className="wrap">
           <h2>The three apps</h2>
           <p className="intro">For Android. On an iPhone or a computer, <a href={LOGIN_URL}>open Routewell in the browser</a>.</p>

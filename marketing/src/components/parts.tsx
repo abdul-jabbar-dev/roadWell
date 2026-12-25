@@ -1,10 +1,15 @@
 /** Small pieces that several pages share. All of them are plain HTML from the server. */
+import Image, { type StaticImageData } from 'next/image';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import type { Qa } from '@/content/faq';
 import { BASE_BUSES, BASE_PRICE, BRANCHES, EXTRA_BUS, GRACE_DAYS, OFFER, REGULAR, taka, TRIAL_DAYS } from '@/lib/pricing';
 import { breadcrumb } from '@/lib/schema';
 import { DEMO_URL, START_LABEL, START_URL, whatsappUrl } from '@/lib/site';
+import adminWide from '@/images/admin-rail-desktop.webp';
+import adminToday from '@/images/admin-today-phone.webp';
+import driverLive from '@/images/driverphone-live-phone.webp';
+import { City } from './City';
 import { JsonLd } from './JsonLd';
 
 export function Faq({ items, title = 'Questions people ask first' }: { items: Qa[]; title?: string }) {
@@ -48,12 +53,13 @@ export function PageHead({ h1, lead, trail, children }: { h1: string; lead: stri
   const parents = trail.slice(0, -1);
   return (
     <div className="page-head">
-      <div className="wrap">
+      <City view={`at-head at-${trail[0]!.path.split('/')[1]}`} first />
+      <div className="wrap"><div className="panel">
         {parents.length > 0 && <nav className="crumbs" aria-label="Breadcrumb">{parents.map((t) => <Link key={t.path} href={t.path}>{t.name}</Link>)}</nav>}
         <h1>{h1}</h1>
         <p className="lead">{lead}</p>
         {children}
-      </div>
+      </div></div>
       <JsonLd graph={[breadcrumb(trail)]} />
     </div>
   );
@@ -71,15 +77,46 @@ export function DemoButtons() {
 
 export function Closing({ title = 'Put your first bus on the map' }: { title?: string }) {
   return (
+    <CloseBand title={title} text={`${TRIAL_DAYS} days free with ${BASE_BUSES} buses and ${BRANCHES} branches. No payment details needed.`}><StartButton /><DemoButtons /></CloseBand>
+  );
+}
+
+/** The end of a page: the same city at night. It runs into the footer. */
+export function CloseBand({ title, text, children }: { title: string; text: string; children: ReactNode }) {
+  return (
     <section className="closing">
-      <div className="wrap">
-        <h2>{title}</h2>
-        <p>{TRIAL_DAYS} days free with {BASE_BUSES} buses and {BRANCHES} branches. No payment details needed.</p>
-        <div className="cta"><StartButton /><DemoButtons /></div>
-      </div>
+      <City view="at-close" dark />
+      <div className="wrap"><h2>{title}</h2><p>{text}</p><div className="cta">{children}</div></div>
     </section>
   );
 }
+
+type Shot = { name: string; text: string; alt: string; href?: string };
+const Figure = ({ shot, src, className, sizes }: { shot: Shot; src: StaticImageData; className: string; sizes: string }) => (
+  <figure className={className}>
+    <div className="screen"><Image src={src} alt={shot.alt} sizes={sizes} /></div>
+    <figcaption className="panel"><strong>{shot.href ? <Link href={shot.href}>{shot.name}</Link> : shot.name}</strong>{shot.text}</figcaption>
+  </figure>
+);
+
+/** Real screens of the driver, the office and the manager, one over the other. */
+export function Stage({ office, driver, manager }: Record<'office' | 'driver' | 'manager', Shot>) {
+  return (
+    <div className="stage">
+      <Figure shot={office} src={adminWide} className="desk-shot" sizes="(min-width: 1360px) 1130px, 86vw" />
+      <Figure shot={driver} src={driverLive} className="phone-shot one" sizes="270px" />
+      <Figure shot={manager} src={adminToday} className="phone-shot two" sizes="250px" />
+    </div>
+  );
+}
+
+/** The price over the city at night. */
+export const PriceBand = ({ children }: { children: ReactNode }) => (
+  <section className="price-band" id="price">
+    <City view="at-price" dark />
+    <div className="wrap"><div className="panel">{children}</div></div>
+  </section>
+);
 
 /** One sentence about the launch offer, or nothing when there is none. */
 export const OFFER_LINE = OFFER && `Launch offer for early customers${OFFER.until ? `, ${OFFER.until.en}` : ''}. The regular price is ${taka(REGULAR.base)} a month and ${taka(REGULAR.extraBus)} for each extra bus.`;

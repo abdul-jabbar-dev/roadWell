@@ -9,6 +9,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "npx wrangler@4 pages dev out",
+    "city": "node scripts/city.ts",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "node --test \"src/**/*.test.ts\""
   },

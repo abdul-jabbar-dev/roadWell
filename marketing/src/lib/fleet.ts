@@ -1,13 +1,14 @@
+import { along, type Place, roadOf, type XY } from './city.ts';
+
 /**
  * The pretend morning of an office with four buses. All sums, no DOM.
  * The clock stops while something waits for the visitor, who plays the office.
  */
-export type XY = readonly [number, number];
 
-/** Rough places on a map of 640 x 430. Not to scale. */
+/** Corners of the city grid, see city.ts. The Mirpur bus takes the road of the hero. */
 const P = {
-  office: [66, 96], hemayetpur: [150, 196], gabtoli: [262, 226], mirpur: [330, 132], ashulia: [236, 60], uttara: [452, 58],
-  dhanmondi: [356, 288], motijheel: [486, 316], narayanganj: [574, 392],
+  office: [1230, 850], hemayetpur: [1230, 650], gabtoli: [930, 650], technical: [930, 390], mirpur: [1230, 130],
+  uttara: [1590, 130], ashulia: [1590, 850], dhanmondi: [560, 650], motijheel: [560, 130], narayanganj: [300, 390],
 } satisfies Record<string, XY>;
 
 export type TripId = 'mirpur' | 'uttara' | 'motijheel' | 'narayanganj';
@@ -19,12 +20,13 @@ type Trip = {
   noDriver?: boolean;
 };
 export const TRIPS: readonly Trip[] = [
-  { id: 'narayanganj', road: [P.narayanganj, P.motijheel, P.dhanmondi, P.gabtoli, P.hemayetpur, P.office], leaves: 418, minutes: 57, noDriver: true },
+  { id: 'narayanganj', road: [P.narayanganj, [560, 390], P.dhanmondi, P.gabtoli, P.hemayetpur, P.office], leaves: 418, minutes: 57, noDriver: true },
   { id: 'motijheel', road: [P.motijheel, P.dhanmondi, P.gabtoli, P.hemayetpur, P.office], leaves: 420, minutes: 50, breaks: { after: 22, minutes: 8 } },
   { id: 'uttara', road: [P.uttara, P.ashulia, P.office], leaves: 420, minutes: 48, jam: { after: 18, minutes: 8 } },
-  { id: 'mirpur', road: [P.mirpur, P.gabtoli, P.hemayetpur, P.office], leaves: 425, minutes: 45 },
+  { id: 'mirpur', road: [P.mirpur, [1230, 390], P.technical, P.gabtoli, P.hemayetpur, P.office], leaves: 425, minutes: 45 },
 ];
-export const OFFICE: XY = P.office;
+export const ROADS = TRIPS.map((t) => roadOf(t.road));
+export const OFFICE = along(ROADS[0]!, 1);
 export const OPENS = 415; // 6:55
 export const SHIFT = 480; // 8:00
 
@@ -89,16 +91,4 @@ export function arrivesAt(m: Morning, i: number): number | null {
   return !r.driver || r.fix === 'needed' ? null : t.leaves + t.minutes + r.lost;
 }
 
-export function placeOf(m: Morning, i: number): XY {
-  const { road, minutes } = TRIPS[i]!;
-  const legs = road.slice(1).map((b, n) => Math.hypot(b[0] - road[n]![0], b[1] - road[n]![1]));
-  let left = (m.rides[i]!.done / minutes) * legs.reduce((a, b) => a + b, 0);
-  for (const [n, leg] of legs.entries()) {
-    if (left <= leg) {
-      const a = road[n]!, b = road[n + 1]!, part = left / leg;
-      return [a[0] + (b[0] - a[0]) * part, a[1] + (b[1] - a[1]) * part];
-    }
-    left -= leg;
-  }
-  return road.at(-1)!;
-}
+export const placeOf = (m: Morning, i: number): Place => along(ROADS[i]!, m.rides[i]!.done / TRIPS[i]!.minutes);

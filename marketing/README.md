@@ -61,9 +61,12 @@ Chosen from the pages that rank today. Search volumes were not measured.
 
 - Text: `src/content/` (audiences, apps, questions, blog posts) and the pages in `src/app/`
 - Price, trial, included buses and branches: `src/lib/pricing.ts`
-- The trip in the hero: `src/lib/trip.ts` (sums), `src/components/HeroDemo.tsx` (screens), `heroWords.ts` (words)
+- The city behind everything: `src/lib/city.ts` (streets, route, arrival time). `npm run city` draws `src/images/city.svg` and `city-night.svg` from it; both are in git. It is a picture, not a map service
+- Which part of the city a page shows: the `.at-…` classes in `src/app/globals.css`
+- The first screen: `src/components/Hero.tsx`. How the map moves: `useSway.ts`. With a mouse it leans and can be dragged; on Android it follows the tilt; on an iPhone it stands still, because that would need a permission. It never listens to touch
+- What happens when a morning goes wrong: `INCIDENTS` in the two home pages, `src/components/Incidents.tsx`
 - The morning in the office: `src/lib/fleet.ts` (sums), `src/components/FleetDemo.tsx`, `fleetWords.ts`
 - Colours and layout: `src/app/globals.css`
 
 Claims come from the product's code and `docs/ARCHITECTURE.md`. Do not add numbers, customers or features that are not true yet.
-Fonts: Overpass and Anek Bangla, both under the SIL Open Font License (`src/fonts/`).
+Fonts: Onest and Anek Bangla, both under the SIL Open Font License (`src/fonts/`).

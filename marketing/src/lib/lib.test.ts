@@ -4,30 +4,35 @@ import { advance, arrivesAt, decide, isOver, MORNING, needsYou, OFFICE, placeOf,
 import { takeForm } from './form.ts';
 import { normalPhone, readDeletion, readLead } from './lead.ts';
 import { BASE_BUSES, BASE_PRICE, EXTRA_BUS, monthlyPrice, OFFER, REGULAR, taka } from './pricing.ts';
-import { clock, LENGTH, minutesUntil, MY_STOP, nextStop, pointAt, STOPS, TRIP_MINUTES } from './trip.ts';
+import { advise, along, before, GAP, minutesLeft, MY_STOP, ROUTE, STOPS, warp } from './city.ts';
+import { clock } from './clock.ts';
 
-test('the road has no gaps: a small step on it is a small step on the page', () => {
-  for (let d = 0; d < LENGTH; d += 1) {
-    const a = pointAt(d), b = pointAt(d + 1);
-    assert.ok(Math.hypot(a.x - b.x, a.y - b.y) <= 1.001, `jump at ${d}`);
+test('the road has no gaps: a small step on it is a small step on the map', () => {
+  for (let t = 0; t < 1; t += 0.001) {
+    const a = along(ROUTE, t), b = along(ROUTE, t + 0.001);
+    assert.ok(Math.hypot(a.x - b.x, a.y - b.y) < 6, `jump at ${t}`);
   }
-  assert.deepEqual([pointAt(0).x, pointAt(0).y], [170, 412]);
-  assert.ok(Math.abs(pointAt(LENGTH).x - 356) < 1e-6 && Math.abs(pointAt(LENGTH).y - 412) < 1e-6);
+  assert.deepEqual([along(ROUTE, 0).x, along(ROUTE, 0).y], [...ROUTE.points[0]!]);
+  const end = along(ROUTE, 1), last = ROUTE.points.at(-1)!;
+  assert.ok(Math.hypot(end.x - last[0], end.y - last[1]) < 1e-6);
 });
 
-test('stops are in the order of the road', () => {
+test('stops are in the order of the road, and lie on it', () => {
   const at = STOPS.map((s) => s.at);
   assert.deepEqual(at, [...at].sort((a, b) => a - b));
+  const p = along(ROUTE, MY_STOP), q = warp([930, 650]);
+  assert.ok(Math.hypot(p.x - q[0], p.y - q[1]) < 1e-6);
 });
 
-test('arrival counts down, adds a jam, and ends when the bus has passed', () => {
-  const start = minutesUntil(MY_STOP, 0)!;
-  assert.ok(start > 0 && start < TRIP_MINUTES);
-  assert.equal(minutesUntil(MY_STOP, 0, 6), start + 6);
-  assert.ok(minutesUntil(MY_STOP, 200)! < start);
-  assert.equal(minutesUntil(MY_STOP, LENGTH), null);
-  assert.equal(nextStop(0), 1);
-  assert.equal(nextStop(LENGTH), STOPS.length - 1);
+test('the minutes count down to the stop, then start again with the next bus', () => {
+  assert.equal(minutesLeft(before(6)), 6);
+  assert.equal(minutesLeft(MY_STOP), 0);
+  assert.equal(minutesLeft(MY_STOP + 0.01), 19);
+  assert.equal(minutesLeft(MY_STOP + GAP), 0);
+  let last = 19;
+  for (let t = MY_STOP + 0.01; t < MY_STOP + GAP; t += 0.002) { const left = minutesLeft(t); assert.ok(left <= last && left >= 0, String(t)); last = left; }
+  assert.deepEqual(advise(12), { say: 'wait', inMinutes: 6 });
+  assert.deepEqual([6, 4, 3, 1, 0].map((n) => advise(n).say), ['go', 'go', 'close', 'close', 'here']);
 });
 
 test('clock', () => {
@@ -61,8 +66,9 @@ test('the morning waits for the office twice, and all buses come before the shif
   assert.ok(isOver(m));
   TRIPS.forEach((t, i) => {
     assert.ok(arrivesAt(m, i)! <= SHIFT, t.id);
-    assert.deepEqual(placeOf(m, i).map(Math.round), [...OFFICE], t.id);
-    assert.deepEqual([...placeOf(MORNING, i)], [...t.road[0]!], t.id);
+    const end = placeOf(m, i), start = placeOf(MORNING, i), first = warp(t.road[0]!);
+    assert.ok(Math.hypot(end.x - OFFICE.x, end.y - OFFICE.y) < 1e-6, t.id);
+    assert.ok(Math.hypot(start.x - first[0], start.y - first[1]) < 1e-6, t.id);
   });
 });
 
@@ -70,7 +76,7 @@ test('buses never jump on the map', () => {
   let m = decide(MORNING, needsYou(MORNING));
   for (let n = 0; n < 400 && !isOver(m); n++) {
     const next = advance(needsYou(m) < 0 ? m : decide(m, needsYou(m)), 0.25);
-    TRIPS.forEach((t, i) => { const a = placeOf(m, i), b = placeOf(next, i); assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1]) < 5, t.id); });
+    TRIPS.forEach((t, i) => { const a = placeOf(m, i), b = placeOf(next, i); assert.ok(Math.hypot(a.x - b.x, a.y - b.y) < 12, t.id); });
     m = next;
   }
   assert.ok(isOver(m));

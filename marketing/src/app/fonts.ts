@@ -1,10 +1,10 @@
 import localFont from 'next/font/local';
 
-/** Overpass comes from the letters on road signs, and the product uses it too. */
-export const overpass = localFont({
-  src: '../fonts/overpass.woff2',
+/** Onest, for all Latin text. */
+export const onest = localFont({
+  src: '../fonts/onest.woff2',
   weight: '100 900',
-  variable: '--font-overpass',
+  variable: '--font-onest',
   display: 'swap',
 });
 

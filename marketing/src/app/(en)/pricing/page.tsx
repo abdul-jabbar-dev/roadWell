@@ -47,7 +47,7 @@ export default function Pricing() {
           </article>
         </div>
       </section>
-      <section className="section tint">
+      <section className="section white">
         <div className="wrap split even">
           <div><h2>Work out your month</h2><p>Move the slider to the number of buses you run.</p><PriceCalc /></div>
           <Answers rows={PRICE_FACTS} />

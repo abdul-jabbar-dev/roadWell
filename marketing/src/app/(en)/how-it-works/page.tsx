@@ -54,7 +54,7 @@ export default function HowItWorks() {
         <Road stops={SETUP} />
       </section>
 
-      <section className="section tint">
+      <section className="section white">
         <div className="wrap split">
           <div className="stay">
             <h2>Every working day</h2>

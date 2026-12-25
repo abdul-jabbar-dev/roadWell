@@ -23,7 +23,7 @@ export function Header({ bn = false }: { bn?: boolean }) {
   const other = bn ? { href: '/', text: 'English', lang: 'en' } : { href: '/bn', text: 'বাংলা', lang: 'bn' };
   return (
     <header className="top">
-      <div className="wrap">
+      <div className="bar panel">
         <Link href={bn ? '/bn' : '/'} className="brand"><Mark />{NAME}</Link>
         <nav className="links" aria-label={bn ? 'প্রধান মেনু' : 'Main'}>
           {links.map((l) => <Link key={l.href} href={l.href}>{l.text}</Link>)}

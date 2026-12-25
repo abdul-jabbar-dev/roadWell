@@ -1,5 +1,5 @@
 import type { Status, TripId } from '@/lib/fleet';
-import { clock } from '@/lib/trip';
+import { clock } from '@/lib/clock';
 
 const digits = (s: string | number) => String(s).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[Number(d)]!);
 

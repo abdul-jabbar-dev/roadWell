@@ -20,7 +20,7 @@ export default function Solutions() {
         <nav className="jump" aria-label="On this page">{SOLUTIONS.map((s) => <a key={s.id} href={`#${s.id}`}>{s.name}</a>)}</nav>
       </PageHead>
       {SOLUTIONS.map((s, i) => (
-        <section className={`section ${i % 2 ? 'tint' : ''}`} id={s.id} key={s.id}>
+        <section className={`section ${i % 2 ? 'white' : ''}`} id={s.id} key={s.id}>
           <div className="wrap split">
             <div className="stay"><h2>{s.heading}</h2><p>{s.lead}</p></div>
             <Answers rows={s.needs} />
