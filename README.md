@@ -5,6 +5,7 @@ Live bus tracking for many organizations. *No hardware. No hassle. Low cost.*
 - `server/`: Node.js API and live positions
 - `web/`: web app for riders, drivers, admins and us
 - `mobile/`: the driver app and the rider app for Android (see `mobile/README.md`)
+- `marketing/`: the public website that sells Routewell, in Next.js (see `marketing/README.md`)
 - `docs/ARCHITECTURE.md`: how it works and why
 
 ## Try it
