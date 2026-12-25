@@ -355,6 +355,7 @@ const SHARE_MS = 55_000;
 /**
  * Where a running trip goes, and how much of it is driven, 0 to 1: from the furthest place its positions reached on the road
  * that is known already, or by the timetable when that says nothing. Null: neither is known. Worked out once a minute.
+ * `passed`: { stop id: when }, without those where nobody knows when.
  */
 export function howFar(busId, now = Date.now()) {
   const d = active.get(busId);
@@ -368,7 +369,8 @@ export function howFar(busId, now = Date.now()) {
     known = { at: now, begun, share: share == null ? null : Math.round(100 * Math.min(0.99, Math.max(0, share))) / 100 }; // whole only when it is over
     shares.set(d.id, known);
   }
-  return { ...ends, share: known.share };
+  const trip = begun ? trips.get(busId) : null;
+  return { ...ends, share: known.share, passed: Object.fromEntries([...(trip?.passed ?? [])].filter(([id]) => !trip.unsure?.has(id))) };
 }
 
 /** Finish the bus's started trip. `by`: arrived, driver, admin, silent (nothing heard any more) or idle (never began). Returns the view to broadcast. */
@@ -465,6 +467,7 @@ function track(bus, fix, previousTs) {
   for (const { stop, ts, behind } of advanceTrip(trip, stops, fix, along)) {
     if (Date.now() - ts < 120_000) served(stop.id, mine?.id); // not for one that only arrives now from an offline phone
     if (behind) { // it is over, but when exactly nobody knows: that is no measure for the delay or for other days
+      (trip.unsure ??= new Set()).add(stop.id);
       background(run('INSERT INTO stop_log (org_id, bus_id, started, stop_name, seq, ts, delay_sec) VALUES (?, ?, ?, ?, ?, ?, ?)', bus.org_id, bus.id, trip.start, stop.name, stop.seq, ts, null));
       continue;
     }

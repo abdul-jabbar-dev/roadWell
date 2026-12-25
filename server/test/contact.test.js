@@ -362,4 +362,9 @@ test('the list of trips: who calls for help comes first, then who drives; how fa
   await send(5, 23.8, Date.now());
   const half = of(await list(), 5);
   assert.ok(Math.abs(half.share - 0.5) < 0.02, `halfway: ${half.share}`);
+  assert.deepEqual(start.trips[0].passed, {}, 'nothing passed before it begins');
+  assert.deepEqual(half.passed, {}, 'it joined halfway: nobody knows when it was at the first stop');
+  await send(7, 23.897, Date.now());
+  const [left] = Object.values(of(await list(), 7).passed);
+  assert.ok(Date.now() - left < 60_000, `when it left its first stop: ${left}`);
 });

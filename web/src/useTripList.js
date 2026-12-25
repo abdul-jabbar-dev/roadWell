@@ -14,7 +14,7 @@ export function useTripList(closed, week, onError) {
   const { list, board } = useLiveBuses(), { id } = usePlace();
   const [got, setGot] = useState({ trips: [], closed: [], counts: null });
   const [again, setAgain] = useState(0);
-  const now = list.filter((b) => b.trip).map((b) => [b.trip.id, b.sos, b.status, b.waiting, b.paused, isLost(b), !!b.report].join(':')).join();
+  const now = list.filter((b) => b.trip).map((b) => [b.trip.id, b.sos, b.status, b.waiting, b.paused, isLost(b), !!b.report, b.passed?.length].join(':')).join();
   useEffect(() => {
     if (!board) return undefined; // it comes again when a trip starts or ends
     let current = true;

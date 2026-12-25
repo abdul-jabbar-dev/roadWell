@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import { api, fmtEta, fmtTime, REPORTS } from './api.js';
+import { api, fmtTime, REPORTS } from './api.js';
 import { useLiveBuses } from './useLiveBuses.jsx';
 import { useGet } from './useGet.js';
 import { useOrg } from './brand.js';
 import { usePlace, BranchSelect } from './place.jsx';
-import Presence, { DriverActivity } from './Presence.jsx';
-import { alarm, StatusPill, tripStatus, tripTone, isLate, isLost, LINK } from './TripCard.jsx';
+import { DriverActivity } from './Presence.jsx';
+import { alarm, isLate, isLost, LINK } from './TripCard.jsx';
 import Icon from './icons.jsx';
 import Modal from './Modal.jsx';
 import ConfirmModal from './ConfirmModal.jsx';
@@ -13,7 +13,7 @@ import { useFiles, validity } from './media.jsx';
 import { GoodsModal, gapsOf } from './Goods.jsx';
 import { status } from './Dashboard.jsx';
 import { To } from './links.jsx';
-import Ring from './Ring.jsx';
+import TripRing, { doing, OverDetails, RunningDetails } from './TripRing.jsx';
 import { useTripList } from './useTripList.js';
 import TripBill from './TripBill.jsx';
 import { COST } from './Fleet.jsx';
@@ -199,23 +199,23 @@ export default function Today({ go, onTrip, onMap, onTell }) {
           </div>}
           {onRoad.length + before.length > 0 && <div className="live-list">
             {onRoad.map((b) => {
-              const stop = b.etas?.[0], spent = totals?.[b.trip.id], t = trips.of(b), stops = lineOf(b)?.stops;
+              const spent = totals?.[b.trip.id], t = trips.of(b), stops = lineOf(b)?.stops ?? [], now = doing(b, stops), next = now.at ?? b.etas?.[0];
+              const ends = <Ends from={t?.from ?? stops[0]?.name} to={t?.to ?? stops.at(-1)?.name} line={lineOf(b)?.name ?? b.trip.title} />;
               return (
                 <div className="live-row" key={b.busId} onClick={() => onMap(b)}>
-                  <Ring share={t?.share} ready={b.waiting} />
-                  <button className="live-open"><strong className={alarm(b)}><Ends from={t?.from ?? stops?.[0]?.name} to={t?.to ?? stops?.at(-1)?.name} line={lineOf(b)?.name ?? b.trip.title} /></strong><small><Presence bus={b} />{b.waiting ? ` · starts ${began(b.trip.startAt)}` : stop ? ` · next ${stop.name}` : ''}{b.trip.seats ? ` · ${b.trip.seats.free} seats free` : ''}{b.trip.load ? ` · ${b.trip.load.parcels - b.trip.load.delivered} to deliver` : ''}</small></button>
-                  <b className={t?.left != null ? undefined : 'none'}>{t?.left != null ? fmtEta(t.left) : '—'}</b>
-                  {isBroken(b) && !b.sos ? <StatusPill bus={b} /> : <span className={`pill ${tripTone(b)}`}>{tripStatus(b)}</span>}
+                  <TripRing kind={now.kind} label={now.label} share={t?.share} left={t?.left}><RunningDetails ends={ends} bus={b} stops={stops} trip={t} now={now} /></TripRing>
+                  <button className="live-open"><strong className={alarm(b)}>{ends}</strong><small>{b.trip.driverName}{b.waiting ? ` · starts ${began(b.trip.startAt)}` : next ? ` · ${now.at ? 'at' : 'next'} ${next.name}` : ''}{b.trip.seats ? ` · ${b.trip.seats.free} seats free` : ''}{b.trip.load ? ` · ${b.trip.load.parcels - b.trip.load.delivered} to deliver` : ''}</small></button>
+                  <span className={`pill ${now.tone}`}>{now.label}</span>
                   {spent != null && <button className="cost-tag" title="Costs of this trip" aria-label={`Costs of ${b.name}: ${taka(spent)}`} onClick={(e) => { e.stopPropagation(); setBill(b); }}>{taka(spent)}</button>}
                 </div>
               );
             })}
             {before.map((t) => {
-              const [tone, text] = status(t);
+              const arrived = t.endReason === 'arrived', [tone, text] = arrived ? ['done', 'Arrived'] : status(t), ends = <Ends from={t.from} to={t.to} line={t.routeName ?? t.title} />;
               return (
                 <div className="live-row over" key={`t${t.id}`}>
-                  <Ring over arrived={t.endReason === 'arrived'} />
-                  <To kind="trip" id={t.id} className="live-open"><strong><Ends from={t.from} to={t.to} line={t.routeName ?? t.title} /></strong><small>{began(t.startAt)} · {t.driverName}</small></To>
+                  <TripRing kind={arrived ? 'arrived' : 'over'} label={text}><OverDetails ends={ends} trip={t} label={text} /></TripRing>
+                  <To kind="trip" id={t.id} className="live-open"><strong>{ends}</strong><small>{began(t.startAt)} · {t.driverName}</small></To>
                   <span className={`pill ${tone}`}>{text}</span>
                 </div>
               );
