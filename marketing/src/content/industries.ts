@@ -1,0 +1,148 @@
+import { monthlyPrice, taka, takaBn } from '@/lib/pricing';
+import type { Figure } from './figures';
+import type { ScreenId } from './screens';
+
+export type Industry = { slug: string; name: string; teaser: string; h1: string; lead: string; seo: string; description: string; figures: Figure[]; needs: { need: string; answer: string }[]; screens: { id: ScreenId; text: string }[] };
+const fleet = (n: number, what = 'vehicles'): Figure => ({ value: taka(monthlyPrice(n)), label: `a month for ${n} ${what}, every feature included` });
+
+const fleetBn = (n: number): Figure => ({ value: takaBn(monthlyPrice(n)), label: `মাসে, ${n.toLocaleString('bn-BD')}টি গাড়ির জন্য, সব সুবিধাসহ` });
+
+const EN: Industry[] = [
+  { slug: 'corporate', name: 'Corporate offices and banks', teaser: 'Staff transport across head office and branches.',
+    h1: 'Staff transport for corporate offices and banks', lead: 'One standard for employee transport in every branch, with a clear view for administration and HR.',
+    seo: 'Employee Transport Management for Corporate Offices', description: 'Employee transport management for corporate offices and banks in Bangladesh: staff bus tracking, seat booking, branch control and cost reports.',
+    figures: [fleet(20), { value: '3', label: 'branches included in the plan' }, { value: '2 min', label: 'tolerance before a trip counts as late' }],
+    needs: [
+      { need: 'Several branches, one policy', answer: 'Each branch runs its own routes and staff. Head office sees and compares all of them.' },
+      { need: 'Employees who change teams or leave', answer: 'Access follows approval by your office and ends the moment you remove a person.' },
+      { need: 'Mixed owned and hired fleet', answer: 'Company cars, buses and rented microbuses appear on the same map and in the same reports.' },
+      { need: 'Transport as a budget line', answer: 'Cost per route, kilometre and passenger, exported for finance each month.' },
+    ],
+    screens: [{ id: 'today', text: 'The day at a glance for the administration team' }, { id: 'rider', text: 'What each employee sees' }] },
+  { slug: 'manufacturing', name: 'Garments and manufacturing', teaser: 'Shift transport for large workforces.',
+    h1: 'Shift transport for garments and manufacturing', lead: 'Bring every shift to the gate on time, and know in advance which line will be short of people.',
+    seo: 'Worker Bus and Shift Transport Management for Factories', description: 'Shift transport management for garment and manufacturing companies: worker bus arrival against shift start, vendor buses, occupancy and goods movement.',
+    figures: [fleet(40, 'buses'), { value: '0', label: 'charge per worker, however many travel' }, { value: '95%', label: 'default on-time target for vendors, set your own' }],
+    needs: [
+      { need: 'A shift that starts on the minute', answer: 'The Shift ETA report lists every bus with its arrival against the shift start, while there is time to react.' },
+      { need: 'Mostly vendor buses', answer: 'Vendors are scored on punctuality, breakdowns and missed trips, with the agreed penalty applied to the bill.' },
+      { need: 'Crowded and half-empty buses', answer: 'Head counts from each trip show where to add, merge or remove a bus.' },
+      { need: 'Material between units', answer: 'Fabric, cartons and spare parts travel with a counted list and a confirmed receiver.' },
+    ],
+    screens: [{ id: 'vendors', text: 'Vendor performance and bill for the month' }, { id: 'schedules', text: 'All vehicles and shifts of a day' }] },
+  { slug: 'education', name: 'Schools and universities', teaser: 'Student transport that families can follow.',
+    h1: 'Student transport for schools and universities', lead: 'Families and students see their own bus. The institution decides who may look, and keeps the record.',
+    seo: 'School and University Bus Management System', description: 'School bus and university bus management: live location for approved parents and students, speed limits, SOS, route access and one campus timetable.',
+    figures: [fleet(12, 'buses'), { value: '2', label: 'presses for a driver to send an SOS' }, { value: '30 days', label: 'of trip history for any question' }],
+    needs: [
+      { need: 'Safety of minors', answer: 'Every parent is approved by the school, and a route can be limited to the families that use it.' },
+      { need: 'Speed on school routes', answer: 'Set your limit. Speeding is reported to the office and stays with the trip.' },
+      { need: 'Thousands of students, changing classes', answer: 'One timetable that is always current, with notices for exams, holidays and early closing.' },
+      { need: 'Complaints after the fact', answer: 'Route, stop times and delays of every trip are available for 30 days.' },
+    ],
+    screens: [{ id: 'rider', text: 'Minutes to the stop, for parents and students' }, { id: 'map', text: 'All routes, live, in the transport office' }] },
+  { slug: 'transport-operators', name: 'Transport and shuttle operators', teaser: 'Contracts, vendors and margins under control.',
+    h1: 'Fleet operations for transport and shuttle companies', lead: 'Give clients a service they can verify, and see the margin of each route you run.',
+    seo: 'Fleet Management Software for Bus and Shuttle Operators', description: 'Fleet management for bus operators, rent-a-car and shuttle companies: live tracking for clients, route margins, fuel check, vendor bills and one-trip hire.',
+    figures: [fleet(30), { value: '1 link', label: 'puts a hired vehicle on your map for one trip' }, { value: '4', label: 'cost types per trip: fuel, toll, repair and vendor rent' }],
+    needs: [
+      { need: 'Clients who ask for proof', answer: 'Trip records with stop times support every invoice.' },
+      { need: 'Thin margins', answer: 'Fuel, toll, repair and rent are set against the price you bill for each route.' },
+      { need: 'Unusual fuel use', answer: 'Filled litres are compared with distance and expected mileage. Outliers are marked for review.' },
+      { need: 'Peak days beyond your fleet', answer: 'Add an outside vehicle with a private link by WhatsApp or SMS. It expires with the trip.' },
+    ],
+    screens: [{ id: 'cost', text: 'Cost and margin by route' }, { id: 'fuel', text: 'Fuel filled against distance driven' }] },
+  { slug: 'logistics', name: 'Logistics and distribution', teaser: 'Goods, handovers and proof of delivery.',
+    h1: 'Delivery control for logistics and distribution', lead: 'Follow vehicles and goods from warehouse to receiver, with evidence at each handover.',
+    seo: 'Delivery Tracking for Logistics and Distribution', description: 'Delivery tracking for logistics and distribution in Bangladesh: goods lists, loading and receiving counts, handover codes, photo, signature and vehicle cost.',
+    figures: [fleet(25), { value: '50', label: 'item lines on one consignment' }, { value: '90 days', label: 'of stored photo and signature' }],
+    needs: [
+      { need: 'Shortages between two points', answer: 'The driver counts at loading and again with the receiver. The office sees any difference immediately.' },
+      { need: 'Disputed deliveries', answer: 'Handover code, photo and signature are stored with the consignment.' },
+      { need: 'Empty capacity', answer: 'Waiting parcels board the next trip on their route, within the weight you allow.' },
+      { need: 'Cash on delivery', answer: 'The amount to collect is on the driver’s screen, and what was taken is in the day’s report.' },
+    ],
+    screens: [{ id: 'parcels', text: 'Consignments with receiver, code and status' }, { id: 'goods', text: 'The delivery on the driver’s phone' }] },
+  { slug: 'healthcare-hospitality', name: 'Healthcare and hospitality', teaser: 'Night shifts, guests and on-call trips.',
+    h1: 'Transport for hospitals, hotels and service teams', lead: 'Move staff at every hour and guests at short notice, with one team in control.',
+    seo: 'Hospital Staff and Hotel Shuttle Transport Management', description: 'Transport management for hospitals, hotels and service companies: night shift staff transport, guest shuttles, on-call trips and driver rest rules.',
+    figures: [fleet(10), { value: '24 h', label: 'timetable, night shifts included' }, { value: '0', label: 'apps for a hired driver to install' }],
+    needs: [
+      { need: 'Staff who travel at night', answer: 'Night duty belongs to one working day, so hours and overtime are counted correctly.' },
+      { need: 'Trips that nobody planned', answer: 'Create a trip without a fixed route and send it to any driver.' },
+      { need: 'Guests who wait', answer: 'Share a live arrival time in place of an estimate from the driver.' },
+      { need: 'Tired drivers', answer: 'A minimum rest between trips warns the dispatcher, or stops the trip.' },
+    ],
+    screens: [{ id: 'office', text: 'The operation on a manager’s phone' }, { id: 'driver', text: 'One-press reports for the driver' }] },
+];
+
+const BN: Industry[] = [
+  { slug: 'corporate', name: 'কর্পোরেট অফিস ও ব্যাংক', teaser: 'প্রধান অফিস ও শাখার স্টাফ পরিবহন।',
+    h1: 'কর্পোরেট অফিস ও ব্যাংকের স্টাফ পরিবহন', lead: 'প্রতিটি শাখায় একই মানের কর্মী পরিবহন, প্রশাসন ও HR-এর জন্য স্পষ্ট চিত্র।',
+    seo: 'কর্পোরেট অফিসের কর্মী পরিবহন ব্যবস্থাপনা', description: 'কর্পোরেট অফিস ও ব্যাংকের স্টাফ বাস ট্র্যাকিং, সিট বুকিং, শাখাভিত্তিক নিয়ন্ত্রণ ও খরচের রিপোর্ট।',
+    figures: [fleetBn(20), { value: '৩টি', label: 'শাখা প্ল্যানের মধ্যেই' }, { value: '২ মিনিট', label: 'পর্যন্ত ছাড়, তারপর ট্রিপ দেরি ধরা হয়' }],
+    needs: [
+      { need: 'অনেক শাখা, এক নীতি', answer: 'প্রতিটি শাখা নিজের রুট ও কর্মী চালায়। প্রধান অফিস সব দেখে ও তুলনা করে।' },
+      { need: 'কর্মীর বদলি বা চাকরি ছাড়া', answer: 'আপনার অফিসের অনুমতিতেই প্রবেশ, আর বাদ দিলেই তা বন্ধ।' },
+      { need: 'নিজস্ব ও ভাড়ার গাড়ি একসাথে', answer: 'কোম্পানির গাড়ি, বাস ও ভাড়ার মাইক্রোবাস একই ম্যাপ ও রিপোর্টে।' },
+      { need: 'বাজেটের হিসাব', answer: 'রুট, কিলোমিটার ও যাত্রীপ্রতি খরচ, প্রতি মাসে ফাইন্যান্সের জন্য।' },
+    ],
+    screens: [{ id: 'today', text: 'প্রশাসনের জন্য দিনের সারাংশ' }, { id: 'rider', text: 'কর্মী যা দেখেন' }] },
+  { slug: 'manufacturing', name: 'গার্মেন্টস ও কারখানা', teaser: 'বড় কর্মীবাহিনীর শিফট পরিবহন।',
+    h1: 'গার্মেন্টস ও কারখানার শিফট পরিবহন', lead: 'প্রতিটি শিফট সময়মতো গেটে আনুন, আর আগেই জানুন কোথায় লোক কম পড়বে।',
+    seo: 'গার্মেন্টস ও কারখানার কর্মী বাস ব্যবস্থাপনা', description: 'গার্মেন্টস ও কারখানার শিফট পরিবহন: শিফটের সাথে বাস পৌঁছানোর সময়, ভেন্ডরের বাস, সিটের ব্যবহার ও মালামাল।',
+    figures: [fleetBn(40), { value: '৳০', label: 'কর্মীপ্রতি চার্জ, যত জনই যাতায়াত করুন' }, { value: '৯৫%', label: 'ভেন্ডরের প্রাথমিক সময়ানুবর্তিতার লক্ষ্য, নিজেরটি দিতে পারেন' }],
+    needs: [
+      { need: 'মিনিট ধরে শিফট শুরু', answer: 'শিফট রিপোর্টে প্রতিটি বাসের পৌঁছানোর সময় শিফটের সাথে মেলানো থাকে, ব্যবস্থা নেওয়ার সময় থাকতেই।' },
+      { need: 'বেশির ভাগ বাস ভেন্ডরের', answer: 'সময়ানুবর্তিতা, গাড়ি নষ্ট ও বাদ যাওয়া ট্রিপ দিয়ে মূল্যায়ন, চুক্তির জরিমানা বিলে যোগ হয়।' },
+      { need: 'কোনো বাসে ভিড়, কোনোটি খালি', answer: 'প্রতি ট্রিপের যাত্রীসংখ্যা থেকে বোঝা যায় কোথায় বাস বাড়াবেন বা কমাবেন।' },
+      { need: 'ইউনিটের মধ্যে মালামাল', answer: 'কাপড়, কার্টন ও যন্ত্রাংশ গোনা তালিকা ও নিশ্চিত প্রাপকসহ যায়।' },
+    ],
+    screens: [{ id: 'vendors', text: 'মাসের ভেন্ডর মূল্যায়ন ও বিল' }, { id: 'schedules', text: 'এক দিনের সব গাড়ি ও শিফট' }] },
+  { slug: 'education', name: 'স্কুল ও বিশ্ববিদ্যালয়', teaser: 'পরিবার যে বাসের খবর রাখতে পারে।',
+    h1: 'স্কুল ও বিশ্ববিদ্যালয়ের শিক্ষার্থী পরিবহন', lead: 'অভিভাবক ও শিক্ষার্থী নিজের বাস দেখেন। কে দেখবেন তা ঠিক করে প্রতিষ্ঠান।',
+    seo: 'স্কুল ও বিশ্ববিদ্যালয়ের বাস ব্যবস্থাপনা', description: 'স্কুল বাস ও বিশ্ববিদ্যালয়ের বাস ব্যবস্থাপনা: অনুমোদিত অভিভাবকের জন্য লাইভ অবস্থান, গতিসীমা, SOS ও এক সময়সূচি।',
+    figures: [fleetBn(12), { value: '২ বার', label: 'চাপলেই ড্রাইভারের SOS' }, { value: '৩০ দিন', label: 'ট্রিপের ইতিহাস' }],
+    needs: [
+      { need: 'শিশুদের নিরাপত্তা', answer: 'প্রত্যেক অভিভাবককে স্কুল অনুমোদন দেয়। একটি রুট শুধু সেই রুটের পরিবারের জন্য সীমিত রাখা যায়।' },
+      { need: 'স্কুল রুটে গতি', answer: 'সীমা ঠিক করুন। পার হলে অফিস জানে, ট্রিপের সাথে রেকর্ড থাকে।' },
+      { need: 'অনেক শিক্ষার্থী, বদলানো ক্লাস', answer: 'সব সময় হালনাগাদ এক সময়সূচি, পরীক্ষা, ছুটি ও আগাম ছুটির নোটিশসহ।' },
+      { need: 'পরে আসা অভিযোগ', answer: 'প্রতিটি ট্রিপের পথ, স্টপের সময় ও দেরি ৩০ দিন পর্যন্ত দেখা যায়।' },
+    ],
+    screens: [{ id: 'rider', text: 'অভিভাবক ও শিক্ষার্থীর জন্য স্টপে আসার সময়' }, { id: 'map', text: 'পরিবহন অফিসে সব রুট, লাইভ' }] },
+  { slug: 'transport-operators', name: 'পরিবহন ও শাটল ব্যবসা', teaser: 'চুক্তি, ভেন্ডর ও লাভের নিয়ন্ত্রণ।',
+    h1: 'পরিবহন ও শাটল কোম্পানির ফ্লিট পরিচালনা', lead: 'ক্লায়েন্টকে যাচাইযোগ্য সেবা দিন, আর প্রতিটি রুটের লাভ দেখুন।',
+    seo: 'বাস ও শাটল ব্যবসার ফ্লিট ম্যানেজমেন্ট সফটওয়্যার', description: 'বাস অপারেটর, রেন্ট-এ-কার ও শাটল কোম্পানির জন্য লাইভ ট্র্যাকিং, রুটের লাভ, তেলের হিসাব ও ভেন্ডরের বিল।',
+    figures: [fleetBn(30), { value: '১টি লিংক', label: 'দিয়ে এক ট্রিপের জন্য ভাড়ার গাড়ি আপনার ম্যাপে' }, { value: '৪ ধরনের', label: 'খরচ ট্রিপপ্রতি: তেল, টোল, মেরামত ও ভাড়া' }],
+    needs: [
+      { need: 'ক্লায়েন্ট প্রমাণ চান', answer: 'স্টপের সময়সহ ট্রিপের রেকর্ড প্রতিটি ইনভয়েসের ভিত্তি।' },
+      { need: 'লাভের হার কম', answer: 'তেল, টোল, মেরামত ও ভাড়া রুটের বিলের সাথে মেলানো হয়।' },
+      { need: 'অস্বাভাবিক তেল খরচ', answer: 'দূরত্ব ও মাইলেজের সাথে তুলনা করে সন্দেহজনক গাড়ি চিহ্নিত হয়।' },
+      { need: 'ব্যস্ত দিনে বাড়তি গাড়ি', answer: 'WhatsApp বা SMS-এ লিংক দিয়ে বাইরের গাড়ি যোগ করুন। ট্রিপ শেষে লিংকও শেষ।' },
+    ],
+    screens: [{ id: 'cost', text: 'রুটভিত্তিক খরচ ও লাভ' }, { id: 'fuel', text: 'দূরত্বের বিপরীতে ভরা তেল' }] },
+  { slug: 'logistics', name: 'লজিস্টিকস ও ডিস্ট্রিবিউশন', teaser: 'পণ্য, হস্তান্তর ও ডেলিভারির প্রমাণ।',
+    h1: 'লজিস্টিকস ও ডিস্ট্রিবিউশনের ডেলিভারি নিয়ন্ত্রণ', lead: 'গুদাম থেকে প্রাপক পর্যন্ত গাড়ি ও পণ্যের খবর, প্রতিটি হস্তান্তরের প্রমাণসহ।',
+    seo: 'লজিস্টিকস ও ডিস্ট্রিবিউশনের ডেলিভারি ট্র্যাকিং', description: 'বাংলাদেশে লজিস্টিকস ও ডিস্ট্রিবিউশনের ডেলিভারি ট্র্যাকিং: পণ্যের তালিকা, গণনা, হস্তান্তর কোড, ছবি ও স্বাক্ষর।',
+    figures: [fleetBn(25), { value: '৫০টি', label: 'পর্যন্ত পণ্যের সারি এক চালানে' }, { value: '৯০ দিন', label: 'ছবি ও স্বাক্ষর সংরক্ষণ' }],
+    needs: [
+      { need: 'পথে পণ্য কমে যাওয়া', answer: 'ড্রাইভার তোলার সময় ও প্রাপকের সামনে গোনেন। পার্থক্য হলে অফিস সাথে সাথে জানে।' },
+      { need: 'ডেলিভারি নিয়ে বিরোধ', answer: 'কোড, ছবি ও স্বাক্ষর চালানের সাথে থাকে।' },
+      { need: 'খালি জায়গা', answer: 'অপেক্ষমাণ পার্সেল নির্ধারিত ওজনের মধ্যে রুটের পরের ট্রিপে ওঠে।' },
+      { need: 'ক্যাশ অন ডেলিভারি', answer: 'কত নিতে হবে তা ড্রাইভারের পর্দায়, কত নেওয়া হলো তা দিনের রিপোর্টে।' },
+    ],
+    screens: [{ id: 'parcels', text: 'প্রাপক, কোড ও অবস্থাসহ চালান' }, { id: 'goods', text: 'ড্রাইভারের ফোনে ডেলিভারি' }] },
+  { slug: 'healthcare-hospitality', name: 'হাসপাতাল ও হোটেল', teaser: 'রাতের শিফট, অতিথি ও জরুরি ট্রিপ।',
+    h1: 'হাসপাতাল, হোটেল ও সেবা প্রতিষ্ঠানের পরিবহন', lead: 'যেকোনো সময়ে কর্মী, আর স্বল্প সময়ের নোটিশে অতিথি পরিবহন, এক দলের নিয়ন্ত্রণে।',
+    seo: 'হাসপাতালের কর্মী ও হোটেল শাটল পরিবহন ব্যবস্থাপনা', description: 'হাসপাতাল, হোটেল ও সেবা প্রতিষ্ঠানের পরিবহন: রাতের শিফট, অতিথি শাটল, জরুরি ট্রিপ ও ড্রাইভারের বিরতি।',
+    figures: [fleetBn(10), { value: '২৪ ঘণ্টা', label: 'সময়সূচি, রাতের শিফটসহ' }, { value: '০টি', label: 'অ্যাপ লাগে ভাড়ার গাড়ির ড্রাইভারের' }],
+    needs: [
+      { need: 'রাতে কর্মীর যাতায়াত', answer: 'রাতের ডিউটি এক কর্মদিবসে ধরা হয়, তাই সময় ও ওভারটাইম ঠিক থাকে।' },
+      { need: 'অপরিকল্পিত ট্রিপ', answer: 'নির্দিষ্ট রুট ছাড়াই ট্রিপ তৈরি করে যেকোনো ড্রাইভারকে পাঠান।' },
+      { need: 'অপেক্ষমাণ অতিথি', answer: 'আন্দাজ নয়, লাইভ পৌঁছানোর সময় শেয়ার করুন।' },
+      { need: 'ক্লান্ত ড্রাইভার', answer: 'দুই ট্রিপের মধ্যে ন্যূনতম বিরতি না হলে সতর্কতা, অথবা ট্রিপ বন্ধ।' },
+    ],
+    screens: [{ id: 'office', text: 'ম্যানেজারের ফোনে পুরো কার্যক্রম' }, { id: 'driver', text: 'ড্রাইভারের এক চাপের রিপোর্ট' }] },
+];
+
+export const INDUSTRIES = { en: EN, bn: BN };
