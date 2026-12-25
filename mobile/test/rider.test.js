@@ -1,7 +1,7 @@
 // The rider's side: what is near, which bus, and when to go. All without a phone.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { newer, onReturn } from '../src/common/version.js';
+import { atOnce, isNew, leftOver, newer, onReturn } from '../src/common/version.js';
 import { advice, around, besideBus, codeIn, dayKey, inDays, keyOf, lineAt, linesOn, look, plannedAt, remindAt, routesOn, samePlace, stopsLeft, timesAt, tripTo, viewOf, waitPoint, walkMinutes, wayLeft } from '../src/rider/pick.js';
 import { makeWalks, roughWalk, walkKey } from '../src/rider/walks.js';
 import { linesOf } from '../src/common/line.js';
@@ -207,4 +207,16 @@ test('a trip that is far away does not take the place of the nearest stop, where
   const v = (now) => seen({ trips: [later, west2], buses: [], here: at(23.8) }, now);
   assert.deepEqual([v(0).mine, v(0).stop.name, v(0).planned.at], [null, 'Tongi', 1_000_000]);
   assert.equal(v(1e9).mine.line.tripId, 51, 'nothing comes there any more');
+});
+test('an update is shown and started at once, but not on a trip, not when it was put away, and never a second time', () => {
+  const go = (o) => atOnce({ id: 'b', tried: 'a', busy: false, ...o });
+  assert.deepEqual([go({}), go({ tried: null }), go({ busy: true }), go({ hidden: true }), go({ tried: 'b' })], [true, true, false, false, false]);
+  assert.deepEqual([isNew(null, '1.0.3'), isNew('1.0.3', '1.0.3'), isNew('1.0.3', '1.0.3-1'), isNew('1.0.3-9', '1.0.3-10'), isNew('1.0.3-10', '1.0.4'), isNew('1.0.3-10', '1.0.3')], [false, false, true, true, true, false]);
+});
+test('what may go from the phone: old copies of pictures and updates, and answers about one day; never what a start without internet needs', () => {
+  const now = 1e12, h = 3_600_000, go = (kind, name, age, size = 1e6) => leftOver(kind, { name, size, at: now - age }, now);
+  assert.deepEqual([go('picture', 'a.jpg', 2 * h), go('picture', 'a.jpg', h / 2)], [true, false]);
+  assert.deepEqual([go('update', 'ab.1', h), go('update', 'ab.0', h, 900), go('update', 'journal', h), go('update', 'ab.1', h, 5000)], [true, false, false, false]);
+  assert.deepEqual([go('answer', 'kept-_board_date_2026_12_01.json', 200 * h), go('answer', 'kept-_board_date_2026_12_01.json', 20 * h), go('answer', 'kept-_routes.json', 900 * h), go('answer', 'outbox-12.jsonl', 900 * h)], [true, false, false, false]);
+  assert.equal(leftOver('picture', { name: 'a.jpg', size: 1, at: null }, now), false);
 });

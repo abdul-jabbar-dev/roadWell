@@ -13,7 +13,7 @@ import { useRefresh } from './person.jsx';
 export const LIGHT = { ...STREETS, layers: STREETS.layers.filter((l) => l.type !== 'fill-extrusion').map((l) => { if (l.id !== 'building') return l; const { maxzoom, ...flat } = l; return flat; }) };
 export { DARK };
 
-OfflineManager.setMaximumAmbientCacheSize(30_000_000).catch(() => {}); // pieces already seen are not downloaded again
+OfflineManager.setMaximumAmbientCacheSize(15_000_000).catch(() => {}); // pieces already seen are not downloaded again; the roads of a city fit in it
 const NONE = [], ROUND = { 'line-cap': 'round', 'line-join': 'round' };
 export const wide = (n) => ['interpolate', ['linear'], ['zoom'], 11, n * 0.6, 17, n * 1.5];
 /** A line for the map. Points without numbers are left out: NaN in a line is no line at all for the map library. */

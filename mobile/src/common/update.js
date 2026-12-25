@@ -1,4 +1,4 @@
-// Two kinds of updates. Small ones (JavaScript, words, design: server/src/js-updates.js) come by themselves and need nothing.
+// Two kinds of updates. Small ones (JavaScript, words, design: server/src/js-updates.js) come by themselves; Updating.jsx shows how far.
 // A new APK is only for changes in the native part: our server says which one there is (server/src/apps.js), the app loads it after
 // a press, and Android's own installer puts it in place. Android always asks the person once; no app can go round that.
 import { File, Paths } from 'expo-file-system';
@@ -9,10 +9,11 @@ import { APP as WHICH } from './which.js';
 import { SERVER, WAKE_MS, api, report } from './api.js';
 import { safe } from './disk.js';
 import { createStore } from './store.js';
-import { newer, onReturn } from './version.js';
+import { tidy } from './tidy.js';
+import { atOnce, isNew, newer, onReturn } from './version.js';
 import VERSIONS from '../../version.json';
 
-const APP = WHICH, LATER = 'updateLater', LATER_MS = 24 * 3_600_000, READ = 1; // FLAG_GRANT_READ_URI_PERMISSION
+const APP = WHICH, LATER = 'updateLater', TRIED = 'updateTried', HAD = 'updateHad', DONE_MS = 6000, LATER_MS = 24 * 3_600_000, READ = 1; // FLAG_GRANT_READ_URI_PERMISSION
 const VERSION = VERSIONS[APP].version, small = Updates.isEmbeddedLaunch ? null : Updates.manifest?.metadata?.number;
 /** What "Me" shows: 1.0.3, or 1.0.3-2 with the second small update in it. */
 export const SHOWN = small ? `${VERSION}-${small}` : VERSION;
@@ -20,17 +21,46 @@ export const SHOWN = small ? `${VERSION}-${small}` : VERSION;
 export const DEV = Updates.channel === 'development';
 const ONLY = DEV ? '?channel=development' : '';
 
-const FIRST = { next: null, part: null, ready: false, error: false }; // next: { version, size }; part: 0 to 1 while it comes in
+// next: { version, size } of a new APK; part: 0 to 1 while it comes in; open: its sheet is shown.
+// small: null, or a small update on its way: { state: 'load' | 'start' | 'bad' | 'done', part }.
+const FIRST = { next: null, part: null, ready: false, error: false, open: false, small: null };
 const update = createStore(FIRST);
 export const useUpdate = update.use;
 const file = () => new File(Paths.cache, 'update.apk');
 const drop = () => { try { const f = file(); if (f.exists) f.delete(); } catch { /* the phone clears this folder by itself too */ } };
 
+let isBusy = () => false; // a restart, or a sheet over the page, would be in the way now: on a trip for example
 let asked = 0, loaded = false; // when the server was asked; is a small update waiting for the next start
-/** New JavaScript, words and design: loaded quietly, and there the next time the app is opened. */
+/**
+ * New JavaScript, words and design. The person sees that it comes in and how far it is, then the app starts again with it by itself.
+ * In the way now: it is loaded quietly, and there the next time the app is opened.
+ */
 async function loadSmall() {
   if (!Updates.isEnabled) return;
-  try { if ((await Updates.checkForUpdateAsync()).isAvailable) { await Updates.fetchUpdateAsync(); loaded = true; } } catch (e) { report(e?.message ?? 'Update', 'small update'); }
+  let id, sub;
+  const seen = () => update.get().small?.state === 'load', at = (small) => update.set({ small });
+  try {
+    const got = await Updates.checkForUpdateAsync();
+    if (!got.isAvailable) return at(null);
+    id = got.manifest?.id;
+    if (atOnce({ id, tried: safe.get(TRIED), busy: isBusy() })) at({ state: 'load', part: 0 });
+    sub = Updates.addUpdatesStateChangeListener(({ context }) => { const part = Math.min(1, context?.downloadProgress || 0), now = update.get().small; if (seen() && part - now.part > 0.02) at({ state: 'load', part }); });
+    await Updates.fetchUpdateAsync();
+    loaded = true;
+    if (!atOnce({ id, tried: safe.get(TRIED), busy: isBusy(), hidden: !seen() })) return at(null);
+    at({ state: 'start', part: 1 });
+    safe.set(TRIED, id);
+    await new Promise((r) => setTimeout(r, 700)); // long enough to be read
+    await Updates.reloadAsync();
+  } catch (e) { if (update.get().small) at({ state: 'bad' }); report(e?.message ?? 'Update', 'small update'); } finally { sub?.remove(); }
+}
+export const againSmall = () => { update.set({ small: { state: 'load', part: 0 } }); loadSmall(); };
+/** Put away: it still comes in, and is there the next time. */
+export const hideUpdate = () => update.set({ small: null, open: false });
+/** After an update of either kind the app says once that it worked. */
+function sayDone() {
+  if (isNew(safe.get(HAD), SHOWN)) { update.set({ small: { state: 'done' } }); setTimeout(() => { if (update.get().small?.state === 'done') update.set({ small: null }); }, DONE_MS); }
+  safe.set(HAD, SHOWN);
 }
 /** When the app starts, also before somebody has logged in (a fault on that page can be mended too), and when it comes back later. */
 async function ask() {
@@ -46,6 +76,9 @@ async function ask() {
 /** `busy()`: a restart would be in the way now, on a trip for example. */
 export function beginUpdate(busy = () => false) {
   let left = 0;
+  isBusy = busy;
+  sayDone();
+  tidy();
   AppState.addEventListener('change', (now) => {
     if (now === 'background') left = Date.now();
     if (now !== 'active' || !left) return;
@@ -61,7 +94,9 @@ export function later() { safe.set(LATER, { version: update.get().next?.version,
 /** One press: load it, then open the installer. Pressed again after that: only the installer. */
 export async function install() {
   const { next, part, ready } = update.get();
-  if (!next || part != null) return;
+  if (!next) return;
+  update.set({ open: true });
+  if (part != null) return;
   try {
     if (!ready || !file().exists) {
       update.set({ part: 0, error: false, ready: false });

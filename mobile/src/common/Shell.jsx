@@ -7,6 +7,7 @@ import { useColors } from './look.js';
 import { usePref } from './prefs.js';
 import { onSession, report, signedIn } from './api.js';
 import NewVersion from './NewVersion.jsx';
+import Updating from './Updating.jsx';
 
 /** A fault on one page: the others go on. */
 class Guard extends Component {
@@ -22,7 +23,7 @@ export function Frame({ login, Inside }) {
   const [user, setUser] = useState(signedIn), c = useColors(), look = usePref('look');
   useEffect(() => { Appearance.setColorScheme(look === 'auto' ? 'unspecified' : look); }, [look]); // the phone's own bars, keyboard and questions too
   useEffect(() => { const off = onSession(setUser); setUser(signedIn()); return off; }, []);
-  return <SafeAreaProvider><StatusBar barStyle={c.dark ? 'light-content' : 'dark-content'} /><Guard name="app">{user ? <Inside key={user.id} /> : login}</Guard></SafeAreaProvider>;
+  return <SafeAreaProvider><StatusBar barStyle={c.dark ? 'light-content' : 'dark-content'} /><Guard name="app">{user ? <Inside key={user.id} /> : login}</Guard><Guard name="update"><Updating /></Guard></SafeAreaProvider>;
 }
 
 const Shown = createContext(true);
