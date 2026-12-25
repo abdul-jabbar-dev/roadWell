@@ -15,7 +15,7 @@ export default function Requests() {
   const rows = Array.isArray(got.data) ? got.data : [];
   return (
     <Screen title={t.rqOffice} refresh={got.reload}>
-      {got.data && !rows.length && <Empty text={t.rqNone} />}
+      {got.data && !rows.length && <Empty icon="ticket-confirmation-outline" title={t.rqNone} />}
       {rows.map((r) => (
         <Card key={r.id}>
           <View style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start' }}><T w={700} style={{ flex: 1 }}>{r.places}</T><Pill tone={TONE[r.state]}>{t[WORD[r.state]]}</Pill></View>
