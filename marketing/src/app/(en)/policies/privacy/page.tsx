@@ -1,4 +1,3 @@
-import Link from 'next/link';
 import { Policy, Reach, Rows } from '@/components/Policy';
 import { pageMeta } from '@/lib/meta';
 import { LEGAL_NAME, POLICY_DATE } from '@/lib/site';
@@ -71,7 +70,7 @@ export default function Privacy() {
       <Rows head={['Permission', 'What it is for']} rows={PERMISSIONS} />
 
       <h2>Who receives data</h2>
-      <p>Inside your organization, each role sees only its part. <Link href="/why-routewell#privacy">See who sees what</Link>. Outside it, these companies work for us and receive only what they need:</p>
+      <p>Inside your organization, each role sees only its part. <a href="/about#privacy">See who sees what</a>. Outside it, these companies work for us and receive only what they need:</p>
       <Rows head={['Company', 'What for']} rows={PARTNERS} />
       <p>When somebody opens a phone call, WhatsApp or Google Maps from the app, that service receives the number or the place that was pressed. We give data to an authority only when the law requires it.</p>
 
@@ -82,7 +81,7 @@ export default function Privacy() {
       <p>Schools use Routewell. An account for a pupil under 18 needs the consent of a parent or guardian, and the school asks for it. In most cases a parent’s own account is enough to see the bus. If you think that a child has an account without consent, tell us and we will delete it.</p>
 
       <h2>Your choices</h2>
-      <p>You can ask to see, correct or delete your data. Your transport office can correct most of it at once. To delete, use <Link href="/policies/delete-account">Delete your account</Link>.</p>
+      <p>You can ask to see, correct or delete your data. Your transport office can correct most of it at once. To delete, use <a href="/policies/delete-account">Delete your account</a>.</p>
 
       <h2>This website</h2>
       <p>The contact form sends us what you write in it, and we use it only to answer. This website sets no cookies and has no analytics. Cloudflare hosts it and, like every web host, sees the network address of visitors.</p>

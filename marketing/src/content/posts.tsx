@@ -1,4 +1,3 @@
-import Link from 'next/link';
 import type { ReactNode } from 'react';
 
 export type Post = { slug: string; title: string; seo: string; description: string; date: string; body: ReactNode };
@@ -50,7 +49,7 @@ export const POSTS: Post[] = [
       </ul>
       <h2>The weak side of a phone</h2>
       <p>A phone tracks only when the driver starts the trip, and it needs a charge. So the office must see quickly when a trip has not started or a phone went silent. In Routewell a planned trip that nobody has started is shown as late, and a phone without a signal as disconnected.</p>
-      <p>Routewell does not connect to wired GPS devices today. <Link href="/how-it-works">See how it works with a phone</Link>.</p>
+      <p>Routewell does not connect to wired GPS devices today. <a href="/platform">See how it works with a phone</a>.</p>
     </>,
   },
   {
@@ -75,7 +74,7 @@ export const POSTS: Post[] = [
       </ul>
       <h2>Look at it once a month</h2>
       <p>Compare the planned and the real arrival. If a route is late more than once a week, it does not have a bad driver. It has too little time. Move the departure, or remove a stop.</p>
-      <p>In Routewell the plan makes each day’s trips by itself, and the shift arrival report does this comparison. <Link href="/services/trip-planning">See trip planning</Link>.</p>
+      <p>In Routewell the plan makes each day’s trips by itself, and the shift arrival report does this comparison. <a href="/platform#planning">See trip planning</a>.</p>
     </>,
   },
   {
@@ -104,7 +103,7 @@ export const POSTS: Post[] = [
         <li><strong>Do we pay for each student?</strong> If so, the price grows every January.</li>
         <li><strong>Can we try it with our own buses first?</strong> A week of real mornings tells you more than any demo.</li>
       </ol>
-      <p>Our own answers are on the pages about <Link href="/why-routewell#privacy">privacy</Link> and <Link href="/pricing">pricing</Link>.</p>
+      <p>Our own answers are on the pages about <a href="/about#privacy">privacy</a> and <a href="/pricing">pricing</a>.</p>
     </>,
   },
 ];

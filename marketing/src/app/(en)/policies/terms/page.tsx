@@ -1,4 +1,3 @@
-import Link from 'next/link';
 import { Policy, Reach } from '@/components/Policy';
 import { pageMeta } from '@/lib/meta';
 import { BASE_BUSES, BASE_PRICE, BRANCHES, EXTRA_BUS, GRACE_DAYS, OFFER, REGULAR, taka, TRIAL_DAYS } from '@/lib/pricing';
@@ -48,13 +47,13 @@ export default function Terms() {
         <li>storing or carrying anything that is against the law with the help of Routewell</li>
       </ul>
       <h2>7. Your data</h2>
-      <p>What a customer enters belongs to the customer. We use it to run the service, as the <Link href="/policies/privacy">privacy policy</Link> says.</p>
+      <p>What a customer enters belongs to the customer. We use it to run the service, as the <a href="/policies/privacy">privacy policy</a> says.</p>
       <h2>8. What we can and cannot promise</h2>
       <p>We work to keep Routewell running and correct. Arrival times are estimates. They depend on traffic, GPS, the phone and mobile internet, which we do not control. Do not use Routewell as the only means where a delay could endanger somebody.</p>
       <h2>9. Liability</h2>
       <p>As far as the law allows, we are not liable for indirect loss, such as lost working time or profit. Our total liability to a customer is at most what that customer paid us in the three months before the event. Nothing here limits liability that the law does not let us limit.</p>
       <h2>10. Ending</h2>
-      <p>A customer can stop at the end of any paid month. A person can <Link href="/policies/delete-account">delete their account</Link> at any time. We may close an account that breaks these terms, and tell its owner why, after a warning when that is possible.</p>
+      <p>A customer can stop at the end of any paid month. A person can <a href="/policies/delete-account">delete their account</a> at any time. We may close an account that breaks these terms, and tell its owner why, after a warning when that is possible.</p>
       <h2>11. Law and changes</h2>
       <p>The law of Bangladesh applies. If we change these terms, we tell the admins of each customer 30 days before, and the new date stands at the top.</p>
       <h2>12. Questions</h2>

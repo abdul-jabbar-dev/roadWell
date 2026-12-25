@@ -1,5 +1,3 @@
-import Link from 'next/link';
-import { Road } from '@/components/parts';
 import { Policy, Rows } from '@/components/Policy';
 import { pageMeta } from '@/lib/meta';
 import { EMAIL, FORMS, POLICY_DATE } from '@/lib/site';
@@ -24,10 +22,10 @@ export default function DeleteAccount() {
   return (
     <Policy title="Delete your account" path={PATH} lead="For the Routewell Rider, Driver and Admin apps. You do not need to have the app installed.">
       <h2>How it works</h2>
-      <Road stops={[
-        { title: 'Send the request', text: 'With the form below. Or ask your transport office, which can remove you at once.' },
-        { title: 'Answer our email', text: 'We write to the address of the account, so that nobody else can delete it.' },
-        { title: 'We delete within 30 days', text: 'And tell you when it is done. This cannot be undone.' },
+      <Rows head={['Step', 'What happens']} rows={[
+        ['Send the request', 'With the form below. Or ask your transport office, which can remove you at once.'],
+        ['Answer our email', 'We write to the address of the account, so that nobody else can delete it.'],
+        ['We delete within 30 days', 'And tell you when it is done. This cannot be undone.'],
       ]} />
       <h2>Your request</h2>
       {FORMS && <DeleteForm />}
@@ -37,7 +35,7 @@ export default function DeleteAccount() {
       <Rows head={['What happens', 'Data']} rows={WHAT} />
       <h2>If you are the only admin</h2>
       <p>Your account holds the organization together. Tell us in the message whether we should delete the whole organization, with its buses, trips and people, or give it to somebody else first.</p>
-      <p>More about your data is in the <Link href="/policies/privacy">privacy policy</Link>.</p>
+      <p>More about your data is in the <a href="/policies/privacy">privacy policy</a>.</p>
     </Policy>
   );
 }

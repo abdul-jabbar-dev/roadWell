@@ -1,7 +1,7 @@
-import { detailRoute } from '@/components/Detail';
+import { Industry, industryMeta, slugs, type SlugProps } from '@/views/Industries';
 
-const route = detailRoute('industries');
 export const dynamicParams = false;
-export const generateStaticParams = route.staticParams;
-export const generateMetadata = route.metadata;
-export default route.Page;
+export const generateStaticParams = slugs;
+export const generateMetadata = (props: SlugProps) => industryMeta('en', props);
+
+export default function Page(props: SlugProps) { return <Industry lang="en" {...props} />; }

@@ -1,5 +1,5 @@
 /** What people send us through the forms of this site, checked. */
-export const TOPICS = { demo: 'Book a demo', trial: 'Start the free trial', question: 'Ask a question' } as const;
+export const TOPICS = { demo: 'Request a demo', trial: 'Start the free trial', question: 'Ask a question' } as const;
 export type Topic = keyof typeof TOPICS;
 export const topicOf = (value: unknown): Topic => (typeof value === 'string' && Object.hasOwn(TOPICS, value) ? (value as Topic) : 'demo');
 

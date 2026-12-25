@@ -9,7 +9,7 @@ export const SITE_URL =
   'http://localhost:3000';
 
 export const NAME = 'Routewell';
-export const MOTTO = 'No hardware. No hassle. Low cost.';
+export const MOTTO = 'Transport management for organizations.';
 
 /** The Routewell web app. Every "Log in" and "Start free trial" leads there; web/src/App.jsx reads the part after #. */
 const APP_URL = origin(process.env.NEXT_PUBLIC_APP_URL) ?? 'https://routewell-7h8z.onrender.com';

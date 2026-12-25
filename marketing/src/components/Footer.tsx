@@ -1,44 +1,41 @@
-import Link from 'next/link';
-import { DETAILS, KINDS } from '@/content/details';
-import { LOGIN_URL, MOTTO, NAME, whatsappUrl } from '@/lib/site';
+import { INDUSTRIES } from '@/content/industries';
+import { MODULES } from '@/content/platform';
+import { LOGIN_URL, NAME, whatsappUrl } from '@/lib/site';
 import { Mark } from './Mark';
 
+const T = {
+  en: { line: 'Transport management for organizations.', hello: 'Hello, I have a question about Routewell.', platform: 'Platform', industries: 'Industries', company: 'Company', about: 'About Routewell', pricing: 'Pricing', blog: 'Insights', contact: 'Contact and support', login: 'Log in', policies: 'Policies', privacy: 'Privacy policy', terms: 'Terms and conditions', del: 'Delete your account' },
+  bn: { line: 'প্রতিষ্ঠানের জন্য পরিবহন ব্যবস্থাপনা।', hello: 'Routewell নিয়ে একটি প্রশ্ন আছে।', platform: 'প্ল্যাটফর্ম', industries: 'ইন্ডাস্ট্রি', company: 'প্রতিষ্ঠান', about: 'Routewell সম্পর্কে', pricing: 'মূল্য', blog: 'ব্লগ (ইংরেজি)', contact: 'যোগাযোগ ও সহায়তা', login: 'লগ ইন', policies: 'নীতিমালা (ইংরেজি)', privacy: 'গোপনীয়তা নীতি', terms: 'শর্তাবলি', del: 'অ্যাকাউন্ট মুছুন' },
+};
+
 export function Footer({ bn = false }: { bn?: boolean }) {
-  const chat = whatsappUrl('Hello, I have a question about Routewell.');
+  const lang = bn ? 'bn' : 'en', t = T[lang], chat = whatsappUrl(t.hello);
   return (
     <footer className="foot">
       <div className="wrap">
-        <div className="foot-brand">
-          <span className="brand"><Mark />{NAME}</span>
-          <p>{bn ? 'যন্ত্র নেই। ঝামেলা নেই। খরচ কম।' : MOTTO}</p>
-        </div>
-        {KINDS.map((k) => (
-          <nav key={k} aria-label={k} lang="en">
-            <h2><Link href={`/${k}`}>{k[0]!.toUpperCase() + k.slice(1)}</Link></h2>
-            {DETAILS[k].map((d) => <Link key={d.slug} href={`/${k}/${d.slug}`}>{d.name}</Link>)}
-          </nav>
-        ))}
-        <nav aria-label="Company" lang="en">
-          <h2>Company</h2>
-          <Link href="/about">About us</Link>
-          <Link href="/why-routewell">Why Routewell</Link>
-          <Link href="/how-it-works">How it works</Link>
-          <Link href="/features">Features</Link>
-          <Link href="/apps">Apps</Link>
-          <Link href="/live-demo">Try it</Link>
-          <Link href="/pricing">Pricing</Link>
-          <Link href="/blog">Blog</Link>
-          <a href={LOGIN_URL}>Log in</a>
+        <div className="foot-brand"><span className="brand"><Mark />{NAME}</span><p>{t.line}</p></div>
+        <nav aria-label={t.platform}>
+          <h2>{t.platform}</h2>
+          {MODULES[lang].map((m) => <a key={m.id} href={`/platform#${m.id}`}>{m.name}</a>)}
         </nav>
-        <nav aria-label="Help and policies" lang="en">
-          <h2>Help and policies</h2>
-          <Link href="/contact">Contact and support</Link>
-          <Link href="/faq">Questions and answers</Link>
+        <nav aria-label={t.industries}>
+          <h2>{t.industries}</h2>
+          {INDUSTRIES[lang].map((i) => <a key={i.slug} href={`/industries/${i.slug}`}>{i.name}</a>)}
+        </nav>
+        <nav aria-label={t.company}>
+          <h2>{t.company}</h2>
+          <a href="/about">{t.about}</a>
+          <a href="/pricing">{t.pricing}</a>
+          <a href="/blog">{t.blog}</a>
+          <a href="/contact">{t.contact}</a>
           {chat && <a href={chat}>WhatsApp</a>}
-          <Link href="/policies/privacy">Privacy policy</Link>
-          <Link href="/policies/terms">Terms and conditions</Link>
-          <Link href="/policies/delete-account">Delete your account</Link>
-          {bn ? <a href="/" lang="en" hrefLang="en">English</a> : <a href="/bn" lang="bn" hrefLang="bn">বাংলায় দেখুন</a>}
+          <a href={LOGIN_URL}>{t.login}</a>
+        </nav>
+        <nav aria-label={t.policies}>
+          <h2>{t.policies}</h2>
+          <a href="/policies/privacy">{t.privacy}</a>
+          <a href="/policies/terms">{t.terms}</a>
+          <a href="/policies/delete-account">{t.del}</a>
         </nav>
       </div>
     </footer>

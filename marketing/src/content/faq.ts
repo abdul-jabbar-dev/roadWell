@@ -1,4 +1,4 @@
-import { BASE_BUSES, BASE_PRICE, BRANCHES, EXTRA_BUS, GRACE_DAYS, taka, TRIAL_DAYS } from '@/lib/pricing';
+import { BASE_BUSES, BASE_PRICE, BRANCHES, EXTRA_BUS, GRACE_DAYS, taka, takaBn, TRIAL_DAYS } from '@/lib/pricing';
 
 export type Qa = { q: string; a: string };
 
@@ -44,14 +44,32 @@ const setup: Qa = {
 };
 const language: Qa = {
   q: 'Can drivers use it in Bangla?',
-  a: 'Yes. The apps work in Bangla, English and Hindi. The driver’s screen opens in Bangla, with large buttons that are easy to read in the sun.',
+  a: 'Yes. The driver app opens in Bangla and can be switched to English. The Rider and Admin apps are in English.',
 };
 const hired: Qa = {
   q: 'Can we track a hired bus or a driver from outside?',
   a: 'Yes. Your office sends the driver a private link for one trip. The driver opens it in the phone’s browser and presses Start. No app and no account. The link stops working after the trip.',
 };
 
-export const HOME_FAQ = [noDevice, offline, privacy, alwaysOn, iphone, language, trial, setup];
-export const PRICING_FAQ = [trial, extra, afterTrial, riders, noDevice];
-export const HOW_FAQ = [setup, privacy, hired, afterTrial];
-export const QA = { hired };
+const PRICING_EN = [trial, extra, afterTrial, riders];
+const USING_EN = [noDevice, setup, offline, privacy, alwaysOn, iphone, language, hired];
+
+const n = (value: number) => value.toLocaleString('bn-BD');
+const PRICING_BN: Qa[] = [
+  { q: 'ফ্রি ট্রায়ালে কী থাকে?', a: `${n(TRIAL_DAYS)} দিন সব সুবিধা, ${n(BASE_BUSES)}টি গাড়ি ও ${n(BRANCHES)}টি ব্রাঞ্চের জন্য। টাকা দেওয়ার কোনো তথ্য লাগে না। একটি মোবাইল নম্বরে একবার।` },
+  { q: 'প্ল্যানের চেয়ে বেশি গাড়ি থাকলে?', a: `${n(BASE_BUSES)}টির ওপরে প্রতিটি গাড়ির জন্য মাসে ${takaBn(EXTRA_BUS)} যোগ হয়। ১০টি গাড়ির জন্য মোট ${takaBn(BASE_PRICE + 4 * EXTRA_BUS)}।` },
+  { q: 'ট্রায়ালের পর কী হয়?', a: `মাসে ${takaBn(BASE_PRICE)} দিয়ে চালিয়ে যান, বিকাশ, নগদ বা ব্যাংকে। সময় পার হলেও আরও ${n(GRACE_DAYS)} দিন সব চলে। তারপর সেবা থেমে যায়, আপনার তথ্য মোছা হয় না।` },
+  { q: 'যাত্রীর জন্য আলাদা খরচ আছে?', a: 'না। দাম গাড়ির সংখ্যার ওপর। যাত্রী, ড্রাইভার ও অফিসের কর্মী যত দরকার যোগ করুন।' },
+];
+const USING_BN: Qa[] = [
+  { q: 'প্রতিটি গাড়িতে কি জিপিএস ট্র্যাকার লাগবে?', a: 'না। ট্রিপের সময় ড্রাইভারের অ্যান্ড্রয়েড ফোন থেকেই অবস্থান আসে। একটি স্মার্টফোন ও মোবাইল ডেটা থাকলেই চলে।' },
+  { q: 'শুরু করতে কী করতে হয়?', a: 'প্রতিষ্ঠান খুলে ম্যাপে মূল ঠিকানা দিন। তারপর রুট, গাড়ি ও ড্রাইভার যোগ করুন। ড্রাইভার “শুরু” চাপলেই গাড়ি ম্যাপে দেখা যায়।' },
+  { q: 'ইন্টারনেট না থাকলে কী হয়?', a: 'ট্রিপের হিসাব চলতে থাকে। নেটওয়ার্ক ফিরলে অফিস পুরো পথ দেখতে পায়।' },
+  { q: 'বাইরের কেউ কি আমাদের গাড়ি দেখতে পাবে?', a: 'না। কোড জানলেই হয় না, আপনার অফিস প্রত্যেককে অনুমতি দেয়। এক প্রতিষ্ঠান অন্য প্রতিষ্ঠানের কিছু দেখে না।' },
+  { q: 'ড্রাইভারকে কি সারাদিন ট্র্যাক করা হয়?', a: 'না। শুধু ট্রিপ শুরু থেকে শেষ পর্যন্ত।' },
+  { q: 'আইফোনে চলে?', a: 'তিনটি অ্যাপ অ্যান্ড্রয়েডের জন্য। আইফোন বা কম্পিউটারে যাত্রী ও অফিস ব্রাউজার থেকে ব্যবহার করতে পারে।' },
+  { q: 'অ্যাপ কি বাংলায়?', a: 'ড্রাইভার অ্যাপ বাংলায় খোলে, ইংরেজিও করা যায়। যাত্রী ও অফিসের অ্যাপের মেনু এখন ইংরেজিতে, তবে রুট, গাড়ি ও নাম বাংলায় রাখা যায়।' },
+  { q: 'ভাড়ার গাড়ি ট্র্যাক করা যায়?', a: 'হ্যাঁ। অফিস ড্রাইভারকে এক ট্রিপের একটি ব্যক্তিগত লিংক পাঠায়। অ্যাপ বা অ্যাকাউন্ট লাগে না, ট্রিপ শেষে লিংক বন্ধ হয়।' },
+];
+export const PRICING_FAQ = { en: PRICING_EN, bn: PRICING_BN };
+export const USING_FAQ = { en: USING_EN, bn: USING_BN };

@@ -1,42 +1,26 @@
 /** Small pieces that several pages share. All of them are plain HTML from the server. */
-import Image, { type StaticImageData } from 'next/image';
-import Link from 'next/link';
+import Image from 'next/image';
 import type { ReactNode } from 'react';
 import type { Qa } from '@/content/faq';
-import { BASE_BUSES, BASE_PRICE, BRANCHES, EXTRA_BUS, GRACE_DAYS, OFFER, REGULAR, taka, TRIAL_DAYS } from '@/lib/pricing';
+import type { Figure } from '@/content/figures';
+import type { Screen as Picture } from '@/content/screens';
+import { BASE_BUSES, BASE_PRICE, BRANCHES, EXTRA_BUS, GRACE_DAYS, OFFER, REGULAR, taka, takaBn, TRIAL_DAYS } from '@/lib/pricing';
+import type { Lang } from '@/lib/country';
 import { breadcrumb } from '@/lib/schema';
-import { DEMO_URL, START_LABEL, START_URL, whatsappUrl } from '@/lib/site';
-import adminWide from '@/images/admin-rail-desktop.webp';
-import adminToday from '@/images/admin-today-phone.webp';
-import driverLive from '@/images/driverphone-live-phone.webp';
+import { DEMO_URL, START_LABEL, START_LABEL_BN, START_URL, whatsappUrl } from '@/lib/site';
 import { City } from './City';
 import { JsonLd } from './JsonLd';
 
-export function Faq({ items, title = 'Questions people ask first', id = 'faq' }: { items: Qa[]; title?: string; id?: string }) {
+export function Faq({ items, lang = 'en' }: { items: Qa[]; lang?: Lang }) {
   return (
-    <section className="section wrap faq" id={id}>
-      <h2>{title}</h2>
+    <section className="section wrap faq" id="faq">
+      <h2>{lang === 'bn' ? 'সাধারণ প্রশ্নোত্তর' : 'Frequently asked questions'}</h2>
       <div>
         {items.map(({ q, a }) => (
           <details key={q}><summary>{q}</summary><p>{a}</p></details>
         ))}
       </div>
     </section>
-  );
-}
-
-/** Stops on a road. Only for things that happen one after the other. */
-export function Road({ stops }: { stops: { title: string; when?: string; text?: ReactNode }[] }) {
-  return (
-    <ol className="road">
-      {stops.map((s) => (
-        <li key={s.title}>
-          {s.when && <span className="when">{s.when}</span>}
-          <strong>{s.title}</strong>
-          {s.text && <p>{s.text}</p>}
-        </li>
-      ))}
-    </ol>
   );
 }
 
@@ -55,7 +39,7 @@ export function PageHead({ h1, lead, trail, children }: { h1: string; lead: stri
     <div className="page-head">
       <City view={`at-head at-${trail[0]!.path.split('/')[1]}`} first />
       <div className="wrap"><div className="panel">
-        {parents.length > 0 && <nav className="crumbs" aria-label="Breadcrumb">{parents.map((t) => <Link key={t.path} href={t.path}>{t.name}</Link>)}</nav>}
+        {parents.length > 0 && <nav className="crumbs" aria-label="Breadcrumb">{parents.map((t) => <a key={t.path} href={t.path}>{t.name}</a>)}</nav>}
         <h1>{h1}</h1>
         <p className="lead">{lead}</p>
         {children}
@@ -65,19 +49,23 @@ export function PageHead({ h1, lead, trail, children }: { h1: string; lead: stri
   );
 }
 
-export function StartButton() {
-  return <a className="button" href={START_URL}>{START_LABEL}</a>;
+export function StartButton({ lang = 'en' }: { lang?: Lang }) {
+  return <a className="button" href={START_URL}>{lang === 'bn' ? START_LABEL_BN : START_LABEL}</a>;
 }
 
 /** The ways to talk to us. WhatsApp is there only when a number is set. */
-export function DemoButtons() {
-  const chat = whatsappUrl('Hello, I want to track our buses with Routewell.');
-  return <><a className="button line" href={DEMO_URL}>Book a demo</a>{chat && <a className="button line" href={chat}>WhatsApp</a>}</>;
+export function DemoButtons({ lang = 'en' }: { lang?: Lang }) {
+  const bn = lang === 'bn', chat = whatsappUrl(bn ? 'Routewell-এর একটি ডেমো চাই।' : 'Hello, I would like a demo of Routewell.');
+  return <><a className="button line" href={DEMO_URL}>{bn ? 'ডেমোর অনুরোধ' : 'Request a demo'}</a>{chat && <a className="button line" href={chat}>WhatsApp</a>}</>;
 }
 
-export function Closing({ title = 'Put your first bus on the map' }: { title?: string }) {
+export function Closing({ lang = 'en' }: { lang?: Lang }) {
+  const bn = lang === 'bn';
   return (
-    <CloseBand title={title} text={`${TRIAL_DAYS} days free with ${BASE_BUSES} buses and ${BRANCHES} branches. No payment details needed.`}><StartButton /><DemoButtons /></CloseBand>
+    <CloseBand
+      title={bn ? 'নিজের গাড়ি দিয়ে যাচাই করুন' : 'See it with your own fleet'}
+      text={bn ? `${num(BASE_BUSES)}টি গাড়ি ও ${num(BRANCHES)}টি ব্রাঞ্চ নিয়ে ${num(TRIAL_DAYS)} দিন ফ্রি। টাকা দেওয়ার কোনো তথ্য লাগে না।` : `${TRIAL_DAYS} days free with ${BASE_BUSES} vehicles and ${BRANCHES} branches. No payment details needed.`}
+    ><StartButton lang={lang} /><DemoButtons lang={lang} /></CloseBand>
   );
 }
 
@@ -91,44 +79,64 @@ export function CloseBand({ title, text, children }: { title: string; text: stri
   );
 }
 
-type Shot = { name: string; text: string; alt: string; href?: string };
-const Figure = ({ shot, src, className, sizes }: { shot: Shot; src: StaticImageData; className: string; sizes: string }) => (
-  <figure className={className}>
-    <div className="screen"><Image src={src} alt={shot.alt} sizes={sizes} /></div>
-    <figcaption className="panel"><strong>{shot.href ? <Link href={shot.href}>{shot.name}</Link> : shot.name}</strong>{shot.text}</figcaption>
-  </figure>
-);
-
-/** Real screens of the driver, the office and the manager, one over the other. */
-export function Stage({ office, driver, manager }: Record<'office' | 'driver' | 'manager', Shot>) {
+/** A picture of the app: a wide one in a window, a tall one in a phone. */
+export function Screen({ screen, text, sizes }: { screen: Picture; text?: string; sizes?: string }) {
+  const tall = screen.src.height > screen.src.width;
   return (
-    <div className="stage">
-      <Figure shot={office} src={adminWide} className="desk-shot" sizes="(min-width: 1360px) 1130px, 86vw" />
-      <Figure shot={driver} src={driverLive} className="phone-shot one" sizes="270px" />
-      <Figure shot={manager} src={adminToday} className="phone-shot two" sizes="250px" />
+    <figure className={tall ? 'phone' : 'window'}>
+      <Image src={screen.src} alt={screen.alt} sizes={sizes ?? (tall ? '300px' : '(min-width: 1100px) 740px, 94vw')} />
+      {text && <figcaption>{text}</figcaption>}
+    </figure>
+  );
+}
+
+export function Figures({ items, note }: { items: Figure[]; note?: string }) {
+  return (
+    <div className="figures">
+      <dl>{items.map((f) => <div key={f.label}><dt>{f.label}</dt><dd>{f.value}</dd></div>)}</dl>
+      {note && <p>{note}</p>}
     </div>
   );
 }
 
-/** The price over the city at night. */
-export const PriceBand = ({ children }: { children: ReactNode }) => (
-  <section className="price-band" id="price">
-    <City view="at-price" dark />
-    <div className="wrap"><div className="panel">{children}</div></div>
-  </section>
-);
+/** What a part of the system does, beside its picture. */
+export function ModuleRow({ m, screen }: { m: { id: string; name: string; title: string; text: string; items: { title: string; text: string }[] }; screen: Picture }) {
+  const tall = screen.src.height > screen.src.width;
+  return (
+    <section className={`module ${tall ? 'tall' : ''}`} id={m.id}>
+      <div className="wrap">
+        <div><p className="name">{m.name}</p><h2>{m.title}</h2><p className="intro">{m.text}</p></div>
+        <Screen screen={screen} />
+        <ul>{m.items.map((i) => <li key={i.title}><h3>{i.title}</h3><p>{i.text}</p></li>)}</ul>
+      </div>
+    </section>
+  );
+}
+
+const num = (value: number) => value.toLocaleString('bn-BD');
 
 /** One sentence about the launch offer, or nothing when there is none. */
-export const OFFER_LINE = OFFER && `Launch offer for early customers${OFFER.until ? `, ${OFFER.until.en}` : ''}. The regular price is ${taka(REGULAR.base)} a month and ${taka(REGULAR.extraBus)} for each extra bus.`;
+export const OFFER_LINE = {
+  en: OFFER && `Launch offer for early customers${OFFER.until ? `, ${OFFER.until.en}` : ''}. The regular price is ${taka(REGULAR.base)} a month and ${taka(REGULAR.extraBus)} for each extra vehicle.`,
+  bn: OFFER && `শুরুর গ্রাহকদের লঞ্চিং অফার${OFFER.until ? `, ${OFFER.until.bn}` : ''}। নিয়মিত মূল্য মাসে ${takaBn(REGULAR.base)}, আর বাড়তি প্রতি গাড়ি ${takaBn(REGULAR.extraBus)}।`,
+};
 
-export const PRICE_FACTS = [
-  ...(OFFER_LINE ? [{ need: 'Launch offer', answer: `${OFFER_LINE} Before the offer ends for you, we tell you 30 days ahead.` }] : []),
-  { need: 'In the plan', answer: `${BASE_BUSES} buses, ${BRANCHES} branches, the Rider, Driver and Admin apps, the web app, and every feature.` },
-  { need: 'More buses', answer: `${taka(EXTRA_BUS)} a month for each bus above ${BASE_BUSES}.` },
-  { need: 'More branches', answer: `The plan covers ${BRANCHES}. If you have more, tell us how many and we will agree on a price first.` },
-  { need: 'Not counted', answer: 'Riders, drivers and office staff. Add as many as you need.' },
-  { need: 'How to pay', answer: 'bKash, Nagad or bank transfer, month by month. There is no setup fee.' },
-  { need: 'If you pay late', answer: `Everything works for ${GRACE_DAYS} more days, and the admin sees a reminder. Then the service pauses. Your data is not deleted, and it goes on from the day you pay.` },
-];
+export const PRICE_FACTS = {
+  en: [
+    { need: 'More branches', answer: `The plan covers ${BRANCHES}. For more, we agree on a price with you first.` },
+    { need: 'Payment', answer: 'bKash, Nagad or bank transfer, month by month. There is no setup fee.' },
+    { need: 'Late payment', answer: `Everything works for ${GRACE_DAYS} more days. Then the service pauses, and your data is kept.` },
+    ...(OFFER ? [{ need: 'End of the offer', answer: 'We tell you 30 days before the offer ends for you.' }] : []),
+  ],
+  bn: [
+    { need: 'বেশি ব্রাঞ্চ', answer: `প্ল্যানে ${num(BRANCHES)}টি ব্রাঞ্চ আছে। বেশি লাগলে আগে আপনার সাথে মূল্য ঠিক করা হয়।` },
+    { need: 'পেমেন্ট', answer: 'বিকাশ, নগদ বা ব্যাংকে, মাসে মাসে। কোনো সেটআপ ফি নেই।' },
+    { need: 'দেরিতে পেমেন্ট', answer: `আরও ${num(GRACE_DAYS)} দিন সব চলে। তারপর সেবা থামে, আপনার তথ্য থাকে।` },
+    ...(OFFER ? [{ need: 'অফারের শেষ', answer: 'আপনার অফার শেষ হওয়ার ৩০ দিন আগে জানানো হয়।' }] : []),
+  ],
+};
 
-export const PLAN_LINE = `${TRIAL_DAYS} days free with ${BASE_BUSES} buses, then ${taka(BASE_PRICE)} a month${OFFER ? ' in the launch offer' : ''}`;
+export const PLAN_LINE = {
+  en: `${TRIAL_DAYS} days free with ${BASE_BUSES} vehicles, then ${taka(BASE_PRICE)} a month${OFFER ? ' in the launch offer' : ''}`,
+  bn: `${num(BASE_BUSES)}টি গাড়ি নিয়ে ${num(TRIAL_DAYS)} দিন ফ্রি, তারপর ${OFFER ? 'লঞ্চিং অফারে ' : ''}মাসে ${takaBn(BASE_PRICE)}`,
+};

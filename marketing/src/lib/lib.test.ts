@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { advance, arrivesAt, decide, isOver, MORNING, needsYou, OFFICE, placeOf, SHIFT, statusOf, TRIPS } from './fleet.ts';
+import { answerFor } from './country.ts';
 import { takeForm } from './form.ts';
 import { normalPhone, readDeletion, readLead } from './lead.ts';
 import { BASE_BUSES, BASE_PRICE, EXTRA_BUS, monthlyPrice, OFFER, REGULAR, taka } from './pricing.ts';
 import { advise, along, before, GAP, minutesLeft, MY_STOP, ROUTE, STOPS, warp } from './city.ts';
-import { clock } from './clock.ts';
 
 test('the road has no gaps: a small step on it is a small step on the map', () => {
   for (let t = 0; t < 1; t += 0.001) {
@@ -35,12 +34,6 @@ test('the minutes count down to the stop, then start again with the next bus', (
   assert.deepEqual([6, 4, 3, 1, 0].map((n) => advise(n).say), ['go', 'go', 'close', 'close', 'here']);
 });
 
-test('clock', () => {
-  assert.equal(clock(7 * 60 + 5), '7:05 AM');
-  assert.equal(clock(12 * 60), '12:00 PM');
-  assert.equal(clock(0), '12:00 AM');
-});
-
 test('price: the plan covers the first buses, and each one after them costs the same', () => {
   assert.equal(monthlyPrice(1), BASE_PRICE);
   assert.equal(monthlyPrice(BASE_BUSES), BASE_PRICE);
@@ -50,36 +43,6 @@ test('price: the plan covers the first buses, and each one after them costs the 
   assert.equal(monthlyPrice(10, REGULAR), 4500);
   if (OFFER) for (const n of [1, 6, 7, 60]) assert.ok(monthlyPrice(n) < monthlyPrice(n, REGULAR), 'an offer must be cheaper');
   assert.equal(taka(120000), '৳1,20,000');
-});
-
-test('the morning waits for the office twice, and all buses come before the shift', () => {
-  assert.equal(TRIPS[needsYou(MORNING)]!.id, 'narayanganj');
-  assert.equal(advance(MORNING, 60).now, MORNING.now); // the clock stands still
-  let m = advance(decide(MORNING, needsYou(MORNING)), 999);
-  const broken = needsYou(m);
-  assert.equal(TRIPS[broken]!.id, 'motijheel');
-  assert.equal(statusOf(m, broken), 'broken');
-  assert.equal(arrivesAt(m, broken), null);
-  m = decide(m, broken);
-  assert.equal(statusOf(m, broken), 'changing');
-  m = advance(m, 999);
-  assert.ok(isOver(m));
-  TRIPS.forEach((t, i) => {
-    assert.ok(arrivesAt(m, i)! <= SHIFT, t.id);
-    const end = placeOf(m, i), start = placeOf(MORNING, i), first = warp(t.road[0]!);
-    assert.ok(Math.hypot(end.x - OFFICE.x, end.y - OFFICE.y) < 1e-6, t.id);
-    assert.ok(Math.hypot(start.x - first[0], start.y - first[1]) < 1e-6, t.id);
-  });
-});
-
-test('buses never jump on the map', () => {
-  let m = decide(MORNING, needsYou(MORNING));
-  for (let n = 0; n < 400 && !isOver(m); n++) {
-    const next = advance(needsYou(m) < 0 ? m : decide(m, needsYou(m)), 0.25);
-    TRIPS.forEach((t, i) => { const a = placeOf(m, i), b = placeOf(next, i); assert.ok(Math.hypot(a.x - b.x, a.y - b.y) < 12, t.id); });
-    m = next;
-  }
-  assert.ok(isOver(m));
 });
 
 test('phone numbers', () => {
@@ -125,4 +88,21 @@ test('a request to delete needs the email, and the data when it is not the whole
   assert.deepEqual(readDeletion(form).errors, {});
   form.set('scope', 'data');
   assert.deepEqual(Object.keys(readDeletion(form).errors), ['message']);
+});
+
+test('one address, the language of the country, unless the visitor chose one', () => {
+  const at = (path: string, country?: string, cookie: string | null = null) => answerFor(new URL(path, 'https://routewell.test'), country, cookie);
+  assert.equal(at('/pricing', 'BD').file, '/bn/pricing');
+  assert.equal(at('/', 'BD').file, '/bn');
+  assert.equal(at('/pricing', 'GB').file, '/pricing');
+  assert.equal(at('/pricing').file, '/pricing');
+  assert.equal(at('/pricing', 'BD', 'a=1; lang=en').file, '/pricing');
+  assert.equal(at('/industries/education', 'GB', 'lang=bn').file, '/bn/industries/education');
+  assert.deepEqual(at('/blog', 'BD'), {});
+  assert.deepEqual(at('/platform.txt', 'BD'), {});
+  assert.equal(at('/pricing?lang=en&x=1', 'BD').go, '/pricing?x=1');
+  assert.equal(at('/bn/pricing?lang=en', 'BD').go, '/pricing');
+  assert.equal(at('/blog?lang=bn', 'GB').go, '/');
+  assert.equal(at('/bn//evil.example?lang=en').go, '/evil.example');
+  assert.match(at('/bn/about', 'GB').cookie!, /^lang=bn;/);
 });

@@ -1,4 +1,3 @@
-import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { EMAIL, LEGAL_NAME, POLICY_DATE } from '@/lib/site';
 import { PageHead } from './parts';
@@ -19,7 +18,7 @@ export function Policy({ title, lead, path, children }: { title: string; lead: s
 }
 
 /** How to reach us about a policy. */
-export const Reach = () => (EMAIL ? <>Write to <a href={`mailto:${EMAIL}`}>{EMAIL}</a> or use the <Link href="/contact?for=question">contact page</Link>.</> : <>Use the <Link href="/contact?for=question">contact page</Link>.</>);
+export const Reach = () => (EMAIL ? <>Write to <a href={`mailto:${EMAIL}`}>{EMAIL}</a> or use the <a href="/contact?for=question">contact page</a>.</> : <>Use the <a href="/contact?for=question">contact page</a>.</>);
 
 export const Rows = ({ head, rows }: { head: string[]; rows: string[][] }) => (
   <div className="table-box">
