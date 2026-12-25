@@ -16,7 +16,7 @@ export default function Gate({ blocked }) {
   };
   const form = blocked.code === 'join_required' || other;
   return (
-    <Page title="Routewell" refresh={pull}>
+    <Page title="Bahonix" refresh={pull}>
       <Hint size={16}>{me?.name}</Hint>
       {form ? (
         <Card>

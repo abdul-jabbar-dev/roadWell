@@ -57,7 +57,7 @@ export default function OrgSettings({ user, refresh, sub, open }) {
             </form>
             <section className="box"><h2>Logo</h2><p className="muted">Your riders, drivers and team see it at the top of the app.</p><PickPicture kind="logo" id={user.logo} label="Logo" onChange={refresh} /></section>
             {d?.joinCode && <JoinCode code={d.joinCode} who="Riders who belong to no branch enter it, then wait until somebody lets them in. Each branch has its own code too." onNew={() => setAsk(true)} />}
-            <section className="box setting"><div><h2>Money</h2><p>Off: Routewell is about transport and tracking only. On: also what trips cost, fuel, vendor prices and penalties, and cash on delivery. Drivers get buttons for fuel, tolls, traffic cases and repairs on their page. Turning it off deletes nothing.</p></div><label className="check"><input type="checkbox" checked={!!org.costs} onChange={(e) => patch({ costs: e.target.checked })} />Show costs</label></section>
+            <section className="box setting"><div><h2>Money</h2><p>Off: Bahonix is about transport and tracking only. On: also what trips cost, fuel, vendor prices and penalties, and cash on delivery. Drivers get buttons for fuel, tolls, traffic cases and repairs on their page. Turning it off deletes nothing.</p></div><label className="check"><input type="checkbox" checked={!!org.costs} onChange={(e) => patch({ costs: e.target.checked })} />Show costs</label></section>
           </>}
           {at === 'trips' && <>
             <RoutesSeen />

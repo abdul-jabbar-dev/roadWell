@@ -43,7 +43,7 @@ export default function Billing() {
         <p className="muted small">{W.all}</p>
         <p className="muted small">{PLACES.rule}</p>
       </section>
-      <div className="summary"><strong>How to pay</strong><span className="pay-to">{b.payTo ?? 'Contact Routewell for the payment details.'}</span><span className="muted small">Send us the receipt below afterwards.</span></div>
+      <div className="summary"><strong>How to pay</strong><span className="pay-to">{b.payTo ?? 'Contact Bahonix for the payment details.'}</span><span className="muted small">Send us the receipt below afterwards.</span></div>
       <section className="box"><h2>Send a receipt</h2><p className="muted">A screenshot of the payment. We look at it and extend your plan.</p>
         <SendPaper kind="receipt" label="Transaction ID" button="Send receipt" onDone={receipts.reload} />
         {receipts.error && <div className="error" role="alert">{receipts.error}</div>}

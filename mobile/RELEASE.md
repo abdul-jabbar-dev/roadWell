@@ -5,7 +5,7 @@ Two releases, one command each, always all three apps (rider, driver, admin). Af
     node scripts/release.mjs development   # in mobile/: to the apps for testing
     node scripts/release.mjs production    # what is in the apps for testing now, to everybody
 
-- **Development** only reaches the apps called "Routewell Dev", "Routewell Driver Dev" and "Routewell Admin Dev" (red icon). They stand beside the real ones on
+- **Development** only reaches the apps called "Bahonix Dev", "Bahonix Driver Dev" and "Bahonix Admin Dev" (red icon). They stand beside the real ones on
   the same phone and use the same server, so what is done in them is real.
 - **Production** reaches everybody. It sends exactly what was tested, nothing newer.
 
@@ -26,6 +26,6 @@ To take an APK back, delete its release on GitHub.
 GitHub, Settings, Secrets and variables, Actions: `ROUTEWELL_KEYSTORE` (the key file as base64) and `ROUTEWELL_KEYSTORE_PASSWORD`.
 Without them GitHub only tries the build. Every APK must have the same key: Android refuses anything else. Never put the key in the code.
 
-An APK can also be made by hand and attached to a release: the tag is `rider-1.0.4`, the names are `Routewell-Rider-1.0.4.apk`,
-`Routewell-Rider-Dev-1.0.4.apk`, `Routewell-Driver-1.0.5.apk`, `Routewell-Driver-Dev-1.0.5.apk`, `Routewell-Admin-1.0.0.apk`, `Routewell-Admin-Dev-1.0.0.apk`.
+An APK can also be made by hand and attached to a release: the tag is `rider-1.0.4`, the names are `Bahonix-Rider-1.0.4.apk`,
+`Bahonix-Rider-Dev-1.0.4.apk`, `Bahonix-Driver-1.0.5.apk`, `Bahonix-Driver-Dev-1.0.5.apk`, `Bahonix-Admin-1.0.0.apk`, `Bahonix-Admin-Dev-1.0.0.apk`.
 Somebody without the app loads it from `/api/app/rider/file`, `/api/app/driver/file` or `/api/app/admin/file` of the server (`?channel=development` for testing).

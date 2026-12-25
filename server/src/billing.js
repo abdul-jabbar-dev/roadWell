@@ -76,9 +76,9 @@ export function quote(org, { plan, days, buses }, { now = Date.now(), branches =
   days = plan === 'monthly' ? MONTH_DAYS : days;
   if (!Number.isInteger(days) || days < p.minDays || days > p.maxDays) return no('days', plan === 'daily' ? `The daily plan is for ${p.minDays} to ${p.maxDays} days. For longer, take the monthly plan.` : `Choose ${p.minDays} to ${p.maxDays} days`);
   if (!Number.isInteger(buses) || buses < 1) return no('buses', 'How many buses?');
-  if (p.maxBuses && buses > p.maxBuses) return no('too_many_buses', `The ${plan} plan is for up to ${p.maxBuses} buses. ${plan === 'daily' && buses <= PLANS.monthly.maxBuses ? 'Take the monthly plan.' : 'For more, contact Routewell.'}`);
+  if (p.maxBuses && buses > p.maxBuses) return no('too_many_buses', `The ${plan} plan is for up to ${p.maxBuses} buses. ${plan === 'daily' && buses <= PLANS.monthly.maxBuses ? 'Take the monthly plan.' : 'For more, contact Bahonix.'}`);
   if (p.minBuses && buses < p.minBuses) return no('buses', `The enterprise plan starts at ${p.minBuses} buses`);
-  if (p.contact && !org.price_per_day) return no('contact', 'The price of the enterprise plan is agreed with Routewell. Contact us.');
+  if (p.contact && !org.price_per_day) return no('contact', 'The price of the enterprise plan is agreed with Bahonix. Contact us.');
   if (plan === 'daily' && days < p.oneBranchUnder && branches > 1) return no('branches', `Under ${p.oneBranchUnder} days there is one branch. Take ${p.oneBranchUnder} days or more, or pause the other branches.`);
   if (!p.contact && buses < vehicles) return no('too_few_buses', `You have ${vehicles} active vehicles. Deactivate ${vehicles - buses} first, or choose ${vehicles} buses.`);
   const { from, until } = nextPeriod(org, days, now);
@@ -95,7 +95,7 @@ export function quoteMore(org, { buses }, { now = Date.now() } = {}) {
   if (!p || b.periodEnds <= now) return no('no_plan', 'There is no running plan to add buses to. Buy a plan with more buses.');
   if (b.periodFrom > now) return no('not_begun', 'Buses can be added when the plan has begun');
   if (!Number.isInteger(buses) || buses < 1) return no('buses', 'How many buses?');
-  if (p.maxBuses && b.maxBuses + buses > p.maxBuses) return no('too_many_buses', `The ${b.plan} plan is for up to ${p.maxBuses} buses. ${b.plan === 'daily' ? 'Take the monthly plan next.' : 'For more, contact Routewell.'}`);
+  if (p.maxBuses && b.maxBuses + buses > p.maxBuses) return no('too_many_buses', `The ${b.plan} plan is for up to ${p.maxBuses} buses. ${b.plan === 'daily' ? 'Take the monthly plan next.' : 'For more, contact Bahonix.'}`);
   const days = daysTo(b.periodEnds, now), amount = Math.round((buses * days * b.pricePerBus) / MONTH_DAYS);
   return { kind: 'add', plan: b.plan, days, buses, pricePerBus: b.pricePerBus, from: now, until: b.periodEnds, lines: [{ kind: 'more', buses, days, price: b.pricePerBus / MONTH_DAYS, amount }], amount };
 }

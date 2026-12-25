@@ -1,5 +1,5 @@
 // All three apps, in two steps. After each one: commit and push, the rest goes by itself.
-//   node scripts/release.mjs development   to the apps for testing ("Routewell Dev")
+//   node scripts/release.mjs development   to the apps for testing ("Bahonix Dev")
 //   node scripts/release.mjs production    what is in the apps for testing now, to everybody
 // It finds out by itself what is needed. Only JavaScript, words or design changed: a small update, that comes without installing.
 // The native part changed (a library, a permission, an icon): a new version, whose APKs GitHub builds (.github/workflows/apps.yml).

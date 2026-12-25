@@ -34,7 +34,7 @@ function Link({ made, org, onClose }) {
       </div>
       <input className="link-box" aria-label="Link for the driver" readOnly value={url} onFocus={(e) => e.target.select()} />
       {copied && copied !== 'Copied' && <p className="help" role="status">{copied}</p>}
-      {local && <p className="note">You opened Routewell on this computer only, so this link works on no other phone. Open it at its public https address to send links.</p>}
+      {local && <p className="note">You opened Bahonix on this computer only, so this link works on no other phone. Open it at its public https address to send links.</p>}
       {unsafe && <p className="note">This address has no https. Phones give their location only to https pages, so the driver cannot start.</p>}
       <p className="note">Whoever has this link can start the trip, so send it only to the driver. It works once, until {when(made.expiresAt)}, and it is not shown again. You can always make a new one.</p>
       {made.parcel && <p>Parcel #{made.parcel.id} goes with it. It gets on when the driver starts, and you find it under Parcels.{made.parcel.receiverPhone && <> Tell the receiver what is coming: <TellReceiver p={made.parcel} /></>}</p>}

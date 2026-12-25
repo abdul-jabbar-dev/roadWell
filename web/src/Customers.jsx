@@ -1,4 +1,4 @@
-// For us, the people who run Routewell: customers, their plans, and the system log.
+// For us, the people who run Bahonix: customers, their plans, and the system log.
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { ChangePassword } from './Password.jsx';
 import { api } from './api.js';

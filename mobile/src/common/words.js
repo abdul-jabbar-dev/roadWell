@@ -173,7 +173,7 @@ const W = {
   chkHow: ['ফোন জিজ্ঞেস করলে “Allow” চাপুন। কিছু জিনিস সেটিংসে খুলবে: সেখানে চালু করে ফিরে আসুন।', 'Press Allow when the phone asks. Some open the settings: turn it on there and come back.', 'फ़ोन पूछे तो “Allow” दबाएँ। कुछ चीज़ें सेटिंग में खुलेंगी: वहाँ चालू करके वापस आएँ।'],
   chkLocateMore: ['অ্যাপ যেন বুঝতে পারে আপনি কোথায়।', 'So that the app knows where you are.', 'ताकि ऐप जाने कि आप कहाँ हैं।'],
   chkGpsMore: ['ফোনের লোকেশন (GPS) চালু থাকতে হবে।', 'The location (GPS) of the phone has to be on.', 'फ़ोन की लोकेशन (GPS) चालू होनी चाहिए।'],
-  chkSaverMore: ['Routewell-কে “Unrestricted” বা “Don’t optimise” করুন।', 'Set Routewell to “Unrestricted” or “Don’t optimise”.', 'Routewell को “Unrestricted” या “Don’t optimise” करें।'],
+  chkSaverMore: ['Bahonix-কে “Unrestricted” বা “Don’t optimise” করুন।', 'Set Bahonix to “Unrestricted” or “Don’t optimise”.', 'Bahonix को “Unrestricted” या “Don’t optimise” करें।'],
   chkTell: ['নোটিফিকেশন বন্ধ', 'Notifications are off', 'सूचना बंद है'],
   chkTellMore: ['খবর আর সময়মতো মনে করানো যেন ফোনে আসে।', 'So that messages and reminders reach you on time.', 'ताकि ख़बर और याद दिलाना समय पर आए।'],
   precise: ['ফোন ঠিক জায়গা দিচ্ছে না', 'The phone gives only a rough place', 'फ़ोन सही जगह नहीं दे रहा'],

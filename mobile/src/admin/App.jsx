@@ -36,7 +36,7 @@ export default () => <Frame login={<Login logo={require('../../assets/admin/icon
 function Closed({ blocked }) {
   const t = useWords(), me = useLive((s) => s.me), pull = usePull();
   return (
-    <Page title="Routewell Admin" refresh={pull}>
+    <Page title="Bahonix Admin" refresh={pull}>
       <Card><Empty icon="lock-outline" title={blocked ? t.blocked : t.noPages} more={[me?.name, me?.org?.name, blocked ? blocked.error : t.noPagesMore].filter(Boolean).join('. ')} /></Card>
       <View><Btn small kind="bad" icon="logout" label={t.logout} onPress={() => logout()} /></View>
     </Page>

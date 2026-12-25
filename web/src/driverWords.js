@@ -37,7 +37,7 @@ const MORE = {
     upNext: 'Your next trips', today: 'Today', tomorrow: 'Tomorrow', noNext: 'You have no trip in the next 7 days.', afterThis: 'After this trip', seeAll: 'See all', dayWord: 'd', hourWord: 'h', minuteWord: 'min', nowLeaves: 'now',
     menu: { map: 'My trip', home: 'Bus schedule', history: 'My history', timetable: 'Routes', me: 'My profile', logout: 'Logout' },
     me: {
-      roles: { driver: 'Driver', rider: 'Rider', admin: 'Office', superadmin: 'Routewell' }, picture: 'My picture', phone: 'Phone', noPhone: 'Not given', change: 'Change', phoneWhy: 'The office calls this number.',
+      roles: { driver: 'Driver', rider: 'Rider', admin: 'Office', superadmin: 'Bahonix' }, picture: 'My picture', phone: 'Phone', noPhone: 'Not given', change: 'Change', phoneWhy: 'The office calls this number.',
       email: 'Email', id: 'ID', branch: 'Branch', vendor: 'Vendor', contract: 'Contract', kinds: { permanent: 'Permanent', contract: 'Contract', temporary: 'Temporary' }, vehicle: 'Vehicle', until: 'Access until', papers: 'Papers', ends: 'Until', ended: 'Ended',
       month: 'This month', trips: 'Trips', hours: 'Hours on the road', settings: 'Settings', lang: 'বাংলায় দেখুন', password: 'Change password',
     },

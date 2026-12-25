@@ -4,9 +4,9 @@ const dev = process.env.ROUTEWELL_CHANNEL === 'development';
 const app = ['rider', 'admin'].includes(process.env.EXPO_PUBLIC_APP) ? process.env.EXPO_PUBLIC_APP : 'driver';
 const rider = app === 'rider', admin = app === 'admin', { version, code } = require('./version.json')[app];
 const { name, slug, own, colour } = {
-  rider: { name: 'Routewell', slug: 'routewell', own: './assets/rider', colour: '#f5b31b' },
-  driver: { name: 'Routewell Driver', slug: 'routewell-driver', own: './assets/driver', colour: '#5666b0' },
-  admin: { name: 'Routewell Admin', slug: 'routewell-admin', own: './assets/admin', colour: '#1f7a6d' },
+  rider: { name: 'Bahonix', slug: 'routewell', own: './assets/rider', colour: '#f5b31b' },
+  driver: { name: 'Bahonix Driver', slug: 'routewell-driver', own: './assets/driver', colour: '#5666b0' },
+  admin: { name: 'Bahonix Admin', slug: 'routewell-admin', own: './assets/admin', colour: '#1f7a6d' },
 }[app];
 // Plain http is only allowed in the app when it is built for a server on your own network.
 const server = (process.env.EXPO_PUBLIC_SERVER_URL || 'https://routewell-7h8z.onrender.com').trim().replace(/\/+$/, ''), lanServer = server.startsWith('http://'); // the same as in src/common/api.js

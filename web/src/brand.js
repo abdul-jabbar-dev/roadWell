@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react';
 
-export const PRODUCT = 'Routewell';
+export const PRODUCT = 'Bahonix';
 export const MOTTO = 'No hardware. No hassle. Low cost.';
 
 /** The organization of the person who is logged in: { id, name, base: { name, lat, lng } }. */

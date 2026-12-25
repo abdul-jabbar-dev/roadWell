@@ -1,4 +1,4 @@
-// For us, the people who run Routewell: customers and their plans. A superadmin sees counts, never a customer's
+// For us, the people who run Bahonix: customers and their plans. A superadmin sees counts, never a customer's
 // passengers or positions.
 import express from 'express';
 import bcrypt from 'bcryptjs';

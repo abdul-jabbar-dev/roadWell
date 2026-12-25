@@ -59,7 +59,7 @@ jobs:
             apk() { (cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a --console=plain); }
             apk || { sleep 30; apk; } || { sleep 90; apk; }
             [ $channel = development ] && dev=-Dev || dev=
-            cp android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/out/Routewell-${EXPO_PUBLIC_APP^}$dev-$V.apk"
+            cp android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/out/Bahonix-${EXPO_PUBLIC_APP^}$dev-$V.apk"
           done
           rm -f "$RUNNER_TEMP/key"; ls -l "$RUNNER_TEMP/out"
       - if: steps.what.outputs.build && steps.what.outputs.key

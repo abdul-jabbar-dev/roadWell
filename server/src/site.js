@@ -1,4 +1,4 @@
-// The address where people open Routewell: where links in emails (confirm the account, choose a new password) lead.
+// The address where people open Bahonix: where links in emails (confirm the account, choose a new password) lead.
 // Each server says its own. It is never taken from a request's Host header: anyone can send a false one, and a
 // password reset link would then lead to their site.
 

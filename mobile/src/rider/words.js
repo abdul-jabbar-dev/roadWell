@@ -24,7 +24,7 @@ addWords({
   badEmail: ['ইমেইল ঠিক নেই। আবার লিখুন।', 'The email is not right. Write it again.', 'ईमेल सही नहीं है। फिर लिखें।'],
   noName: ['আপনার নাম লিখুন।', 'Write your name.', 'अपना नाम लिखें।'],
   tooOften: ['অনেকবার চেষ্টা হয়েছে। একটু পরে আবার করুন।', 'Too many tries. Try again a little later.', 'बहुत बार कोशिश हुई। थोड़ी देर बाद करें।'],
-  otherApp: ['এই অ্যাপ যাত্রীদের জন্য। ড্রাইভার হলে “Routewell Driver” অ্যাপ, অফিস হলে ওয়েবসাইট খুলুন।', 'This app is for riders. Drivers use the “Routewell Driver” app, the office uses the website.', 'यह ऐप यात्रियों के लिए है। ड्राइवर “Routewell Driver” ऐप और ऑफ़िस वेबसाइट इस्तेमाल करें।'],
+  otherApp: ['এই অ্যাপ যাত্রীদের জন্য। ড্রাইভার হলে “Bahonix Driver” অ্যাপ, অফিস হলে ওয়েবসাইট খুলুন।', 'This app is for riders. Drivers use the “Bahonix Driver” app, the office uses the website.', 'यह ऐप यात्रियों के लिए है। ड्राइवर “Bahonix Driver” ऐप और ऑफ़िस वेबसाइट इस्तेमाल करें।'],
 
   // before the office lets somebody in
   codeTitle: ['প্রতিষ্ঠানের কোড দিন', 'Enter the code', 'संस्थान का कोड दें'],

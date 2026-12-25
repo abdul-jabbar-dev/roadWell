@@ -1,7 +1,7 @@
 // The newest version of the three phone apps. We release one by making a release on GitHub with the file in it, for example
-// Routewell-Rider-1.0.3.apk: the name says which app and which version. Some phones give a file another name (rider.bin):
+// Bahonix-Rider-1.0.3.apk: the name says which app and which version. Some phones give a file another name (rider.bin):
 // then the version is the one in the tag of the release. The app asks here and loads the file by itself.
-// A pre-release is a development release: only the apps for testing (Routewell-Rider-Dev-1.0.4.apk) get it.
+// A pre-release is a development release: only the apps for testing (Bahonix-Rider-Dev-1.0.4.apk) get it.
 // GitHub is asked only when an app asks, and at most every ten minutes; the files never go through this server.
 import express from 'express';
 

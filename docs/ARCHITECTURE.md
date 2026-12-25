@@ -1,4 +1,4 @@
-# Routewell: system architecture
+# Bahonix: system architecture
 
 Live bus tracking for companies, academies, schools and other organizations in Bangladesh. The driver's phone is the GPS, so a customer needs no hardware. *No hardware. No hassle. Low cost.*
 
@@ -16,7 +16,7 @@ Status, 23 December 2026: the server and web app described here are built. The p
 | Company admin | everything of the customer, in every branch: team, branches, billing, and all that follows |
 | Branch admin | routes, buses, drivers, riders, trips and notices of the branches they were given |
 | Dispatcher | start and end trips, load parcels, change seats, post notices and let riders in, in the branches they were given |
-| Routewell (superadmin) | create customers, set trial, bus limit and an enterprise price, record payments, pause a customer, read the system log |
+| Bahonix (superadmin) | create customers, set trial, bus limit and an enterprise price, record payments, pause a customer, read the system log |
 
 **How well it must do it**
 
@@ -39,7 +39,7 @@ Status, 23 December 2026: the server and web app described here are built. The p
      +------------------+-----------------+
                         |
              +----------v-----------+        +--------------------+
-             |  Routewell server    |------->| Road routing       |
+             |  Bahonix server    |------->| Road routing       |
              |  Node, one instance  |        | (Valhalla)         |
              |                      |        +--------------------+
              |  auth    who, which  |
@@ -315,7 +315,7 @@ REST under `/api`, JSON, `Authorization: Bearer <token>`.
 | Vehicles and money | `/admin/vendors`, `/admin/fleet`, `/admin/fuel`, `/admin/costs`, `/admin/reports/*`, `/admin/compliance`, `/admin/trips/:id/bill`, `/driver/fuel`, `/driver/costs`, `/driver/bills` | branch admins; vendors and their prices: company admins |
 | Vendor | `/vendor`, `/vendor/drivers`, `/vendor/buses/:id/driver` | that vendor |
 | Plan | `GET /admin/billing`, `/admin/billing/quote`, also when the service has stopped | company admins |
-| Customers | `/super/orgs`, `/super/orgs/:id/payments`, `/super/orgs/:id/quote`, `/super/logs` | Routewell only |
+| Customers | `/super/orgs`, `/super/orgs/:id/payments`, `/super/orgs/:id/quote`, `/super/logs` | Bahonix only |
 
 A person who may not enter gets 403 with a `code`: `join_required`, `pending`, `suspended`, `expired` or `no_org`. The app shows the right screen from it. More buses than the plan allows gives 402.
 
@@ -406,7 +406,7 @@ A cheap device sends its IMEI and no password, so anyone who knows an IMEI can s
 
 ## 12. Before the first customer goes live
 
-- [x] Connect the server to Routewell's own Supabase project
+- [x] Connect the server to Bahonix's own Supabase project
 - [ ] Set `PAY_TO`
 - [ ] Own SMTP, Site URL and redirect address in Supabase Auth; then try sign-up and password reset with a real email
 - [ ] Run `npm run backup` every day by itself, keep a copy elsewhere, and restore once into a new project (tried only on an in-memory Postgres)

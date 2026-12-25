@@ -253,7 +253,7 @@ if (fs.existsSync(dist)) {
 }
 
 await ensureDebugDriver();
-server.listen(PORT, () => console.log(`Routewell server on http://localhost:${PORT}, files in ${filesIn}`));
+server.listen(PORT, () => console.log(`Bahonix server on http://localhost:${PORT}, files in ${filesIn}`));
 
 // The host asks us to stop. The new version runs already, and everybody coming to it in the same second is the most work it
 // ever has: so the drivers go first and the others little by little.

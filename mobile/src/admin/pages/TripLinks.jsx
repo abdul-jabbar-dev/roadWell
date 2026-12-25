@@ -59,7 +59,7 @@ export default function TripLinks() {
 
 /** The link, once: to send at once by WhatsApp, SMS or any app of the phone. */
 function Made({ made, onClose }) {
-  const t = useWords(), org = useLive((s) => s.me?.org?.name) ?? 'Routewell', text = messageOf(org, made);
+  const t = useWords(), org = useLive((s) => s.me?.org?.name) ?? 'Bahonix', text = messageOf(org, made);
   const open = (url) => Linking.openURL(url).catch(() => {});
   return (
     <FormSheet title={t.trLinkReady} label={t.done} save={async () => {}} onClose={onClose}>

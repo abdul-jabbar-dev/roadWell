@@ -140,7 +140,7 @@ export default function Driver({ focus, covered }) {
     startHeartbeat(sendNative);
     watch.current = await BackgroundGeolocation.addWatcher(
       {
-        backgroundTitle: 'Routewell trip in progress',
+        backgroundTitle: 'Bahonix trip in progress',
         backgroundMessage: 'Sharing the bus location with riders.',
         requestPermissions: true,
         stale: false,

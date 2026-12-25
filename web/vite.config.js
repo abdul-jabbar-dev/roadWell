@@ -29,8 +29,8 @@ export default defineConfig(({ mode }) => ({
     VitePWA({
       registerType: 'autoUpdate',
       manifest: {
-        name: 'Routewell',
-        short_name: 'Routewell',
+        name: 'Bahonix',
+        short_name: 'Bahonix',
         theme_color: '#171717',
         background_color: '#ffffff',
         display: 'standalone',

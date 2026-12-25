@@ -47,7 +47,7 @@ addWords({
   // login
   hello: ['অফিস', 'The office', 'ऑफ़िस'],
   helloMore: ['অফিসের ইমেইল আর পাসওয়ার্ড দিয়ে লগইন করুন।', 'Log in with the email and password of the office.', 'ऑफ़िस के ईमेल और पासवर्ड से लॉगिन करें।'],
-  otherApp: ['এই অ্যাপ অফিসের জন্য। ড্রাইভার “Routewell Driver” আর যাত্রী “Routewell” অ্যাপ ব্যবহার করুন।', 'This app is for the office. Drivers use “Routewell Driver”, riders use “Routewell”.', 'यह ऐप ऑफ़िस के लिए है। ड्राइवर “Routewell Driver” और यात्री “Routewell” ऐप इस्तेमाल करें।'],
+  otherApp: ['এই অ্যাপ অফিসের জন্য। ড্রাইভার “Bahonix Driver” আর যাত্রী “Bahonix” অ্যাপ ব্যবহার করুন।', 'This app is for the office. Drivers use “Bahonix Driver”, riders use “Bahonix”.', 'यह ऐप ऑफ़िस के लिए है। ड्राइवर “Bahonix Driver” और यात्री “Bahonix” ऐप इस्तेमाल करें।'],
   noPages: ['এই অ্যাকাউন্টে অফিসের কোনো পাতা নেই', 'This account has no office pages', 'इस अकाउंट में ऑफ़िस का कोई पन्ना नहीं'],
   noPagesMore: ['কোম্পানি অ্যাডমিনকে অনুমতি দিতে বলুন, বা ওয়েবসাইটে কাজ করুন।', 'Ask the company admin for access, or work on the website.', 'कंपनी एडमिन से अनुमति माँगें, या वेबसाइट पर काम करें।'],
 
