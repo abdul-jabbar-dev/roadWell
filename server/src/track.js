@@ -42,6 +42,21 @@ export function topSpeedOf(speeds) {
   return top || null;
 }
 
+/**
+ * The speeds recorded during each of these trips ({ bus_id, started, ended, last_seen }), with a minute to spare.
+ * One question for all of them: the history of a day is asked for again every few seconds.
+ */
+export async function speedsDuring(trips) {
+  const from = (t) => Number(t.started) - 60_000, until = (t) => Number(t.ended ?? t.last_seen) + 60_000;
+  const buses = [...new Set(trips.map((t) => t.bus_id))], ofBus = new Map(buses.map((id) => [id, []]));
+  if (buses.length) {
+    const rows = await all(`SELECT bus_id, ts, speed FROM trip_path WHERE bus_id IN (${buses.map(() => '?').join(',')}) AND ts BETWEEN ? AND ? AND speed IS NOT NULL ORDER BY ts`,
+      ...buses, Math.min(...trips.map(from)), Math.max(...trips.map(until)));
+    for (const r of rows) ofBus.get(r.bus_id).push(r);
+  }
+  return (t) => (ofBus.get(t.bus_id) ?? []).filter((r) => r.ts >= from(t) && r.ts <= until(t)).map((r) => Number(r.speed));
+}
+
 /** What the pages draw: { points: [[lat, lng, time]], stays, km, topSpeed }. */
 export async function trackOf(tripId) {
   let points = await all('SELECT lat, lng, ts, speed FROM trip_path WHERE trip_id = ? ORDER BY ts', tripId);

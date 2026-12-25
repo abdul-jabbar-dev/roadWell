@@ -16,7 +16,7 @@ import { sync, live, MAX_ITEMS } from './sync.js';
 import { news } from './contact.js';
 import { roadPath, roadSoon, isCurrent, withVia, waypoints, cachedRoad, walkWay } from './roads.js';
 import { haversine, pointsOf, snapToPolyline } from './geo.js';
-import { topSpeedOf } from './track.js';
+import { topSpeedOf, speedsDuring } from './track.js';
 import { addLog } from './logs.js';
 import { baseOf, orgOf, orgByCode, loadOrgs, newJoinCode, bdMobile, tradeLicense, sameCompany } from './orgs.js';
 import { toOrg, busUpdate, dropUser } from './realtime.js';
@@ -371,19 +371,20 @@ api.get('/history', requireAuth(['admin', 'driver']), async (req, res) => {
   const { of, unseen } = await carriedBetween(req.user.orgId, ...range, trips, !!orgOf(req.user.orgId).costs && (own || may(req.user, 'buses')));
   // A trip whose phone never sent a position is a trip too.
   const silent = unseen.filter((t) => (own ? t.driver_id === req.user.id : inScope(req.user, t.branch_id)));
-  res.json((await Promise.all([...trips, ...silent].map(async (t) => {
+  const shown = [...trips, ...silent];
+  const speedsOf = await speedsDuring(shown.filter((t) => !t.no_gps));
+  res.json(shown.map((t) => {
     if (t.no_gps) return { ...t, driver_type: kinds.find((u) => u.id === t.driver_id)?.driver_type ?? null, stops: [], events: [], topSpeed: null };
     const until = (t.ended ?? t.last_seen) + 60_000;
-    const speeds = await all('SELECT speed FROM trip_path WHERE bus_id = ? AND ts BETWEEN ? AND ? AND speed IS NOT NULL ORDER BY ts', t.bus_id, t.started - 60_000, until);
     return {
       ...t,
       ...of(t),
       driver_type: kinds.find((u) => u.id === t.driver_id)?.driver_type ?? null,
       stops: stops.filter((s) => s.bus_id === t.bus_id && s.started === t.started),
       events: events.filter((e) => e.bus_id === t.bus_id && e.ts >= t.started - 60_000 && e.ts <= until),
-      topSpeed: topSpeedOf(speeds.map((r) => Number(r.speed))),
+      topSpeed: topSpeedOf(speedsOf(t)),
     };
-  }))).sort((a, b) => b.started - a.started));
+  }).sort((a, b) => b.started - a.started));
 });
 
 // ---------- error reports from the apps (read by the superadmin, see super.js) ----------
