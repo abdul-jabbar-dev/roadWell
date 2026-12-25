@@ -15,7 +15,7 @@ import TabBar from './TabBar.jsx';
 import Table from './Table.jsx';
 import { Scorecard, vendorTrips, vendorTripsPhone, endState } from './Fleet.jsx';
 
-const PAGES = [['home', 'today', 'My dashboard'], ['transport', 'transport', 'My buses'], ['drivers', 'people', 'My drivers'], ['trips', 'trips', 'My trips'], ['bill', 'reports', 'My target']];
+const PAGES = [['home', 'today', 'My dashboard', 'Dashboard'], ['transport', 'transport', 'My buses', 'Buses'], ['drivers', 'people', 'My drivers', 'Drivers'], ['trips', 'trips', 'My trips', 'Trips'], ['bill', 'reports', 'My target']];
 
 function busState(b) {
   if (b.broken) return ['bad', 'Broken down'];
@@ -88,7 +88,9 @@ export default function VendorApp({ user, refresh, onLogout }) {
         </div></main>
         {open && <div className="scrim" onClick={() => setOpen(false)} />}
       </div>
-      {phone && <TabBar className="phone-bar" pages={PAGES.map(([id, icon, label]) => [id, icon, label.replace('My ', '')])} current={page} go={go} />}
+      {phone && <TabBar className="phone-bar" pages={PAGES.slice(0, 4).map(([id, icon, , short]) => [id, icon, short])} current={open ? null : page} go={go}>
+        <button aria-expanded={open} onClick={() => setOpen(!open)}><Icon name="menu" size={20} /><span>More</span></button>
+      </TabBar>}
       {adding && <AddMine onClose={() => setAdding(false)} onDone={(name) => { setAdding(false); setDone(`${name} is written down. The office lets them in, then you can choose a bus for them.`); reload(); }} />}
     </div>
   );
