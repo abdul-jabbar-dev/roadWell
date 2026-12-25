@@ -85,7 +85,7 @@ It is one program, not several services. One developer can run it, and nothing i
 
 **Joining:** register -> enter the join code -> `pending` -> an admin lets the person in -> the app opens by itself. The code alone gives no access, so a code that leaks shows nobody a bus.
 
-**A new customer:** register -> "Start your own organization" -> name, mobile number and main location -> `POST /orgs` makes the organization with a 30 day trial and turns the person into its first admin. One mobile number starts one trial; a unique index decides this, so two requests at once cannot both pass. The number is not verified by SMS yet. A superadmin can still create a customer by hand.
+**A new customer:** register -> "Start your own organization" -> name, mobile number and main location -> `POST /orgs` makes the organization with a free trial (`TRIAL_DAYS`) and turns the person into its first admin. One mobile number starts one trial; a unique index decides this, so two requests at once cannot both pass. The number is not verified by SMS yet. A superadmin can still create a customer by hand.
 
 ## 4. Keeping customers apart
 
@@ -273,11 +273,11 @@ A customer pays per bus per day, in advance. No base fee, nothing renews by itse
 - **As many active vehicles as buses that were paid for** (`busplaces.js`). Above that, `402 bus_limit`. A vehicle can be deactivated (`PUT /admin/buses/:id/active`): it keeps its history, but is in no list, on no map and drives no trip; its schedules stay and need another one. When every place has been used, another vehicle can only come in for one that was deactivated or deleted, once a day (`409 swap_used`). At the limit, a new number plate on a vehicle that has driven is such a swap too. The enterprise plan has no limit.
 - **A new plan has room for every active vehicle** (`too_few_buses`). `GET /admin/vehicles` lists all of them, and with the active switch it also works for a company admin whose plan has ended, so that a smaller plan can be bought.
 - **One company, one account**: phone number and trade licence are unique in the database. The licence may be left out.
-- Settings of the server: `TRIAL_DAYS` (30) and `MONTHLY_OFFER` (0; BDT off one bus for the month, at most 30).
+- Settings of the server: `TRIAL_DAYS` (10; only for new customers, the end of a trial is stored with each) and `MONTHLY_OFFER` (0; BDT off one bus for the month, at most 30).
 - Two days before the end the page shows it, and company admins who allowed notifications get one.
 
 ```
- trial --(30 days)--+
+ trial --(10 days)--+
                     +--> grace (7 days, not for daily; admin is told) --> expired
  paid --(period)----+                                                    |
    ^                                                                     |

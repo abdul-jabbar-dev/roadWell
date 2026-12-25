@@ -5,7 +5,7 @@
 const DAY = 86_400_000;
 const setting = (name, usual) => { const n = Number(process.env[name]); return process.env[name]?.trim() && Number.isInteger(n) && n >= 0 ? n : usual; };
 
-export const TRIAL_DAYS = setting('TRIAL_DAYS', 30);
+export const TRIAL_DAYS = setting('TRIAL_DAYS', 10);
 export const GRACE_DAYS = 7;       // after a trial or a month everything still works, and the admin is told to pay
 export const REMIND_DAYS = 2;      // the admin hears of the end this long before
 export const MONTH_DAYS = 30;

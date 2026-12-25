@@ -93,7 +93,7 @@ test('paying early loses no day, days of grace are not free, a stopped customer 
 test('the offer and the trial are settings, and the offer has a floor', () => {
   const read = (env) => JSON.parse(execFileSync('node', ['--input-type=module', '-e', "const b = await import('./src/billing.js'); console.log(JSON.stringify([b.priceList().plans.monthly.offer, b.PRICE_PER_BUS, b.TRIAL_DAYS, b.quote({ trial_until: Date.now() + 1e9 }, { plan: 'monthly', buses: 10 }).amount]))"], { env: { ...process.env, ...env } }));
   assert.deepEqual(read({ MONTHLY_OFFER: '20', TRIAL_DAYS: '14' }), [20, 460, 14, 4600]);
-  assert.deepEqual(read({ MONTHLY_OFFER: '400', TRIAL_DAYS: 'x' }), [30, 450, 30, 4500]);
+  assert.deepEqual(read({ MONTHLY_OFFER: '400', TRIAL_DAYS: 'x' }), [30, 450, 10, 4500]);
   assert.equal(priceList().pricePerBus, 480);
 });
 
@@ -136,7 +136,7 @@ test('from trial to stop to paid, over the API', async () => {
   for (const t of [driver, rider, owner]) for (const p of ['/admin/billing', '/admin/billing/quote?plan=monthly&buses=1']) assert.equal((await call('GET', p, t)).status, 403);
   assert.equal((await call('GET', '/me', rider)).data.billing, undefined);
   const config = (await call('GET', '/config')).data;
-  assert.deepEqual([config.pricePerBus, config.trialDays, config.plans.daily.rates[0].price], [480, 30, 18], 'the price list, without a login');
+  assert.deepEqual([config.pricePerBus, config.trialDays, config.plans.daily.rates[0].price], [480, 10, 18], 'the price list, without a login');
   const trial = (await call('GET', '/admin/billing', admin)).data;
   assert.deepEqual([trial.state, trial.monthly, trial.payTo, trial.payments.length, trial.plans.monthly.maxBuses], ['trial', 9600, 'bKash 01700000000', 0, 50]);
   assert.equal((await call('GET', '/me', admin)).data.billing.state, 'trial');

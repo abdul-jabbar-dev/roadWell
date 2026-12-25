@@ -34,7 +34,7 @@ const person = async () => (await call('POST', '/auth/register', null, { name: '
 const org = (phone, name = 'New Company') => ({ name, phone, base: { name: 'Head office', lat: 23.8, lng: 90.4 } });
 const orgs = async () => (await call('GET', '/super/orgs', await login('owner@demo.test'))).data;
 
-test('starting an organization: a 30 day trial, its first admin, and nothing of anybody else', async () => {
+test('starting an organization: a trial, its first admin, and nothing of anybody else', async () => {
   const token = await person();
   const made = await call('POST', '/orgs', token, org('01711-000001'));
   assert.equal(made.status, 201, JSON.stringify(made.data));
@@ -43,7 +43,7 @@ test('starting an organization: a 30 day trial, its first admin, and nothing of 
   assert.equal(me.blocked, null);
   assert.equal(me.org.id, made.data.id);
   assert.equal(me.billing.state, 'trial');
-  assert.ok([30, 31].includes(me.billing.daysLeft), String(me.billing.daysLeft));
+  assert.ok([10, 11].includes(me.billing.daysLeft), String(me.billing.daysLeft));
   assert.deepEqual((await call('GET', '/buses', token)).data, []);
   assert.equal((await call('GET', '/admin/users', token)).data.length, 1);
   assert.equal((await orgs()).find((o) => o.id === made.data.id).trialPhone, '01711000001');
