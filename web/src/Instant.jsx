@@ -113,24 +113,29 @@ export function InstantTrip({ types, onClose }) {
   );
 }
 
+const OPEN = 'routewell.instantOpen';
+const wasOpen = () => { try { return localStorage.getItem(OPEN) !== '0'; } catch { return true; } };
+const keepOpen = (on) => { try { localStorage.setItem(OPEN, on ? '1' : '0'); } catch { /* it stays for this visit */ } };
+
 /** The links of the last seven days. `rows`: from /admin/instant. */
 export function InstantList({ rows, reload, onError }) {
   const org = useOrg();
   const [made, setMade] = useState(null);
   const [ask, setAsk] = useState(null); // { kind: 'link' | 'cancel', row }
+  const [open, setOpen] = useState(wasOpen);
   const again = async (r) => { try { setMade({ ...(await api(`/admin/instant/${r.id}/link`, { method: 'POST' })), to: r.to, phone: r.driverPhone }); await reload(); } catch (e) { onError(e.message); } };
   const cancel = async (r) => { try { await api(`/admin/instant/${r.id}`, { method: 'DELETE' }); await reload(); } catch (e) { onError(e.message); } };
   return (
     <>
-      <h3 className="table-title">Instant trips, last 7 days</h3>
-      <Table rows={rows} rowKey={(r) => r.id} phone={{ title: 'vehicle', end: 'state', line: ['driver', 'to'] }} columns={[
+      <h3 className="table-title"><button className="fold" aria-expanded={open} onClick={() => { setOpen(!open); keepOpen(!open); }}>Instant trips, last 7 days<b className="count">{rows.length}</b></button></h3>
+      {open && <Table rows={rows} rowKey={(r) => r.id} phone={{ title: 'vehicle', end: 'state', line: ['driver', 'to'] }} columns={[
         { key: 'createdAt', label: 'Made', cell: (r) => <>{when(r.createdAt)}{r.tripId && <To kind="trip" id={r.tripId} className="block small">Trip {r.tripId}</To>}</> },
         { key: 'vehicle', label: 'Vehicle', short: (r) => r.vehicle || r.type || 'Vehicle', value: (r) => [r.vehicle || r.type, r.plate].filter(Boolean).join(' '), cell: (r) => <><strong>{r.vehicle || r.type || 'Vehicle'}</strong><span className="block muted small">{r.plate || 'Plate not known yet'}</span></> },
         { key: 'driver', label: 'Driver', short: (r) => r.driverName, value: (r) => `${r.driverName} ${r.driverPhone}`, cell: (r) => <>{r.driverName || <span className="muted">Not known yet</span>}{r.driverPhone && <a className="block small" href={`tel:${digits(r.driverPhone)}`}>📞 {r.driverPhone}</a>}</> },
         { key: 'to', label: 'Where to', short: (r) => r.to, cell: (r) => <>{r.to ?? <span className="muted">The driver knows</span>}{r.carries.map((p) => <To key={p.id} kind="parcel" id={p.id} className="block small">#{p.id} {p.item}</To>)}</> },
         { key: 'state', label: 'Status', short: (r) => <span className={`pill ${STATE[r.state][0]}`}>{STATE[r.state][1]}</span>, value: (r) => STATE[r.state][1], cell: (r) => <><span className={`pill ${STATE[r.state][0]}`}>{STATE[r.state][1]}</span>{r.state === 'waiting' && <span className="block muted small">Link until {when(r.expiresAt)}</span>}</> },
         { key: 'x', label: '', cell: (r) => <span className="row">{['waiting', 'running', 'expired'].includes(r.state) && <button className="ghost small" onClick={() => (r.state === 'expired' ? again(r) : setAsk({ kind: 'link', row: r }))}>New link</button>}{['waiting', 'running'].includes(r.state) && <button className="ghost small" onClick={() => setAsk({ kind: 'cancel', row: r })}>Cancel</button>}</span> },
-      ]} />
+      ]} />}
       {made && <Modal title="The new link" onClose={() => setMade(null)}><Link made={made} org={org} onClose={() => setMade(null)} /></Modal>}
       <ConfirmModal open={!!ask} title={ask?.kind === 'cancel' ? 'Cancel this trip?' : 'Make a new link?'} danger={ask?.kind === 'cancel'} confirmText={ask?.kind === 'cancel' ? 'Cancel the trip' : 'Make a new link'} onCancel={() => setAsk(null)} onConfirm={async () => { const { kind, row } = ask; setAsk(null); await (kind === 'cancel' ? cancel(row) : again(row)); }}
         message={ask?.kind === 'cancel' ? (ask.row.state === 'running' ? 'The trip ends now, and the link stops working.' : `The link stops working at once.${ask.row.carries.length ? ' What it was to carry stays under Parcels, for another trip.' : ''}`) : ask?.row.state === 'running' ? 'The old link stops working at once. Until the driver opens the new one, their position does not arrive.' : 'The old link stops working at once.'} />

@@ -818,6 +818,8 @@ fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; } legend {
 .tabbar button:is([aria-current], [aria-expanded=true]) { background: var(--done-bg); color: var(--text); }
 .tabbed:is(.rider-app, .driver-app) .brand { flex: 0 1 auto; } .tabbed:is(.rider-app, .driver-app) .tabbar { flex: 1; margin-left: 10px; } .driver-app .burger { display: none; }
 .count { margin-left: 8px; padding: 1px 8px; border-radius: 99px; background: var(--warn-bg); color: var(--warn-fg); font-size: 12px; } .has-needs { border-color: var(--warn-dot); }
+.live-row button.live-open { padding: 0; } .live-row.over { cursor: default; } .live-row.over a { text-decoration: none; } .see-all { min-height: 44px; margin-top: 6px; }
+.fold { display: flex; align-items: center; width: 100%; padding: 6px 0; background: none; color: inherit; font: inherit; text-align: left; } .fold::after { content: ''; flex: none; width: 8px; height: 8px; margin: -4px 6px 0 auto; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg); } .fold[aria-expanded=true]::after { margin-top: 4px; transform: rotate(225deg); }
 /* The office: the menu closes to a rail of icons, so that every page stays one press away. */
 .sidebar.rail, :root[data-theme=app] .sidebar.rail { width: 58px; } .sidebar.rail .item, :root[data-theme=app] .sidebar.rail .item { font-size: 0; gap: 0; justify-content: center; padding-inline: 0; } .sidebar.rail .item-mark { font-size: 15px; } .sidebar.rail .side-note { display: none; }
 @media (min-width: 1200px) { .today .tiles { grid-template-columns: repeat(6, minmax(0, 1fr)); } .today .tile { border-left: 1px solid var(--line); padding-left: 14px; } .today .tile i { display: none; } .today .tile div { align-content: start; } }

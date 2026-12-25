@@ -288,3 +288,23 @@ test('a company admin renames the organization and changes its code; the others 
   assert.equal((await call('PATCH', '/admin/org', T.boss, { max_buses: 999 })).status, 200);
   assert.equal((await ok('GET', '/admin/org', T.boss)).maxBuses, o.maxBuses, 'what is paid for is not changed here');
 });
+
+test('the last trips that are over: ten at most, newest first, of the own branch, also from earlier days', async () => {
+  const db = new Database(path.join(tmp, 't.sqlite'));
+  const org = db.prepare('SELECT org_id FROM branches WHERE id = ?').get(X.id).org_id;
+  const add = (own, daysAgo) => {
+    const start = Date.now() - daysAgo * 86_400_000;
+    return Number(db.prepare('INSERT INTO dispatches (org_id,branch_id,bus_id,driver_id,route_id,direction,start_at,expected_end,created_at,ended_at,end_reason) VALUES (?,?,?,?,?,?,?,?,?,?,?)').run(org, own.id, own.bus, own.driver, own.route, 'incoming', start, start + 1000, start, start + 1000, 'arrived').lastInsertRowid);
+  };
+  db.exec('DELETE FROM dispatches WHERE ended_at IS NOT NULL');
+  const north = Array.from({ length: 12 }, (_, i) => add(X, i + 1)), south = add(Y, 0.5);
+  db.close();
+  const ids = async (p, t) => (await ok('GET', `/admin/trips/recent${p}`, t)).map((x) => x.id);
+  assert.deepEqual(await ids('', T.north), north.slice(0, 10));
+  assert.deepEqual(await ids('', T.boss), [south, ...north.slice(0, 9)]);
+  assert.deepEqual(await ids(`?branch=${Y.id}`, T.boss), [south]);
+  assert.equal((await call('GET', `/admin/trips/recent?branch=${Y.id}`, T.north)).status, 404);
+  assert.equal((await call('GET', '/admin/trips/recent', T.oldRider)).status, 403);
+  const [first] = await ok('GET', '/admin/trips/recent', T.north);
+  assert.deepEqual(Object.keys(first), ['id', 'startAt', 'endReason', 'routeName', 'busName', 'driverName']);
+});

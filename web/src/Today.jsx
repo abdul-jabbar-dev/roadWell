@@ -11,6 +11,8 @@ import Modal from './Modal.jsx';
 import ConfirmModal from './ConfirmModal.jsx';
 import { useFiles, validity } from './media.jsx';
 import { GoodsModal, gapsOf } from './Goods.jsx';
+import { status } from './Dashboard.jsx';
+import { To } from './links.jsx';
 import TripBill from './TripBill.jsx';
 import { COST } from './Fleet.jsx';
 import { taka } from './money.js';
@@ -19,6 +21,10 @@ const many = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
 const isBroken = (b) => b.status === 'broken';
 /** 'Driver: name, phone', with the phone a link that calls. */
 const driverOf = (trip) => <>Driver: {trip.driverName}{trip.driverPhone && <>, <a href={`tel:${trip.driverPhone.replace(/[^\d+]/g, '')}`}>{trip.driverPhone}</a></>}</>;
+
+const SHOWN = 10; // trips on this page; the rest is under Trips
+/** '14:05' today, '24 Dec, 14:05' before. */
+const began = (ms) => (new Date(ms).toDateString() === new Date().toDateString() ? '' : `${new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}, `) + fmtTime(ms);
 
 const MINUTE = 60_000;
 /** What each trip on the road has cost so far, { trip id: total }; again when a driver writes a cost, and every minute. Null while not allowed. */
@@ -109,6 +115,16 @@ export default function Today({ go, onTrip, onMap, onTell }) {
   const mine = (people ?? []).filter((u) => place.inPlace(u.branchId));
   const pending = mine.filter((u) => u.status === 'pending');
   const running = list.filter((b) => b.trip), guests = running.filter((b) => b.guest).length;
+  // The board comes again when a trip starts or ends, so the trips that are over are asked for after it.
+  const [over, setOver] = useState([]);
+  useEffect(() => {
+    if (!board) return;
+    let current = true;
+    api(`/admin/trips/recent${id === 'all' ? '' : `?branch=${id}`}`).then((t) => current && setOver(t)).catch((e) => current && setError(e.message));
+    return () => { current = false; };
+  }, [board, id]);
+  const onRoad = running.toSorted((a, b) => !!a.waiting - !!b.waiting || b.trip.startAt - a.trip.startAt).slice(0, SHOWN);
+  const before = over.filter((t) => !running.some((b) => b.trip.id === t.id)).slice(0, SHOWN - onRoad.length);
   const moving = running.filter((b) => b.online && !b.link && !b.waiting && !isBroken(b));
   const late = moving.filter(isLate), lost = running.filter((b) => isLost(b) && !isBroken(b));
   const broken = list.filter(isBroken), reported = running.filter((b) => b.report && !isBroken(b));
@@ -178,13 +194,13 @@ export default function Today({ go, onTrip, onMap, onTell }) {
           {needs.map((n) => <div className="need" key={n.key}><div><strong>{n.title}</strong><span>{n.text}</span></div>{n.button && <button className={n.main ? '' : 'ghost'} onClick={n.run}>{n.button}</button>}</div>)}
         </section>
         <section className="box live">
-          <header><h2><i className={`beat${connected ? '' : ' off'}`} /> Live now</h2><button className="link" onClick={() => go('map')}>Open live map</button></header>
+          <header><h2><i className={`beat${connected ? '' : ' off'}`} /> Recent trips</h2><button className="link" onClick={() => go('map')}>Open live map</button></header>
           {!running.length && <p className="muted">No bus is on a trip.{place.can('trips') && ' Start one with “Start a trip”.'}</p>}
           {costsNow.length > 0 && <div className="cost-news" role="status">
             {costsNow.map((c) => <p key={c.key}>{c.tripId ? <button className="link" onClick={() => setBill(running.find((b) => b.trip.id === c.tripId) ?? { trip: { id: c.tripId }, name: c.bus })}>{costText(c)}</button> : costText(c)}</p>)}
             <button className="ghost small close" aria-label="Close the news of costs" onClick={() => setSeenCosts(costNews[0].key)}>✕</button>
           </div>}
-          {running.map((b) => {
+          {onRoad.map((b) => {
             const stop = b.etas?.[0], spent = totals?.[b.trip.id];
             return (
               <div className="live-row" key={b.busId} onClick={() => onMap(b)}>
@@ -195,6 +211,16 @@ export default function Today({ go, onTrip, onMap, onTell }) {
               </div>
             );
           })}
+          {before.map((t) => {
+            const [tone, text] = status(t);
+            return (
+              <div className="live-row over" key={`t${t.id}`}>
+                <To kind="trip" id={t.id} className="live-open"><strong>{t.routeName ?? 'Trip'}</strong><small>{began(t.startAt)} · {t.busName} · {t.driverName}</small></To>
+                <span className={`pill ${tone}`}>{text}</span>
+              </div>
+            );
+          })}
+          {place.can('trips') && onRoad.length + before.length > 0 && <button className="link see-all" onClick={() => go('trips')}>See all</button>}
           {running.length > 0 && <footer>On time <b>{moving.length - late.length}</b> Late <b>{late.length}</b> Broken <b>{running.filter(isBroken).length}</b> Full <b>{running.filter((b) => b.status === 'full').length}</b></footer>}
         </section>
       </div>

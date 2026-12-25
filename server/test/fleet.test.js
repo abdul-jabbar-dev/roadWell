@@ -156,7 +156,7 @@ test('a vendor sees and changes only its own', async () => {
 
   // Nothing of the office.
   assert.deepEqual((await ok('GET', '/me', T.vendor)).can, []);
-  for (const p of ['/admin/users', '/admin/fleet', '/admin/planning', '/admin/vendors', '/admin/branches', '/admin/types', '/admin/parcels', '/admin/team', '/admin/compliance', '/admin/billing', '/admin/org', '/admin/figures', '/admin/reports/vendors', '/admin/reports/cost', '/admin/reports/fuel']) await no(403, 'GET', p, T.vendor);
+  for (const p of ['/admin/users', '/admin/fleet', '/admin/planning', '/admin/vendors', '/admin/branches', '/admin/types', '/admin/parcels', '/admin/team', '/admin/compliance', '/admin/billing', '/admin/org', '/admin/figures', '/admin/trips/recent', '/admin/reports/vendors', '/admin/reports/cost', '/admin/reports/fuel']) await no(403, 'GET', p, T.vendor);
   for (const p of ['/buses', '/routes', '/depots', '/history?date=2026-12-01', '/files?kind=bus', '/files?kind=person_paper']) assert.deepEqual(await ok('GET', p, T.vendor), [], p);
   const board = await ok('GET', '/board', T.vendor);
   assert.deepEqual([board.trips, board.notices], [[], []]);
