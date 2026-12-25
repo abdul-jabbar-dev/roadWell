@@ -4,7 +4,7 @@ import { City } from '@/components/City';
 import { Document } from '@/components/Document';
 import { banglaMini, onest } from './fonts';
 
-export const metadata: Metadata = { title: 'Page not found | Routewell', robots: { index: false } };
+export const metadata: Metadata = { title: 'Page not found | Bahonix', robots: { index: false } };
 
 export default function NotFound() {
   return (

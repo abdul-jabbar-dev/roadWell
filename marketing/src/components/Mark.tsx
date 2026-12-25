@@ -1,6 +1,6 @@
-const ROAD = 'M170 412V112H272a84 84 0 0 1 0 168H170M258 280L356 412';
+const ROAD = 'M170 412V112H264a70 70 0 0 1 0 140H170M264 252H278a80 80 0 0 1 0 160H170';
 
-/** The R of the logo: a road with its dashed line. */
+/** The B of the logo: a road with its dashed line. */
 export function Mark({ size = 36 }: { size?: number }) {
   return (
     <svg viewBox="0 0 512 512" width={size} height={size} aria-hidden="true">

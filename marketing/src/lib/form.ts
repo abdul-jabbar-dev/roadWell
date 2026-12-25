@@ -1,8 +1,8 @@
 /** The one part of the site that runs on a server: takes a form, checks it, and passes it on. */
 import { type Deletion, type Lead, readDeletion, readLead, TOPICS } from './lead.ts';
 
-const leadLine = (l: Lead) => `Routewell, ${TOPICS[l.topic].toLowerCase()}: ${l.name}, ${l.organization}, ${l.phone}, buses: ${l.buses || 'not said'}. ${l.message}`;
-const deletionLine = (d: Deletion) => `Routewell, DELETE ${d.scope === 'data' ? 'some data' : 'the account'} of ${d.email}, organization: ${d.organization || 'not said'}. ${d.message}`;
+const leadLine = (l: Lead) => `Bahonix, ${TOPICS[l.topic].toLowerCase()}: ${l.name}, ${l.organization}, ${l.phone}, buses: ${l.buses || 'not said'}. ${l.message}`;
+const deletionLine = (d: Deletion) => `Bahonix, DELETE ${d.scope === 'data' ? 'some data' : 'the account'} of ${d.email}, organization: ${d.organization || 'not said'}. ${d.message}`;
 
 function read(form: FormData) {
   if (form.get('kind') === 'delete') {

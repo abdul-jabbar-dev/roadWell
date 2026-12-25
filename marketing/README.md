@@ -1,6 +1,6 @@
-# Routewell website
+# Bahonix website
 
-The marketing site of Routewell. Next.js (App Router), TypeScript, plain CSS. No other runtime packages. The build makes plain files in `out/`. Two small functions run on the server: `functions/api/form.ts` takes the forms, and `functions/_middleware.ts` chooses the language.
+The marketing site of Bahonix. Next.js (App Router), TypeScript, plain CSS. No other runtime packages. The build makes plain files in `out/`. Two small functions run on the server: `functions/api/form.ts` takes the forms, and `functions/_middleware.ts` chooses the language.
 
 ```sh
 npm install
@@ -43,7 +43,7 @@ An industry page comes from `src/content/industries.ts`, a module from `src/cont
 4. Build again after each change of these: the pages are made while building.
 5. Add the site to Google Search Console and send it `/sitemap.xml`.
 6. Read `/policies/privacy`, `/policies/terms` and `/policies/delete-account`, and let a lawyer read them. They are drafts. Check above all: the places and companies that keep data (Supabase London, Render Frankfurt), the 30 days for a deletion, refunds, liability. Then set `NEXT_PUBLIC_LEGAL_NAME` and `NEXT_PUBLIC_POLICY_DATE`. Until the date is set, each of them says "Draft" and search engines do not list it.
-7. Set the end of the launch offer (`OFFER.until`) in `src/lib/pricing.ts`. The same file ends the offer. The product bills in another way today (`server/src/billing.js`: 400 BDT per bus, no limit on buses or branches in the trial).
+7. The prices are in `src/lib/pricing.ts` and must stay the same as `server/src/billing.js` of the product. Change both together.
 
 For Google Play Console: privacy policy URL is `/policies/privacy`, account deletion URL is `/policies/delete-account`, support URL is `/contact`. The table "What we collect" in the privacy policy has the answers for the Data safety form.
 
@@ -68,7 +68,7 @@ Chosen from the pages that rank today. Search volumes were not measured.
 
 - Text: `src/content/` (platform, industries, numbers, questions, blog posts) and `src/views/` (the pages, in both languages)
 - Pictures of the app: `src/images/app/`, named in `src/content/screens.ts`. They show the released app with demo data
-- Price, trial, included buses and branches: `src/lib/pricing.ts`
+- Price, trial and bus limits: `src/lib/pricing.ts`
 - The city behind everything: `src/lib/city.ts` (streets, route, arrival time). `npm run city` draws `src/images/city.svg` and `city-night.svg` from it; both are in git. It is a picture, not a map service
 - Which part of the city a page shows: the `.at-…` classes in `src/app/globals.css`
 - The first screen: `src/components/Hero.tsx`. How the map moves: `useSway.ts`. With a mouse it leans and can be dragged; on Android it follows the tilt; on an iPhone it stands still, because that would need a permission. It never listens to touch

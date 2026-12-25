@@ -4,8 +4,8 @@ import { LOGIN_URL, NAME, whatsappUrl } from '@/lib/site';
 import { Mark } from './Mark';
 
 const T = {
-  en: { line: 'Transport management for organizations.', hello: 'Hello, I have a question about Routewell.', platform: 'Platform', industries: 'Industries', company: 'Company', about: 'About Routewell', pricing: 'Pricing', blog: 'Insights', contact: 'Contact and support', login: 'Log in', policies: 'Policies', privacy: 'Privacy policy', terms: 'Terms and conditions', del: 'Delete your account' },
-  bn: { line: 'প্রতিষ্ঠানের জন্য পরিবহন ব্যবস্থাপনা।', hello: 'Routewell নিয়ে একটি প্রশ্ন আছে।', platform: 'প্ল্যাটফর্ম', industries: 'ইন্ডাস্ট্রি', company: 'প্রতিষ্ঠান', about: 'Routewell সম্পর্কে', pricing: 'মূল্য', blog: 'ব্লগ (ইংরেজি)', contact: 'যোগাযোগ ও সহায়তা', login: 'লগ ইন', policies: 'নীতিমালা (ইংরেজি)', privacy: 'গোপনীয়তা নীতি', terms: 'শর্তাবলি', del: 'অ্যাকাউন্ট মুছুন' },
+  en: { line: 'Transport management for organizations.', hello: 'Hello, I have a question about Bahonix.', platform: 'Platform', industries: 'Industries', company: 'Company', about: 'About Bahonix', pricing: 'Pricing', blog: 'Insights', contact: 'Contact and support', login: 'Log in', policies: 'Policies', privacy: 'Privacy policy', terms: 'Terms and conditions', del: 'Delete your account' },
+  bn: { line: 'প্রতিষ্ঠানের জন্য পরিবহন ব্যবস্থাপনা।', hello: 'Bahonix নিয়ে একটি প্রশ্ন আছে।', platform: 'প্ল্যাটফর্ম', industries: 'ইন্ডাস্ট্রি', company: 'প্রতিষ্ঠান', about: 'Bahonix সম্পর্কে', pricing: 'মূল্য', blog: 'ব্লগ (ইংরেজি)', contact: 'যোগাযোগ ও সহায়তা', login: 'লগ ইন', policies: 'নীতিমালা (ইংরেজি)', privacy: 'গোপনীয়তা নীতি', terms: 'শর্তাবলি', del: 'অ্যাকাউন্ট মুছুন' },
 };
 
 export function Footer({ bn = false }: { bn?: boolean }) {

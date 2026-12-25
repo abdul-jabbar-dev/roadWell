@@ -1,6 +1,6 @@
 /** Structured data (schema.org) for search engines. Only what the page itself also says. */
 import type { Qa } from '@/content/faq';
-import { BASE_BUSES, BASE_PRICE, BRANCHES, EXTRA_BUS, TRIAL_DAYS } from './pricing';
+import { DAY_RATE, PER_VEHICLE, TRIAL_DAYS } from './pricing';
 import { absolute, EMAIL, NAME, SITE_URL } from './site';
 
 const ORG = `${SITE_URL}/#organization`;
@@ -29,10 +29,10 @@ export const software = {
   publisher: { '@id': ORG },
   offers: {
     '@type': 'Offer',
-    price: BASE_PRICE,
+    price: PER_VEHICLE,
     priceCurrency: 'BDT',
-    description: `Per month with ${BASE_BUSES} vehicles and ${BRANCHES} branches, after ${TRIAL_DAYS} free days. Each extra vehicle is ${EXTRA_BUS} BDT a month.`,
-    priceSpecification: { '@type': 'UnitPriceSpecification', price: BASE_PRICE, priceCurrency: 'BDT', unitText: 'month', billingDuration: 'P1M' },
+    description: `${DAY_RATE} BDT a vehicle a day in the monthly plan, after ${TRIAL_DAYS} free days.`,
+    priceSpecification: { '@type': 'UnitPriceSpecification', price: PER_VEHICLE, priceCurrency: 'BDT', unitText: 'vehicle a month', billingDuration: 'P1M' },
   },
 };
 

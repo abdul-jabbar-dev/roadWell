@@ -6,7 +6,7 @@ import { DeleteForm } from './DeleteForm';
 const PATH = '/policies/delete-account';
 export const metadata = pageMeta({
   title: 'Delete Your Account and Data',
-  description: 'How to delete your account in the Routewell Rider, Driver or Admin app, or only some of your data. What is deleted, what stays, and for how long.',
+  description: 'How to delete your account in the Bahonix Rider, Driver or Admin app, or only some of your data. What is deleted, what stays, and for how long.',
   path: PATH,
   hidden: !POLICY_DATE,
 });
@@ -20,7 +20,7 @@ const WHAT = [
 
 export default function DeleteAccount() {
   return (
-    <Policy title="Delete your account" path={PATH} lead="For the Routewell Rider, Driver and Admin apps. You do not need to have the app installed.">
+    <Policy title="Delete your account" path={PATH} lead="For the Bahonix Rider, Driver and Admin apps. You do not need to have the app installed.">
       <h2>How it works</h2>
       <Rows head={['Step', 'What happens']} rows={[
         ['Send the request', 'With the form below. Or ask your transport office, which can remove you at once.'],
@@ -29,7 +29,7 @@ export default function DeleteAccount() {
       ]} />
       <h2>Your request</h2>
       {FORMS && <DeleteForm />}
-      {EMAIL && <p>{FORMS ? 'Or write' : 'Write'} to <a href={`mailto:${EMAIL}?subject=${encodeURIComponent('Delete my Routewell account')}`}>{EMAIL}</a> from the email address of your account.</p>}
+      {EMAIL && <p>{FORMS ? 'Or write' : 'Write'} to <a href={`mailto:${EMAIL}?subject=${encodeURIComponent('Delete my Bahonix account')}`}>{EMAIL}</a> from the email address of your account.</p>}
       {!FORMS && !EMAIL && <p className="error">Requests cannot be sent yet. If this is your site, set NEXT_PUBLIC_FORMS or NEXT_PUBLIC_EMAIL (see README.md).</p>}
       <h2>What is deleted, and what stays</h2>
       <Rows head={['What happens', 'Data']} rows={WHAT} />

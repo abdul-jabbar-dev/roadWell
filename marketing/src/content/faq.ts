@@ -1,4 +1,4 @@
-import { BASE_BUSES, BASE_PRICE, BRANCHES, EXTRA_BUS, GRACE_DAYS, taka, takaBn, TRIAL_DAYS } from '@/lib/pricing';
+import { DAY_RATE, GRACE_DAYS, monthlyPrice, PER_VEHICLE, taka, takaBn, TRIAL_BUSES, TRIAL_DAYS } from '@/lib/pricing';
 
 export type Qa = { q: string; a: string };
 
@@ -20,7 +20,7 @@ const alwaysOn: Qa = {
 };
 const iphone: Qa = {
   q: 'Does it work on iPhone?',
-  a: 'The Rider, Driver and Admin apps are for Android. On an iPhone or a computer, riders and office staff open Routewell in the browser and see the same buses.',
+  a: 'The Rider, Driver and Admin apps are for Android. On an iPhone or a computer, riders and office staff open Bahonix in the browser and see the same buses.',
 };
 const riders: Qa = {
   q: 'Do we pay for riders?',
@@ -28,15 +28,15 @@ const riders: Qa = {
 };
 const afterTrial: Qa = {
   q: 'What happens after the free trial?',
-  a: `You go on with the monthly plan, ${taka(BASE_PRICE)} for up to ${BASE_BUSES} buses, and pay by bKash, Nagad or bank transfer. If the date passes, everything keeps working for ${GRACE_DAYS} more days while the admin sees a reminder. After that the service pauses. Your data is not deleted.`,
+  a: `You buy the monthly plan, ${taka(DAY_RATE)} a vehicle a day, and pay by bKash. If the date passes, everything keeps working for ${GRACE_DAYS} more days while the admin sees a reminder. After that the service pauses. Your data is not deleted.`,
 };
 const trial: Qa = {
   q: 'What is in the free trial?',
-  a: `${TRIAL_DAYS} days with every feature, for ${BASE_BUSES} buses and ${BRANCHES} branches. We do not ask for payment details. There is one trial for each mobile number.`,
+  a: `${TRIAL_DAYS} days with every feature, for up to ${TRIAL_BUSES} buses. We do not ask for payment details. There is one trial for each mobile number.`,
 };
 const extra: Qa = {
-  q: 'What if we have more buses than the plan includes?',
-  a: `Each bus above ${BASE_BUSES} adds ${taka(EXTRA_BUS)} a month. With ten buses that is ${taka(BASE_PRICE)} and four times ${taka(EXTRA_BUS)}, together ${taka(BASE_PRICE + 4 * EXTRA_BUS)}.`,
+  q: 'How is the price counted?',
+  a: `By the vehicle: ${taka(PER_VEHICLE)} for each in a month. Ten vehicles are ${taka(monthlyPrice(10))} a month.`,
 };
 const setup: Qa = {
   q: 'How do we get started?',
@@ -56,9 +56,9 @@ const USING_EN = [noDevice, setup, offline, privacy, alwaysOn, iphone, language,
 
 const n = (value: number) => value.toLocaleString('bn-BD');
 const PRICING_BN: Qa[] = [
-  { q: 'ফ্রি ট্রায়ালে কী থাকে?', a: `${n(TRIAL_DAYS)} দিন সব সুবিধা, ${n(BASE_BUSES)}টি গাড়ি ও ${n(BRANCHES)}টি ব্রাঞ্চের জন্য। টাকা দেওয়ার কোনো তথ্য লাগে না। একটি মোবাইল নম্বরে একবার।` },
-  { q: 'প্ল্যানের চেয়ে বেশি গাড়ি থাকলে?', a: `${n(BASE_BUSES)}টির ওপরে প্রতিটি গাড়ির জন্য মাসে ${takaBn(EXTRA_BUS)} যোগ হয়। ১০টি গাড়ির জন্য মোট ${takaBn(BASE_PRICE + 4 * EXTRA_BUS)}।` },
-  { q: 'ট্রায়ালের পর কী হয়?', a: `মাসে ${takaBn(BASE_PRICE)} দিয়ে চালিয়ে যান, বিকাশ, নগদ বা ব্যাংকে। সময় পার হলেও আরও ${n(GRACE_DAYS)} দিন সব চলে। তারপর সেবা থেমে যায়, আপনার তথ্য মোছা হয় না।` },
+  { q: 'ফ্রি ট্রায়ালে কী থাকে?', a: `${n(TRIAL_DAYS)} দিন সব সুবিধা, ${n(TRIAL_BUSES)}টি পর্যন্ত গাড়ির জন্য। টাকা দেওয়ার কোনো তথ্য লাগে না। একটি মোবাইল নম্বরে একবার।` },
+  { q: 'দাম কীভাবে হিসাব হয়?', a: `গাড়ি ধরে: প্রতিটির জন্য মাসে ${takaBn(PER_VEHICLE)}। ১০টি গাড়িতে মাসে ${takaBn(monthlyPrice(10))}।` },
+  { q: 'ট্রায়ালের পর কী হয়?', a: `মাসিক প্ল্যান নিন, গাড়িপ্রতি দিনে ${takaBn(DAY_RATE)}, বিকাশে। সময় পার হলেও আরও ${n(GRACE_DAYS)} দিন সব চলে। তারপর সেবা থেমে যায়, আপনার তথ্য মোছা হয় না।` },
   { q: 'যাত্রীর জন্য আলাদা খরচ আছে?', a: 'না। দাম গাড়ির সংখ্যার ওপর। যাত্রী, ড্রাইভার ও অফিসের কর্মী যত দরকার যোগ করুন।' },
 ];
 const USING_BN: Qa[] = [

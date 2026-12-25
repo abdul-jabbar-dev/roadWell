@@ -2,8 +2,8 @@ import { pageMeta } from '@/lib/meta';
 import { Contact } from '@/views/Contact';
 
 export const metadata = pageMeta({
-  title: 'Contact Routewell: Request a Demo or Get Support',
-  description: 'Request a demo of Routewell, start the 30-day free trial, or get help with the Rider, Driver and Admin apps.',
+  title: 'Contact Bahonix: Request a Demo or Get Support',
+  description: 'Request a demo of Bahonix, start the 30-day free trial, or get help with the Rider, Driver and Admin apps.',
   path: '/contact', both: true,
 });
 

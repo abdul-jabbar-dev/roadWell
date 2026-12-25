@@ -11,7 +11,7 @@ const EN: Industry[] = [
   { slug: 'corporate', name: 'Corporate offices and banks', teaser: 'Staff transport across head office and branches.',
     h1: 'Staff transport for corporate offices and banks', lead: 'One standard for employee transport in every branch, with a clear view for administration and HR.',
     seo: 'Employee Transport Management for Corporate Offices', description: 'Employee transport management for corporate offices and banks in Bangladesh: staff bus tracking, seat booking, branch control and cost reports.',
-    figures: [fleet(20), { value: '3', label: 'branches included in the plan' }, { value: '2 min', label: 'tolerance before a trip counts as late' }],
+    figures: [fleet(20), { value: '৳0', label: 'charge for each branch or passenger' }, { value: '2 min', label: 'tolerance before a trip counts as late' }],
     needs: [
       { need: 'Several branches, one policy', answer: 'Each branch runs its own routes and staff. Head office sees and compares all of them.' },
       { need: 'Employees who change teams or leave', answer: 'Access follows approval by your office and ends the moment you remove a person.' },
@@ -80,7 +80,7 @@ const BN: Industry[] = [
   { slug: 'corporate', name: 'কর্পোরেট অফিস ও ব্যাংক', teaser: 'প্রধান অফিস ও শাখার স্টাফ পরিবহন।',
     h1: 'কর্পোরেট অফিস ও ব্যাংকের স্টাফ পরিবহন', lead: 'প্রতিটি শাখায় একই মানের কর্মী পরিবহন, প্রশাসন ও HR-এর জন্য স্পষ্ট চিত্র।',
     seo: 'কর্পোরেট অফিসের কর্মী পরিবহন ব্যবস্থাপনা', description: 'কর্পোরেট অফিস ও ব্যাংকের স্টাফ বাস ট্র্যাকিং, সিট বুকিং, শাখাভিত্তিক নিয়ন্ত্রণ ও খরচের রিপোর্ট।',
-    figures: [fleetBn(20), { value: '৩টি', label: 'শাখা প্ল্যানের মধ্যেই' }, { value: '২ মিনিট', label: 'পর্যন্ত ছাড়, তারপর ট্রিপ দেরি ধরা হয়' }],
+    figures: [fleetBn(20), { value: '৳০', label: 'শাখা বা যাত্রীপ্রতি আলাদা চার্জ' }, { value: '২ মিনিট', label: 'পর্যন্ত ছাড়, তারপর ট্রিপ দেরি ধরা হয়' }],
     needs: [
       { need: 'অনেক শাখা, এক নীতি', answer: 'প্রতিটি শাখা নিজের রুট ও কর্মী চালায়। প্রধান অফিস সব দেখে ও তুলনা করে।' },
       { need: 'কর্মীর বদলি বা চাকরি ছাড়া', answer: 'আপনার অফিসের অনুমতিতেই প্রবেশ, আর বাদ দিলেই তা বন্ধ।' },

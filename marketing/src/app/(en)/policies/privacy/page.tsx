@@ -5,7 +5,7 @@ import { LEGAL_NAME, POLICY_DATE } from '@/lib/site';
 const PATH = '/policies/privacy';
 export const metadata = pageMeta({
   title: 'Privacy Policy of the Rider, Driver and Admin Apps',
-  description: 'What the Routewell Rider, Driver and Admin apps collect, why, who receives it and how long it is kept. Includes background location in the Driver app.',
+  description: 'What the Bahonix Rider, Driver and Admin apps collect, why, who receives it and how long it is kept. Includes background location in the Driver app.',
   path: PATH,
   hidden: !POLICY_DATE,
 });
@@ -16,13 +16,14 @@ const DATA = [
   ['Phone number, member or staff number, branch, picture', 'All, when you or your office add them', 'So that the office, and on a trip the driver, can reach the right person', 'Until the account is deleted'],
   ['Precise location of the driver, also in the background', 'Driver', 'To show the bus on the map, work out arrival times and write the trip history', 'The driven road: 30 days. The last place of a bus stays until its next trip.'],
   ['Precise location of the rider, only with the app open', 'Rider', 'To find stops near you, show where somebody waits, and notice that you got on or off a bus', 'In the memory of the server while you wait or ride. Not saved as a history.'],
-  ['Trips, stops, delays, seats, working time of drivers', 'Rider, Driver', 'For the office: planning, reports and attendance of the shift', 'As long as your organization uses Routewell'],
+  ['Trips, stops, delays, seats, working time of drivers', 'Rider, Driver', 'For the office: planning, reports and attendance of the shift', 'As long as your organization uses Bahonix'],
   ['Photos and documents', 'Driver, Admin', 'Profile pictures, papers of vehicles and drivers, receipts, pictures of goods', 'Until they are deleted. Proof of delivery: 90 days.'],
-  ['Name and phone number of senders and receivers of parcels', 'Driver, Admin', 'To hand over the parcel to the right person', 'As long as your organization uses Routewell'],
+  ['Name and phone number of senders and receivers of parcels', 'Driver, Admin', 'To hand over the parcel to the right person', 'As long as your organization uses Bahonix'],
   ['SOS, messages and changes made by the office', 'Driver, Admin', 'To help the driver, and to show who changed what', '180 days'],
   ['Address of your browser for notifications', 'Web', 'To send the alerts that you switched on', 'Until you switch them off or the account is deleted'],
+  ['Trip requests: the places, time and note a rider writes', 'Rider, Admin, web', 'So that the office can answer and make the trip', 'As long as your organization uses Bahonix'],
   ['Error reports', 'All', 'To find and repair faults', 'In memory only: the latest 500, until the server restarts'],
-  ['Payment method and transaction number', 'Admin', 'To know which month is paid. We do not take card numbers.', 'As long as the law asks for business records'],
+  ['Payment method, transaction number and a screenshot of the payment', 'Admin', 'To know what is paid. The screenshot is also emailed to the owner of Bahonix. We do not take card numbers.', 'As long as the law asks for business records'],
 ];
 const PERMISSIONS = [
   ['Location, precise', 'Driver: during a trip. Rider: with the app open, if you allow it. Both work out where the bus or you are.'],
@@ -40,20 +41,21 @@ const PARTNERS = [
 
 export default function Privacy() {
   return (
-    <Policy title="Privacy policy" path={PATH} lead="For the Routewell Rider, Driver and Admin apps on Android, the web app and this website.">
+    <Policy title="Privacy policy" path={PATH} lead="For the Bahonix Rider, Driver and Admin apps on Android, the web app and this website.">
       <h2>The short version</h2>
       <ul className="plain">
         <li>A driver is located from the moment they press Start until the trip ends, also with the screen off. Not at other times.</li>
         <li>A rider is located only with the app open, and only if they allow it.</li>
         <li>Your organization sees its own buses and people. No other customer does.</li>
+        <li>A ride code, given out by the office or the driver, shows that one bus and its stops until the trip ends, to whoever has the code.</li>
         <li>We do not sell data, and there are no ads and no advertising trackers.</li>
       </ul>
 
       <h2>Who is responsible</h2>
-      <p>{LEGAL_NAME} runs Routewell. Your company, school or campus uses it to run its transport. It decides who joins, which trips there are and what is written about them. We store and process that for your organization. <Reach /></p>
+      <p>{LEGAL_NAME} runs Bahonix. Your company, school or campus uses it to run its transport. It decides who joins, which trips there are and what is written about them. We store and process that for your organization. <Reach /></p>
 
       <h2 id="background-location">Background location in the Driver app</h2>
-      <p>The Routewell Driver app collects location data to show the bus to the riders and the office of your organization, <strong>even when the app is closed or not in use</strong>, while a trip is running.</p>
+      <p>The Bahonix Driver app collects location data to show the bus to the riders and the office of your organization, <strong>even when the app is closed or not in use</strong>, while a trip is running.</p>
       <ul className="plain">
         <li>It begins only when the driver presses Start on a trip.</li>
         <li>Android shows a notification for the whole time.</li>
@@ -78,7 +80,7 @@ export default function Privacy() {
       <p>Data travels encrypted (HTTPS). The server checks the role and the organization on each request. Photos and papers are in private storage. The login on the phone is kept in the protected storage of Android.</p>
 
       <h2>Children</h2>
-      <p>Schools use Routewell. An account for a pupil under 18 needs the consent of a parent or guardian, and the school asks for it. In most cases a parent’s own account is enough to see the bus. If you think that a child has an account without consent, tell us and we will delete it.</p>
+      <p>Schools use Bahonix. An account for a pupil under 18 needs the consent of a parent or guardian, and the school asks for it. In most cases a parent’s own account is enough to see the bus. If you think that a child has an account without consent, tell us and we will delete it.</p>
 
       <h2>Your choices</h2>
       <p>You can ask to see, correct or delete your data. Your transport office can correct most of it at once. To delete, use <a href="/policies/delete-account">Delete your account</a>.</p>

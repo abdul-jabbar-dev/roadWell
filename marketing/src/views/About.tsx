@@ -7,8 +7,8 @@ import { organization } from '@/lib/schema';
 type Rows = { need: string; answer: ReactNode }[];
 const T: Record<Lang, { name: string; h1: string; lead: string; approach: string; text: string; data: string; policy: string; dataRows: Rows; scope: string; scopeRows: Rows }> = {
   en: {
-    name: 'Company', h1: 'About Routewell', lead: 'We provide transport management for organizations in Bangladesh that move people and goods every day.',
-    approach: 'Our approach', text: 'Professional fleet control has long required a device in every vehicle. Routewell works with the phones that drivers already carry, so an organization can begin with one route and extend to its whole fleet without buying equipment.',
+    name: 'Company', h1: 'About Bahonix', lead: 'We provide transport management for organizations in Bangladesh that move people and goods every day.',
+    approach: 'Our approach', text: 'Professional fleet control has long required a device in every vehicle. Bahonix works with the phones that drivers already carry, so an organization can begin with one route and extend to its whole fleet without buying equipment.',
     data: 'Data and confidentiality', policy: 'Read the privacy policy',
     dataRows: [
       { need: 'Separation', answer: 'Each organization sees only its own vehicles, routes and people.' },
@@ -25,8 +25,8 @@ const T: Record<Lang, { name: string; h1: string; lead: string; approach: string
     ],
   },
   bn: {
-    name: 'প্রতিষ্ঠান', h1: 'Routewell সম্পর্কে', lead: 'বাংলাদেশের যেসব প্রতিষ্ঠান প্রতিদিন মানুষ ও পণ্য পরিবহন করে, আমরা তাদের জন্য পরিবহন ব্যবস্থাপনা দিই।',
-    approach: 'আমাদের পদ্ধতি', text: 'পেশাদার ফ্লিট নিয়ন্ত্রণে এত দিন প্রতিটি গাড়িতে যন্ত্র লাগত। Routewell চলে ড্রাইভারের হাতের ফোনেই। তাই যন্ত্র না কিনে একটি রুট দিয়ে শুরু করে পুরো ফ্লিটে যাওয়া যায়।',
+    name: 'প্রতিষ্ঠান', h1: 'Bahonix সম্পর্কে', lead: 'বাংলাদেশের যেসব প্রতিষ্ঠান প্রতিদিন মানুষ ও পণ্য পরিবহন করে, আমরা তাদের জন্য পরিবহন ব্যবস্থাপনা দিই।',
+    approach: 'আমাদের পদ্ধতি', text: 'পেশাদার ফ্লিট নিয়ন্ত্রণে এত দিন প্রতিটি গাড়িতে যন্ত্র লাগত। Bahonix চলে ড্রাইভারের হাতের ফোনেই। তাই যন্ত্র না কিনে একটি রুট দিয়ে শুরু করে পুরো ফ্লিটে যাওয়া যায়।',
     data: 'তথ্য ও গোপনীয়তা', policy: 'গোপনীয়তা নীতি পড়ুন (ইংরেজিতে)',
     dataRows: [
       { need: 'আলাদা তথ্য', answer: 'প্রতিটি প্রতিষ্ঠান শুধু নিজের গাড়ি, রুট ও মানুষ দেখে।' },

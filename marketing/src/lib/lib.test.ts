@@ -5,7 +5,7 @@ import { clock } from './clock.ts';
 import { answerFor } from './country.ts';
 import { takeForm } from './form.ts';
 import { normalPhone, readDeletion, readLead } from './lead.ts';
-import { BASE_BUSES, BASE_PRICE, EXTRA_BUS, monthlyPrice, OFFER, REGULAR, taka } from './pricing.ts';
+import { DAY_RATE, monthlyPrice, PER_VEHICLE, taka } from './pricing.ts';
 import { advise, along, before, GAP, minutesLeft, MY_STOP, ROUTE, STOPS, warp } from './city.ts';
 
 test('the road has no gaps: a small step on it is a small step on the map', () => {
@@ -36,14 +36,11 @@ test('the minutes count down to the stop, then start again with the next bus', (
   assert.deepEqual([6, 4, 3, 1, 0].map((n) => advise(n).say), ['go', 'go', 'close', 'close', 'here']);
 });
 
-test('price: the plan covers the first buses, and each one after them costs the same', () => {
-  assert.equal(monthlyPrice(1), BASE_PRICE);
-  assert.equal(monthlyPrice(BASE_BUSES), BASE_PRICE);
-  assert.equal(monthlyPrice(BASE_BUSES + 1), BASE_PRICE + EXTRA_BUS);
-  assert.equal(monthlyPrice(BASE_BUSES + 10), BASE_PRICE + 10 * EXTRA_BUS);
-  assert.equal(monthlyPrice(Number.NaN), BASE_PRICE);
-  assert.equal(monthlyPrice(10, REGULAR), 4500);
-  if (OFFER) for (const n of [1, 6, 7, 60]) assert.ok(monthlyPrice(n) < monthlyPrice(n, REGULAR), 'an offer must be cheaper');
+test('price: each vehicle costs the same, a month of 30 days', () => {
+  assert.equal(PER_VEHICLE, DAY_RATE * 30);
+  assert.equal(monthlyPrice(1), PER_VEHICLE);
+  assert.equal(monthlyPrice(10), 10 * PER_VEHICLE);
+  assert.equal(monthlyPrice(Number.NaN), PER_VEHICLE);
   assert.equal(taka(120000), '৳1,20,000');
 });
 

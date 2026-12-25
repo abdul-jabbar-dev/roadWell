@@ -8,7 +8,7 @@ import { faqPage, software } from '@/lib/schema';
 
 const T = {
   en: {
-    name: 'Platform', h1: 'The Routewell platform', lead: 'Seven modules on one set of data. All of them are part of the plan, and you switch on what you need.', here: 'On this page', how: 'Implementation in three steps',
+    name: 'Platform', h1: 'The Bahonix platform', lead: 'Seven modules on one set of data. All of them are part of the plan, and you switch on what you need.', here: 'On this page', how: 'Implementation in three steps',
     steps: [
       { title: 'Set up', text: 'Enter your routes, vehicles and drivers, and approve your team.' },
       { title: 'Pilot', text: 'Run one route or one branch during the free trial, beside your present routine.' },
@@ -16,7 +16,7 @@ const T = {
     ],
   },
   bn: {
-    name: 'প্ল্যাটফর্ম', h1: 'Routewell প্ল্যাটফর্ম', lead: 'একই তথ্যের ওপর সাতটি মডিউল। সবগুলোই প্ল্যানের মধ্যে, যেটি দরকার সেটি চালু করুন।', here: 'এই পাতায়', how: 'তিন ধাপে বাস্তবায়ন',
+    name: 'প্ল্যাটফর্ম', h1: 'Bahonix প্ল্যাটফর্ম', lead: 'একই তথ্যের ওপর সাতটি মডিউল। সবগুলোই প্ল্যানের মধ্যে, যেটি দরকার সেটি চালু করুন।', here: 'এই পাতায়', how: 'তিন ধাপে বাস্তবায়ন',
     steps: [
       { title: 'প্রস্তুতি', text: 'রুট, গাড়ি ও ড্রাইভারের তথ্য দিন, আর আপনার দলকে অনুমতি দিন।' },
       { title: 'পাইলট', text: 'ফ্রি ট্রায়ালে একটি রুট বা একটি ব্রাঞ্চ চালান, বর্তমান নিয়মের পাশাপাশি।' },

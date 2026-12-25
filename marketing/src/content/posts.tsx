@@ -30,8 +30,8 @@ export const POSTS: Post[] = [
       <h2>Side by side</h2>
       <div className="table-box">
         <table className="compare">
-          <thead><tr><td /><th scope="col">Wired GPS tracker</th><th scope="col">Routewell on the driver’s phone</th></tr></thead>
-          <tbody>{COMPARE.map(([what, gps, phone]) => <tr key={what}><th scope="row">{what}</th><td data-for="Wired GPS tracker">{gps}</td><td data-for="Routewell">{phone}</td></tr>)}</tbody>
+          <thead><tr><td /><th scope="col">Wired GPS tracker</th><th scope="col">Bahonix on the driver’s phone</th></tr></thead>
+          <tbody>{COMPARE.map(([what, gps, phone]) => <tr key={what}><th scope="row">{what}</th><td data-for="Wired GPS tracker">{gps}</td><td data-for="Bahonix">{phone}</td></tr>)}</tbody>
         </table>
       </div>
       <h2>Choose a GPS device when</h2>
@@ -48,8 +48,8 @@ export const POSTS: Post[] = [
         <li>you want to try it this week with one bus</li>
       </ul>
       <h2>The weak side of a phone</h2>
-      <p>A phone tracks only when the driver starts the trip, and it needs a charge. So the office must see quickly when a trip has not started or a phone went silent. In Routewell a planned trip that nobody has started is shown as late, and a phone without a signal as disconnected.</p>
-      <p>Routewell does not connect to wired GPS devices today. <a href="/platform">See how it works with a phone</a>.</p>
+      <p>A phone tracks only when the driver starts the trip, and it needs a charge. So the office must see quickly when a trip has not started or a phone went silent. In Bahonix a planned trip that nobody has started is shown as late, and a phone without a signal as disconnected.</p>
+      <p>Bahonix does not connect to wired GPS devices today. <a href="/platform">See how it works with a phone</a>.</p>
     </>,
   },
   {
@@ -74,7 +74,7 @@ export const POSTS: Post[] = [
       </ul>
       <h2>Look at it once a month</h2>
       <p>Compare the planned and the real arrival. If a route is late more than once a week, it does not have a bad driver. It has too little time. Move the departure, or remove a stop.</p>
-      <p>In Routewell the plan makes each day’s trips by itself, and the shift arrival report does this comparison. <a href="/platform#planning">See trip planning</a>.</p>
+      <p>In Bahonix the plan makes each day’s trips by itself, and the shift arrival report does this comparison. <a href="/platform#planning">See trip planning</a>.</p>
     </>,
   },
   {

@@ -10,7 +10,7 @@ export function Policy({ title, lead, path, children }: { title: string; lead: s
       <div className="section wrap prose policy">
         {POLICY_DATE
           ? <p className="who">In force since {POLICY_DATE}. Published by {LEGAL_NAME}.</p>
-          : <p className="draft"><strong>Draft.</strong> The owner of Routewell has not approved this text yet, so it does not count.</p>}
+          : <p className="draft"><strong>Draft.</strong> The owner of Bahonix has not approved this text yet, so it does not count.</p>}
         {children}
       </div>
     </>

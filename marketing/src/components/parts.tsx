@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import type { Qa } from '@/content/faq';
 import type { Figure } from '@/content/figures';
 import type { Screen as Picture } from '@/content/screens';
-import { BASE_BUSES, BASE_PRICE, BRANCHES, EXTRA_BUS, GRACE_DAYS, OFFER, REGULAR, taka, takaBn, TRIAL_DAYS } from '@/lib/pricing';
+import { DAILY_BUSES, DAY_RATE, GRACE_DAYS, LONG_RATE, MONTHLY_BUSES, SHORT_RATE, taka, takaBn, TRIAL_BUSES, TRIAL_DAYS } from '@/lib/pricing';
 import type { Lang } from '@/lib/country';
 import { breadcrumb } from '@/lib/schema';
 import { DEMO_URL, START_LABEL, START_LABEL_BN, START_URL, whatsappUrl } from '@/lib/site';
@@ -24,7 +24,7 @@ export function Faq({ items, lang = 'en' }: { items: Qa[]; lang?: Lang }) {
   );
 }
 
-/** Two columns: what you need, and what Routewell does about it. */
+/** Two columns: what you need, and what Bahonix does about it. */
 export function Answers({ rows }: { rows: { need: string; answer: ReactNode }[] }) {
   return (
     <dl className="answers">
@@ -55,7 +55,7 @@ export function StartButton({ lang = 'en' }: { lang?: Lang }) {
 
 /** The ways to talk to us. WhatsApp is there only when a number is set. */
 export function DemoButtons({ lang = 'en' }: { lang?: Lang }) {
-  const bn = lang === 'bn', chat = whatsappUrl(bn ? 'Routewell-এর একটি ডেমো চাই।' : 'Hello, I would like a demo of Routewell.');
+  const bn = lang === 'bn', chat = whatsappUrl(bn ? 'Bahonix-এর একটি ডেমো চাই।' : 'Hello, I would like a demo of Bahonix.');
   return <><a className="button line" href={DEMO_URL}>{bn ? 'ডেমোর অনুরোধ' : 'Request a demo'}</a>{chat && <a className="button line" href={chat}>WhatsApp</a>}</>;
 }
 
@@ -64,7 +64,7 @@ export function Closing({ lang = 'en' }: { lang?: Lang }) {
   return (
     <CloseBand
       title={bn ? 'নিজের গাড়ি দিয়ে যাচাই করুন' : 'See it with your own fleet'}
-      text={bn ? `${num(BASE_BUSES)}টি গাড়ি ও ${num(BRANCHES)}টি ব্রাঞ্চ নিয়ে ${num(TRIAL_DAYS)} দিন ফ্রি। টাকা দেওয়ার কোনো তথ্য লাগে না।` : `${TRIAL_DAYS} days free with ${BASE_BUSES} vehicles and ${BRANCHES} branches. No payment details needed.`}
+      text={bn ? `${num(TRIAL_BUSES)}টি গাড়ি নিয়ে ${num(TRIAL_DAYS)} দিন ফ্রি। টাকা দেওয়ার কোনো তথ্য লাগে না।` : `${TRIAL_DAYS} days free with ${TRIAL_BUSES} vehicles. No payment details needed.`}
     ><StartButton lang={lang} /><DemoButtons lang={lang} /></CloseBand>
   );
 }
@@ -104,28 +104,22 @@ export function ModuleRow({ m, screen }: { m: { id: string; name: string; title:
 
 const num = (value: number) => value.toLocaleString('bn-BD');
 
-/** One sentence about the launch offer, or nothing when there is none. */
-export const OFFER_LINE = {
-  en: OFFER && `Launch offer for early customers${OFFER.until ? `, ${OFFER.until.en}` : ''}. The regular price is ${taka(REGULAR.base)} a month and ${taka(REGULAR.extraBus)} for each extra vehicle.`,
-  bn: OFFER && `শুরুর গ্রাহকদের লঞ্চিং অফার${OFFER.until ? `, ${OFFER.until.bn}` : ''}। নিয়মিত মূল্য মাসে ${takaBn(REGULAR.base)}, আর বাড়তি প্রতি গাড়ি ${takaBn(REGULAR.extraBus)}।`,
-};
-
 export const PRICE_FACTS = {
   en: [
-    { need: 'More branches', answer: `The plan covers ${BRANCHES}. For more, we agree on a price with you first.` },
-    { need: 'Payment', answer: 'bKash, Nagad or bank transfer, month by month. There is no setup fee.' },
-    { need: 'Late payment', answer: `Everything works for ${GRACE_DAYS} more days. Then the service pauses, and your data is kept.` },
-    ...(OFFER ? [{ need: 'End of the offer', answer: 'We tell you 30 days before the offer ends for you.' }] : []),
+    { need: 'A few days only', answer: `Up to ${DAILY_BUSES} vehicles: ${taka(SHORT_RATE)} a vehicle a day for up to a week, ${taka(LONG_RATE)} for 8 to 29 days.` },
+    { need: `More than ${MONTHLY_BUSES} vehicles`, answer: 'We agree on a price with you. Contact us.' },
+    { need: 'Payment', answer: 'bKash: send the money, then the transaction number and a screenshot from the Admin app. No setup fee.' },
+    { need: 'Late payment', answer: `After the trial or a month, everything works for ${GRACE_DAYS} more days. Then the service pauses, and your data is kept.` },
   ],
   bn: [
-    { need: 'বেশি ব্রাঞ্চ', answer: `প্ল্যানে ${num(BRANCHES)}টি ব্রাঞ্চ আছে। বেশি লাগলে আগে আপনার সাথে মূল্য ঠিক করা হয়।` },
-    { need: 'পেমেন্ট', answer: 'বিকাশ, নগদ বা ব্যাংকে, মাসে মাসে। কোনো সেটআপ ফি নেই।' },
-    { need: 'দেরিতে পেমেন্ট', answer: `আরও ${num(GRACE_DAYS)} দিন সব চলে। তারপর সেবা থামে, আপনার তথ্য থাকে।` },
-    ...(OFFER ? [{ need: 'অফারের শেষ', answer: 'আপনার অফার শেষ হওয়ার ৩০ দিন আগে জানানো হয়।' }] : []),
+    { need: 'শুধু কয়েক দিন', answer: `${num(DAILY_BUSES)}টি পর্যন্ত গাড়ি: এক সপ্তাহ পর্যন্ত গাড়িপ্রতি দিনে ${takaBn(SHORT_RATE)}, ৮ থেকে ২৯ দিনে ${takaBn(LONG_RATE)}।` },
+    { need: `${num(MONTHLY_BUSES)}টির বেশি গাড়ি`, answer: 'আপনার সাথে মূল্য ঠিক করা হয়। যোগাযোগ করুন।' },
+    { need: 'পেমেন্ট', answer: 'বিকাশে টাকা পাঠিয়ে অ্যাডমিন অ্যাপ থেকে ট্রানজেকশন নম্বর ও স্ক্রিনশট দিন। কোনো সেটআপ ফি নেই।' },
+    { need: 'দেরিতে পেমেন্ট', answer: `ট্রায়াল বা মাস শেষ হলে আরও ${num(GRACE_DAYS)} দিন সব চলে। তারপর সেবা থামে, আপনার তথ্য থাকে।` },
   ],
 };
 
 export const PLAN_LINE = {
-  en: `${TRIAL_DAYS} days free with ${BASE_BUSES} vehicles, then ${taka(BASE_PRICE)} a month${OFFER ? ' in the launch offer' : ''}`,
-  bn: `${num(BASE_BUSES)}টি গাড়ি নিয়ে ${num(TRIAL_DAYS)} দিন ফ্রি, তারপর ${OFFER ? 'লঞ্চিং অফারে ' : ''}মাসে ${takaBn(BASE_PRICE)}`,
+  en: `${TRIAL_DAYS} days free, then ${taka(DAY_RATE)} a vehicle a day in the monthly plan`,
+  bn: `${num(TRIAL_DAYS)} দিন ফ্রি, তারপর মাসিক প্ল্যানে গাড়িপ্রতি দিনে ${takaBn(DAY_RATE)}`,
 };

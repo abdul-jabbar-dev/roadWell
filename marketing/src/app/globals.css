@@ -226,7 +226,7 @@ s { opacity: .7; }
 .plain li::marker { color: var(--sun); }
 .plain + p { margin-top: 20px; }
 
-/* a need, and what Routewell does about it */
+/* a need, and what Bahonix does about it */
 .answers { padding: 8px 32px; border-radius: 26px; background: var(--white); }
 .white .answers { background: var(--tint); }
 .answers > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 4px 32px; padding: 22px 0; border-top: 1px solid var(--line); }
