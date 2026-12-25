@@ -11,7 +11,8 @@ Two releases, one command each, always all three apps (rider, driver, admin). Af
 
 The command finds out by itself which kind of update it is:
 
-- **Small** (JavaScript, words, design): about 1 MB, loaded quietly when the app starts, there the next time it is opened. "Me" then
+- **Small** (JavaScript, words, design): about 1 MB, loaded quietly when the app starts or comes back to the screen (asked at most every
+  half hour), there the next time it is opened, or when it comes back after half an hour away (never during a trip). "Me" then
   says for example 1.0.3-2: APK 1.0.3 with its second small update. Nobody installs anything.
 - **New APK** (the native part changed: a library, a permission, an icon, a plugin): the version goes up, and GitHub builds and signs
   the APKs (`.github/workflows/apps.yml`, about half an hour) as a pre-release. Production makes it a normal release, and the apps say

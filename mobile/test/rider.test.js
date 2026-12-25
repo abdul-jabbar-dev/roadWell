@@ -1,7 +1,7 @@
 // The rider's side: what is near, which bus, and when to go. All without a phone.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { newer } from '../src/common/version.js';
+import { newer, onReturn } from '../src/common/version.js';
 import { advice, around, besideBus, codeIn, dayKey, inDays, keyOf, lineAt, linesOn, look, plannedAt, remindAt, routesOn, samePlace, stopsLeft, timesAt, tripTo, viewOf, waitPoint, walkMinutes, wayLeft } from '../src/rider/pick.js';
 import { makeWalks, roughWalk, walkKey } from '../src/rider/walks.js';
 import { linesOf } from '../src/common/line.js';
@@ -165,4 +165,13 @@ test('what the server is asked for: the chosen route, else those of the stop, an
 test('the code in a link, or by itself', () => {
   for (const text of ['https://x.example/#route/AB2CD3EF', ' https://x.example/#/route/ab2cd3ef \n', 'Our bus: https://x.example/#route/AB2CD3EF, open it', 'ab2cd3ef', ' AB2CD3EF ']) assert.equal(codeIn(text), 'AB2CD3EF', text);
   for (const text of ['', 'AB2CD3E', 'AB2CD3EFG', 'https://x.example/#route/AB2CD3EFG', 'https://x.example/#go/AB2CD3EF', 'hello my friend']) assert.equal(codeIn(text), null, text);
+});
+
+test('updates: looked for when the app comes back, a restart only after a long time away and when nothing is going on', () => {
+  const min = 60_000, back = (o) => onReturn({ away: 0, asked: 0, loaded: false, busy: false, ...o });
+  assert.equal(back({ away: 5 * min, asked: 5 * min }), null, 'not at every look');
+  assert.equal(back({ away: min, asked: 31 * min }), 'ask');
+  assert.equal(back({ away: 31 * min, asked: 31 * min, loaded: true }), 'restart');
+  assert.equal(back({ away: 5 * min, asked: 5 * min, loaded: true }), null, 'only a short while away: it stays as it is');
+  assert.equal(back({ away: 31 * min, asked: 31 * min, loaded: true, busy: true }), 'ask', 'never during a trip');
 });

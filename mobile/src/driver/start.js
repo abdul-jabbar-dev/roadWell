@@ -3,7 +3,7 @@ import './drive.js';
 import { registerRootComponent } from 'expo';
 import { createElement, useEffect } from 'react';
 import { channels, planReminders } from './alerts.js';
-import { wake } from './drive.js';
+import { driving, wake } from './drive.js';
 import { begin } from './live.js';
 import { report, signedIn } from '../common/api.js';
 import { beginUpdate } from '../common/update.js';
@@ -13,7 +13,7 @@ const before = global.ErrorUtils?.getGlobalHandler?.();
 global.ErrorUtils?.setGlobalHandler?.((e, fatal) => { report(e?.message ?? 'Fault', fatal ? 'fatal' : '', e?.stack); before?.(e, fatal); });
 
 function Root() {
-  useEffect(() => { beginUpdate(); channels(); begin(); wake().catch(() => {}); if (signedIn()) planReminders(); }, []);
+  useEffect(() => { beginUpdate(() => driving().sharing); channels(); begin(); wake().catch(() => {}); if (signedIn()) planReminders(); }, []);
   return createElement(App);
 }
 registerRootComponent(Root);

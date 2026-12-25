@@ -4,11 +4,12 @@
 import { File, Paths } from 'expo-file-system';
 import * as IntentLauncher from 'expo-intent-launcher';
 import * as Updates from 'expo-updates';
+import { AppState } from 'react-native';
 import { APP as WHICH } from './which.js';
 import { SERVER, WAKE_MS, api, report } from './api.js';
 import { safe } from './disk.js';
 import { createStore } from './store.js';
-import { newer } from './version.js';
+import { newer, onReturn } from './version.js';
 import VERSIONS from '../../version.json';
 
 const APP = WHICH, LATER = 'updateLater', LATER_MS = 24 * 3_600_000, READ = 1; // FLAG_GRANT_READ_URI_PERMISSION
@@ -25,20 +26,35 @@ export const useUpdate = update.use;
 const file = () => new File(Paths.cache, 'update.apk');
 const drop = () => { try { const f = file(); if (f.exists) f.delete(); } catch { /* the phone clears this folder by itself too */ } };
 
+let asked = 0, loaded = false; // when the server was asked; is a small update waiting for the next start
 /** New JavaScript, words and design: loaded quietly, and there the next time the app is opened. */
 async function loadSmall() {
   if (!Updates.isEnabled) return;
-  try { if ((await Updates.checkForUpdateAsync()).isAvailable) await Updates.fetchUpdateAsync(); } catch (e) { report(e?.message ?? 'Update', 'small update'); }
+  try { if ((await Updates.checkForUpdateAsync()).isAvailable) { await Updates.fetchUpdateAsync(); loaded = true; } } catch (e) { report(e?.message ?? 'Update', 'small update'); }
 }
-/** Asked once, when the app starts, also before somebody has logged in: a fault on that page can be mended too. */
-export async function beginUpdate() {
+/** When the app starts, also before somebody has logged in (a fault on that page can be mended too), and when it comes back later. */
+async function ask() {
   let next = null;
-  try { next = await api(`/app/${APP}${ONLY}`, { ms: WAKE_MS }); } catch (e) { if (!e.status) return; } // no internet: the next time
+  asked = Date.now();
+  try { next = await api(`/app/${APP}${ONLY}`, { ms: WAKE_MS }); } catch (e) { if (!e.status) { asked = 0; return; } } // no internet: the next time
   if (next?.version && newer(next.version, VERSION)) {
     const said = safe.get(LATER);
     if (said?.version !== next.version || Date.now() - said.at > LATER_MS) update.set({ next });
   } else drop();
   await loadSmall(); // the server is awake now
+}
+/** `busy()`: a restart would be in the way now, on a trip for example. */
+export function beginUpdate(busy = () => false) {
+  let left = 0;
+  AppState.addEventListener('change', (now) => {
+    if (now === 'background') left = Date.now();
+    if (now !== 'active' || !left) return;
+    const todo = onReturn({ away: Date.now() - left, asked: Date.now() - asked, loaded, busy: busy() });
+    left = 0;
+    if (todo === 'restart') Updates.reloadAsync().catch((e) => { loaded = false; report(e?.message ?? 'Update', 'restart'); });
+    else if (todo) ask();
+  });
+  return ask();
 }
 export function later() { safe.set(LATER, { version: update.get().next?.version, at: Date.now() }); update.set({ next: null }); }
 

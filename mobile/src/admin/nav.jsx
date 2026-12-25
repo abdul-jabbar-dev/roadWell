@@ -10,12 +10,17 @@ const Seen = createContext(true);
 export function useSeen() { const top = useContext(Seen), tab = useShown(); return top && tab; }
 /** `push(Screen, props)`: opens a page; it gets `props`. `back()`: closes the top one. `reset()`: back to the first page. */
 export const useNav = () => useContext(Nav);
+let open = 0;
+/** Is a page open over the first one of a tab? A form may be half written there. */
+export const inside = () => open > 0;
 
 export function Stack({ root: Root, rootProps }) {
   const [list, setList] = useState([]), shown = useShown(), next = useRef(1);
   const push = useCallback((Screen, props = {}) => setList((l) => [...l, { key: next.current++, Screen, props }]), []);
   const back = useCallback(() => setList((l) => l.slice(0, -1)), []);
   const reset = useCallback(() => setList([]), []);
+  const over = list.length > 0;
+  useEffect(() => { if (!over) return undefined; open++; return () => { open--; }; }, [over]);
   const value = useMemo(() => ({ push, back, reset, depth: list.length }), [push, back, reset, list.length]);
   useEffect(() => (shown && list.length ? onBackFirst(() => { back(); return true; }) : undefined), [shown, list.length, back]);
   return (
