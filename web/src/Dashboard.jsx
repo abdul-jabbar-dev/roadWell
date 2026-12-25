@@ -17,6 +17,7 @@ const stopsOf = (t) => (t.stops.length ? t.stops : [{ id: 0, name: 'Start, then 
 
 export function status(trip, bus) {
   if (!trip.active) return trip.endReason === 'driver' ? ['wait', 'Ended early'] : trip.endReason === 'idle' ? ['wait', 'Did not begin'] : ['silent', 'parked'].includes(trip.endReason) ? ['done', 'Ended by itself'] : trip.endReason === 'admin' ? ['done', 'Ended by admin'] : ['done', '✓ Finished'];
+  if (bus?.sos) return [tripTone(bus), tripStatus(bus)];
   if (!bus || bus.waiting) return trip.startAt > Date.now() ? ['plan', 'Scheduled'] : ['wait', 'Waiting for driver'];
   if (bus.paused) return ['wait', 'Paused'];
   return [tripTone(bus), tripStatus(bus)];

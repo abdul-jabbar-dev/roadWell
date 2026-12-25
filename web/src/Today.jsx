@@ -5,7 +5,7 @@ import { useGet } from './useGet.js';
 import { useOrg } from './brand.js';
 import { usePlace, BranchSelect } from './place.jsx';
 import Presence, { DriverActivity } from './Presence.jsx';
-import { StatusPill, tripStatus, tripTone, isLate, isLost, LINK } from './TripCard.jsx';
+import { alarm, StatusPill, tripStatus, tripTone, isLate, isLost, LINK } from './TripCard.jsx';
 import Icon from './icons.jsx';
 import Modal from './Modal.jsx';
 import ConfirmModal from './ConfirmModal.jsx';
@@ -204,9 +204,9 @@ export default function Today({ go, onTrip, onMap, onTell }) {
             const stop = b.etas?.[0], spent = totals?.[b.trip.id];
             return (
               <div className="live-row" key={b.busId} onClick={() => onMap(b)}>
-                <button className="live-open"><strong>{lineOf(b)?.name ?? b.trip.title ?? 'Trip'}</strong><small><Presence bus={b} /> · {b.name}{b.waiting ? '' : stop ? ` · next ${stop.name}` : ''}{b.trip.seats ? ` · ${b.trip.seats.free} seats free` : ''}{b.trip.load ? ` · ${b.trip.load.parcels - b.trip.load.delivered} to deliver` : ''}</small></button>
+                <button className="live-open"><strong className={alarm(b)}>{lineOf(b)?.name ?? b.trip.title ?? 'Trip'}</strong><small><Presence bus={b} /> · <span className={alarm(b)}>{b.name}</span>{b.waiting ? '' : stop ? ` · next ${stop.name}` : ''}{b.trip.seats ? ` · ${b.trip.seats.free} seats free` : ''}{b.trip.load ? ` · ${b.trip.load.parcels - b.trip.load.delivered} to deliver` : ''}</small></button>
                 <b className={stop ? undefined : 'none'}>{stop ? fmtEta(stop.seconds) : '—'}</b>
-                {isBroken(b) ? <StatusPill bus={b} /> : <span className={`pill ${tripTone(b)}`}>{tripStatus(b)}</span>}
+                {isBroken(b) && !b.sos ? <StatusPill bus={b} /> : <span className={`pill ${tripTone(b)}`}>{tripStatus(b)}</span>}
                 {spent != null && <button className="cost-tag" title="Costs of this trip" aria-label={`Costs of ${b.name}: ${taka(spent)}`} onClick={(e) => { e.stopPropagation(); setBill(b); }}>{taka(spent)}</button>}
               </div>
             );

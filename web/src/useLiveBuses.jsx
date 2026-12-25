@@ -135,7 +135,7 @@ export function LiveProvider({ children, rests, driver }) {
 
   const now = Date.now();
   // A vehicle from outside is there only for its one trip.
-  const seen = Object.values(buses).filter((b) => b.trip || !b.guest).map((b) => shownAs(b, now));
+  const seen = Object.values(buses).filter((b) => b.trip || !b.guest).map((b) => shownAs(b, now)).map((b) => (b.trip && sos.some((c) => c.tripId === b.trip.id) ? { ...b, sos: true } : b)); // a call for help, until the office has seen it
   const list = seen.filter((b) => inPlace(b.branchId));
   const everyone = follows ? seen : list, fleet = list.filter((b) => !b.guest);
   // What drivers did since this page was opened. Looked for after every drawing: a driver also goes quiet with no message.
