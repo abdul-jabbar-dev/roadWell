@@ -3,7 +3,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react
 import { api } from './api.js';
 import { useOrg } from './brand.js';
 import { reminder } from './money.js';
-import { LiveProvider, useLiveBuses } from './useLiveBuses.jsx';
+import { LiveProvider, useLiveSteady } from './useLiveBuses.jsx';
 import TellDriver, { LostDrivers } from './TellDriver.jsx';
 import { OnlineCount } from './Presence.jsx';
 import { OneMap } from './OneMap.jsx';
@@ -87,7 +87,7 @@ export default function AdminApp({ user, refresh, onLogout }) {
 
 function Shell({ user, at, reload, refresh, onLogout }) {
   const org = useOrg(), place = usePlace();
-  const { version } = useLiveBuses();
+  const { version } = useLiveSteady();
   const [focus, setFocus] = useState(null); // trip to show on the map
   const [prefill, setPrefill] = useState(null); // what a new trip starts with
   const [formKey, setFormKey] = useState(0);

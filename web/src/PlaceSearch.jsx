@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useMap } from 'react-leaflet';
 import L from 'leaflet';
 import { api } from './api.js';
-import { useLiveBuses } from './useLiveBuses.jsx';
+import { useLiveSteady } from './useLiveBuses.jsx';
 import { usePlace, homeBranch } from './place.jsx';
 import { PLACE_KIND } from './placeKinds.js';
 
@@ -15,7 +15,7 @@ const SEARCH_URL = 'https://nominatim.openstreetmap.org/search';
  * `saved`: offer the saved places of the organization, and to save what was found. Who starts an organization has none yet.
  */
 export default function PlaceSearch({ onPick, saved = true }) {
-  const mine = usePlace(), live = useLiveBuses(), places = (saved && live?.places) || [];
+  const mine = usePlace(), live = useLiveSteady(), places = (saved && live?.places) || [];
   const map = useMap();
   const box = useRef(null);
   const busy = useRef(false);

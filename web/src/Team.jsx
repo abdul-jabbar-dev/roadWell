@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from './api.js';
 import { usePlace } from './place.jsx';
-import { useLiveBuses } from './useLiveBuses.jsx';
+import { useLiveSteady } from './useLiveBuses.jsx';
 import { useGet } from './useGet.js';
 import Table from './Table.jsx';
 import { Face, useFiles } from './media.jsx';
@@ -15,7 +15,7 @@ import { LEVEL, ABOUT, MATRIX, COLUMNS } from './roles.js';
 export default function Team({ go }) {
   const faces = useFiles('avatar');
   const { branches } = usePlace();
-  const { version } = useLiveBuses();
+  const { version } = useLiveSteady();
   const [team, setTeam] = useState(null);
   const [err, setErr] = useState('');
   const [form, setForm] = useState(null); // {} for a new person, else who is changed

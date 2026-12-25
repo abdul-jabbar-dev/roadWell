@@ -4,7 +4,7 @@ import { Marker, Tooltip } from 'react-leaflet';
 import L from 'leaflet';
 import { api } from './api.js';
 import { useOrg } from './brand.js';
-import { useLiveBuses } from './useLiveBuses.jsx';
+import { useLiveSteady } from './useLiveBuses.jsx';
 import { usePlace, homeBranch, BranchSelect } from './place.jsx';
 import MapView, { Reach } from './OneMap.jsx';
 import { PLACE_KIND, placeIcon } from './placeKinds.js';
@@ -15,7 +15,7 @@ import { Choice, Field, Form, Group } from './Form.jsx';
 import ConfirmModal from './ConfirmModal.jsx';
 
 export default function Places() {
-  const { places } = useLiveBuses(), { base } = useOrg(), place = usePlace();
+  const { places } = useLiveSteady(), { base } = useOrg(), place = usePlace();
   const [form, setForm] = useState(null); // {} for a new one
   const [del, setDel] = useState(null);
   const [error, setError] = useState('');

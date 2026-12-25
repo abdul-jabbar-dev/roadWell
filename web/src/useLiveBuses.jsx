@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { api, connectSocket } from './api.js';
 import { usePlace } from './place.jsx';
 import { activity as changesOf } from './presence.js';
@@ -35,8 +35,11 @@ function shownAs(b, now) {
   return out;
 }
 
-const Live = createContext(null);
+const Live = createContext(null), Steady = createContext(null);
+/** Everything, with where the buses are: a screen that uses this is drawn again whenever one of them moves. */
 export const useLiveBuses = () => useContext(Live);
+/** The same without `list`, `fleet`, `everyone` and `activity`, for screens that show no vehicle: they stay as they are while buses drive. */
+export const useLiveSteady = () => useContext(Steady);
 
 /**
  * Routes, today's trips and the live state of every bus. One connection, shared by every screen.
@@ -127,7 +130,7 @@ export function LiveProvider({ children, rests, driver }) {
     return () => { clearTimeout(drawing); clearTimeout(again); window.removeEventListener('missed', missed); s.close(); };
   }, []);
 
-  const confirm = (m) => { read.current.add(m.id); setMessages((l) => l.filter((x) => x.id !== m.id)); socket.current?.emit('driver:seen', m.id); };
+  const confirm = useCallback((m) => { read.current.add(m.id); setMessages((l) => l.filter((x) => x.id !== m.id)); socket.current?.emit('driver:seen', m.id); }, []);
 
   // "Online" can expire without a new message, so re-evaluate every 15s.
   const [, tick] = useState(0);
@@ -168,5 +171,14 @@ export function LiveProvider({ children, rests, driver }) {
     };
   }, [routes, board]);
 
-  return <Live.Provider value={{ known: arrived && allRoutes !== NONE, routes, board, lines, lineOf, list, fleet, everyone, places, connected, socket, version, cargo, waiting, ridden, spots, talk, sos, activity, messages, confirm, costNews }}>{children}</Live.Provider>;
+  const known = arrived && allRoutes !== NONE;
+  // The same object until one of these changes: a moving bus is none of them.
+  const steady = useMemo(() => ({ known, routes, board, lines, lineOf, places, connected, socket, version, cargo, waiting, ridden, spots, talk, sos, messages, confirm, costNews }),
+    [known, routes, board, lines, lineOf, places, connected, version, cargo, waiting, ridden, spots, talk, sos, messages, confirm, costNews]);
+
+  return (
+    <Steady.Provider value={steady}>
+      <Live.Provider value={{ ...steady, list, fleet, everyone, activity }}>{children}</Live.Provider>
+    </Steady.Provider>
+  );
 }

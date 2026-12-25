@@ -4,7 +4,7 @@ import { api, fmtTime } from './api.js';
 import { useOrg } from './brand.js';
 import { linkOf } from './guestLink.js';
 import { digits, whatsapp, sms } from './phone.js';
-import { useLiveBuses } from './useLiveBuses.jsx';
+import { useLiveSteady } from './useLiveBuses.jsx';
 import { usePlace, homeBranch, BranchSelect } from './place.jsx';
 import { capacityOf } from './load.jsx';
 import { To } from './links.jsx';
@@ -46,7 +46,7 @@ function Link({ made, org, onClose }) {
 
 const ON_MAP = 'map';
 export function InstantTrip({ types, onClose }) {
-  const org = useOrg(), { places } = useLiveBuses(), place = usePlace();
+  const org = useOrg(), { places } = useLiveSteady(), place = usePlace();
   const usable = types.filter((t) => t.status === 'active');
   const [f, setF] = useState({ type: usable.length === 1 ? String(usable[0].id) : '', vehicle: '', plate: '', driver: '', phone: '', to: '', name: '', note: '', riders: false });
   const kind = usable.find((t) => String(t.id) === f.type);

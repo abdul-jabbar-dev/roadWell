@@ -6,7 +6,7 @@ import L from 'leaflet';
 import { api, fmtEta, fmtTime } from './api.js';
 import { timeAt } from './line.js';
 import Modal from './Modal.jsx';
-import { useLiveBuses } from './useLiveBuses.jsx';
+import { useLiveSteady } from './useLiveBuses.jsx';
 import { waitPoint } from './near.js';
 
 const icons = new Map();
@@ -43,7 +43,7 @@ function People({ ids, n }) {
 
 /** On the map, beside the stop or on the point of the road. `lines`: those that are drawn. `trip`: of the driver who looks. */
 export function WaitMarks({ lines, trip }) {
-  const { spots } = useLiveBuses();
+  const { spots } = useLiveSteady();
   const shown = spots.filter((s) => (trip != null ? s.tripId === trip || lines.some((l) => l.tripId === trip && l.stops.some((x) => x.id === s.stopId)) : lines.some((l) => l.tripId === s.tripId)));
   return together(shown).map((s) => {
     const line = lines.find((l) => l.tripId === s.tripId), stop = line?.stops.find((x) => x.id === s.stopId);
@@ -57,7 +57,7 @@ export function WaitMarks({ lines, trip }) {
 
 /** Beside the route of a trip in a list. A press shows where they stand and who they are. */
 export function WaitingAt({ tripId, line }) {
-  const { spots } = useLiveBuses(), [open, setOpen] = useState(false);
+  const { spots } = useLiveSteady(), [open, setOpen] = useState(false);
   const places = spots.filter((s) => s.tripId === tripId), n = places.reduce((sum, s) => sum + s.n, 0);
   if (!n && !open) return null;
   return (
@@ -73,7 +73,7 @@ export function WaitingAt({ tripId, line }) {
 
 /** The rider's own place: { mine: { stopId, tripId, spot }, busy, error, go(place or null) }, and `ride` { busId, tripId, busName } while the server knows them on a bus. */
 export function useMyWaiting() {
-  const { waiting, connected, ridden } = useLiveBuses(), [mine, setMine] = useState(null), [ride, setRide] = useState(null), [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const { waiting, connected, ridden } = useLiveSteady(), [mine, setMine] = useState(null), [ride, setRide] = useState(null), [busy, setBusy] = useState(false), [error, setError] = useState('');
   const waits = mine?.stopId != null || !!mine?.spot;
   // Asked at the start, and again when something changed while I wait: a bus has been there, or the trip is over.
   useEffect(() => { if (connected && (!mine || waits)) api('/waiting').then(setMine).catch(() => {}); }, [waiting, connected]); // eslint-disable-line

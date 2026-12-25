@@ -1,11 +1,11 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Presence from './Presence.jsx';
 import { Polyline, Circle, CircleMarker, Marker, Popup, ScaleControl, Tooltip, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import { SCALES, savedScale, saveScale } from './scales.js';
 import { fmtEta, fmtDelay, fmtTime, BUS_STATUS } from './api.js';
 import AnimatedMarker from './AnimatedMarker.jsx';
-import { useLiveBuses } from './useLiveBuses.jsx';
+import { useLiveBuses, useLiveSteady } from './useLiveBuses.jsx';
 import { iconOf, isPriority } from './busIcons.js';
 import MapView, { useStay } from './OneMap.jsx';
 import TripCard, { StatusPill, LINK } from './TripCard.jsx';
@@ -195,6 +195,39 @@ function ShowMe({ here, to }) {
   return null;
 }
 
+/**
+ * One stop. Drawn again only when something it says changes: a moving bus redraws the map many times a minute, and Leaflet
+ * would place every stop and measure every name again.
+ */
+const StopMarker = memo(function StopMarker({ id, lat, lng, name, lineName, color, i, start, end, small, front, mine, passed, next, named, when, waiting, planned, passedBy, coming, onPick, onWait, busy, tripId }) {
+  const at = useMemo(() => [lat, lng], [lat, lng]);
+  const me = mine ? ' mystop' : '', side = i % 2 ? -14 : 14;
+  return (
+    <Marker position={at} zIndexOffset={front ? 500 : 0}
+      icon={small ? dotIcon(color, me) : pinIcon(passed ? '✓' : start || end ? '' : i + 1, `${start ? 'start' : end ? 'end' : 'stop'}${me}${passed ? ' passed' : ''}${next ? ' next' : ''}`, color)}>
+      <Tooltip permanent={named} direction={i % 2 ? 'left' : 'right'} offset={[side, 0]} className={`stop-label${passed ? ' passed' : ''}`}>
+        <strong>{name}</strong>{when && <span> {when}</span>}{waiting > 0 && <em> 🙋{waiting}</em>}
+      </Tooltip>
+      <Popup>
+        <strong>{name}</strong><br />{lineName} · {start ? 'Start' : end ? 'End' : `Stop ${i + 1}`}
+        {planned && <div>Planned: {planned}</div>}
+        {passedBy && <div>✓ {passedBy} has passed</div>}
+        {coming.split('\n').filter(Boolean).map((bus) => <div key={bus}>🚌 {bus}</div>)}
+        {!coming && <div>No bus on the way</div>}
+        {onPick && <button className="small" onClick={() => onPick(id)}>Set as my stop</button>}
+        {onWait && <button className="small" disabled={busy} onClick={() => onWait({ stopId: id, tripId })}>🙋 I am waiting here</button>}
+      </Popup>
+    </Marker>
+  );
+});
+
+/** A saved place of the office. */
+const PlaceMarker = memo(function PlaceMarker({ lat, lng, name, kind }) {
+  const at = useMemo(() => [lat, lng], [lat, lng]);
+  return <Marker position={at} zIndexOffset={-500} icon={placeMark(kind)}><Tooltip direction="top" offset={PLACE_TIP}>{name} · {PLACE_KIND[kind]}</Tooltip></Marker>;
+});
+const PLACE_TIP = [0, -14];
+
 const BusMarker = memo(function BusMarker({ bus, color, path, mine, selected, label, glide, onSelect }) {
   // Rebuild the icon only when its look changes; a new icon on every update redraws the DOM.
   const live = bus.online && !bus.waiting;
@@ -255,7 +288,7 @@ function BusCard({ bus, route, me, following, onFollow, onClose }) {
  */
 export default function BusMap({ lines, lineOf, buses: allBuses, focus, onlyRoute, mainRoute, preview, myStop, onPickStop, myBusId, autoFollow, labels, here, walkTo, foot, top, onHere, wait, draw, asleep, children }) {
   const { base } = useOrg();
-  const { waiting, spots, board, places } = useLiveBuses();
+  const { waiting, spots, board, places } = useLiveSteady();
   // A trip the admin made is "running" for the server at once, but until its driver sends a first position it is only planned.
   const notYet = allBuses.filter((b) => b.waiting && b.trip).map((b) => b.trip.id).join();
   const soon = useMemo(() => new Set((board?.trips ?? []).filter((t) => !t.active && !t.endedAt).map((t) => t.routeId)), [board]); // routes with a trip that is made but not running
@@ -343,6 +376,10 @@ export default function BusMap({ lines, lineOf, buses: allBuses, focus, onlyRout
   };
   const toggle = (k) => () => setShow((s) => ({ ...s, [k]: !s[k] }));
   const editing = !!children;
+  const acts = useRef({});
+  acts.current = { onPickStop, wait };
+  const pick = useCallback((stopId) => acts.current.onPickStop(stopId), []);
+  const waitHere = useCallback((where) => acts.current.wait.go(where), []);
 
   return (
     <div className={`mapwrap${onHere ? ' picking' : ''}${crowded ? ' crowded' : ''}`}>
@@ -375,22 +412,13 @@ export default function BusMap({ lines, lineOf, buses: allBuses, focus, onlyRout
                 .map((b) => ({ b, eta: b.etas?.find((e) => e.stopId === s.id) }))
                 .filter((x) => x.eta);
               const when = coming[0] && !coming[0].b.offRoute ? fmtEta(coming[0].eta.seconds) : s.at && !passed ? fmtTime(s.at) : null;
+              const planned = s.at ? fmtTime(s.at) : null;
               return (
-                <Marker key={`${s.id}-${named}`} position={[s.lat, s.lng]} zIndexOffset={l.faded ? 0 : 500}
-                  icon={l.faded || overview ? dotIcon(l.color, mine) : pinIcon(passed ? '✓' : start || end ? '' : i + 1, `${start ? 'start' : end ? 'end' : 'stop'}${mine}${passed ? ' passed' : ''}${progress?.etas?.[0]?.stopId === s.id ? ' next' : ''}`, l.color)}>
-                  <Tooltip permanent={named} direction={i % 2 ? 'left' : 'right'} offset={[i % 2 ? -14 : 14, 0]} className={`stop-label${passed ? ' passed' : ''}`}>
-                    <strong>{s.name}</strong>{when && <span> {when}</span>}{waiting[s.id] && !spots.length && <em> 🙋{waiting[s.id]}</em>}
-                  </Tooltip>
-                  <Popup>
-                    <strong>{s.name}</strong><br />{l.name} · {start ? 'Start' : end ? 'End' : `Stop ${i + 1}`}
-                    {s.at && <div>Planned: {fmtTime(s.at)}</div>}
-                    {passed && <div>✓ {progress.name} has passed</div>}
-                    {coming.map(({ b, eta }) => <div key={b.busId}>🚌 {b.name}: {fmtEta(eta.seconds)}</div>)}
-                    {!coming.length && <div>No bus on the way</div>}
-                    {onPickStop && s.id > 0 && <button className="small" onClick={() => onPickStop(s.id)}>Set as my stop</button>}
-                    {wait && l.tripId && !passed && <button className="small" disabled={wait.busy} onClick={() => wait.go({ stopId: s.id, tripId: l.tripId })}>🙋 I am waiting here</button>}
-                  </Popup>
-                </Marker>
+                <StopMarker key={`${s.id}-${named}`} id={s.id} lat={s.lat} lng={s.lng} name={s.name} lineName={l.name} color={l.color} i={i} start={start} end={end}
+                  small={l.faded || overview} front={!l.faded} mine={s.id === myStop} passed={passed} next={progress?.etas?.[0]?.stopId === s.id} named={named}
+                  when={when} waiting={!spots.length ? waiting[s.id] ?? 0 : 0} planned={planned} passedBy={passed ? progress.name : null}
+                  coming={coming.map(({ b, eta }) => `${b.name}: ${fmtEta(eta.seconds)}`).join('\n')}
+                  onPick={onPickStop && s.id > 0 ? pick : null} onWait={wait && l.tripId && !passed ? waitHere : null} busy={!!wait?.busy} tripId={l.tripId} />
               );
             })}
           </div>
@@ -403,7 +431,7 @@ export default function BusMap({ lines, lineOf, buses: allBuses, focus, onlyRout
         ))))}
         {bright.length === 1 && bright[0].path && <RouteBubble path={bright[0].path} stops={bright[0].stops.length} seconds={bright[0].estimate?.seconds} />}
 
-        {show.places && !dots && places.filter((p) => seen(p.lat, p.lng)).map((p) => <Marker key={`place-${p.id}-${p.kind}`} position={[p.lat, p.lng]} zIndexOffset={-500} icon={placeMark(p.kind)}><Tooltip direction="top" offset={[0, -14]}>{p.name} · {PLACE_KIND[p.kind]}</Tooltip></Marker>)}
+        {show.places && !dots && places.filter((p) => seen(p.lat, p.lng)).map((p) => <PlaceMarker key={`place-${p.id}-${p.kind}`} lat={p.lat} lng={p.lng} name={p.name} kind={p.kind} />)}
         {me && (
           <>
             <Circle center={[me.lat, me.lng]} radius={me.accuracy} interactive={false} pathOptions={{ color: '#2563eb', weight: 1, fillOpacity: 0.08 }} />

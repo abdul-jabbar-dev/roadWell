@@ -14,7 +14,7 @@ import Presence from './Presence.jsx';
 import { presenceOf } from './presence.js';
 import { directionLabel, tripStatus, tripTone, StatusPill } from './TripCard.jsx';
 import { iconOf, isPriority } from './busIcons.js';
-import { useLiveBuses } from './useLiveBuses.jsx';
+import { useLiveBuses, useLiveSteady } from './useLiveBuses.jsx';
 import { usePlace } from './place.jsx';
 import { To } from './links.jsx';
 import { InstantTrip, InstantList } from './Instant.jsx';
@@ -150,7 +150,7 @@ function NewTrip({ prefill, routes, buses, drivers, base, onNewRoute, onEdit, on
   const [parcels, setParcels] = useState([]); // waiting ones
   const [picked, setPicked] = useState([]);
   useEffect(() => { if (cargo) api('/admin/parcels').then((l) => setParcels(l.filter((p) => p.status === 'waiting' && !p.forLink))).catch((e) => setError(e.message)); }, [cargo]);
-  const place = usePlace(), { places: saved } = useLiveBuses();
+  const place = usePlace(), { places: saved } = useLiveSteady();
   const loadable = parcels.filter((p) => place.inPlace(p.branchId) || p.branchId == null);
   const kg = loadable.filter((p) => picked.includes(p.id)).reduce((n, p) => n + p.weightKg, 0), over = kind?.loadKg != null ? kg - kind.loadKg : 0;
   const free = f.route === NO_ROUTE;

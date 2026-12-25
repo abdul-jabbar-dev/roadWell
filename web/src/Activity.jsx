@@ -1,7 +1,7 @@
 // Who changed what, newest first: of everything, or about one thing.
 import { useCallback, useEffect, useState } from 'react';
 import { api } from './api.js';
-import { useLiveBuses } from './useLiveBuses.jsx';
+import { useLiveSteady } from './useLiveBuses.jsx';
 import { usePlace } from './place.jsx';
 import { To } from './links.jsx';
 
@@ -9,7 +9,7 @@ const PAGE = 50;
 const when = (ms) => new Date(ms).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 export default function Activity({ kind, id }) {
-  const place = usePlace(), { version, cargo } = useLiveBuses();
+  const place = usePlace(), { version, cargo } = useLiveSteady();
   const [rows, setRows] = useState(null);
   const [more, setMore] = useState(false);
   const [error, setError] = useState('');

@@ -1,7 +1,7 @@
 // For the driver of a trip with parcels: one card for each, and one small form to hand it over.
 import { useCallback, useEffect, useState } from 'react';
 import { api, picture } from './api.js';
-import { useLiveBuses } from './useLiveBuses.jsx';
+import { useLiveSteady } from './useLiveBuses.jsx';
 import { useOrg } from './brand.js';
 import Modal from './Modal.jsx';
 import { numberIn, takaIn, plainDigits } from './guestWords.js';
@@ -18,7 +18,7 @@ const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
  * Those that go to a stop of the trip come in its order.
  */
 export function useMyParcels(tripId, stops) {
-  const { cargo, connected } = useLiveBuses();
+  const { cargo, connected } = useLiveSteady();
   return useParcels(tripId, stops, (ids) => ids.map((id) => cargo[id] ?? 0).join(), connected, account); // not for the parcels of others
 }
 /** How a driver with an account talks to the server. `options.picture`: the answer is the address of a picture. */

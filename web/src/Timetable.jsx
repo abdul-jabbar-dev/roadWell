@@ -1,5 +1,5 @@
 import Table from './Table.jsx';
-import { useLiveBuses } from './useLiveBuses.jsx';
+import { useLiveSteady } from './useLiveBuses.jsx';
 
 export const routeColumns = [
   { key: 'name', label: 'Route', cell: (r) => <><i className="dot" style={{ background: r.color }} /> <strong>{r.name}</strong></> },
@@ -14,7 +14,7 @@ export const routePhone = { title: 'name', end: 'min', line: ['from', 'count'] }
 const ownColumns = routeColumns.map((c) => (c.key === 'names' ? { ...c, wide: true } : c)); // the opened row lists the stops
 
 export default function Timetable() {
-  const { routes } = useLiveBuses();
+  const { routes } = useLiveSteady();
   return (
     <div className="page wide-page">
       <h2 className="page-title">Routes</h2>
