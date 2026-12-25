@@ -9,6 +9,7 @@ import { Face, Looks, openSettings, Password, Phone, usePull } from '../common/p
 import { usePref } from '../common/prefs.js';
 import { alertOff, alertOn, channels, mayTell } from './alerts.js';
 import { find, useHere } from './here.js';
+import Requests from './Requests.jsx';
 import { useWaiting, wait } from './waiting.js';
 import { plainDigits, troubleOf } from './words.js';
 
@@ -18,10 +19,12 @@ export default function Me() {
   const alert = usePref('alert') ?? false, here = useHere((s) => s.state), [denied, setDenied] = useState(false), change = (has) => <T size={15} w={600} c="accent">{has ? t.change : t.add}</T>;
   useEffect(() => { const look = () => mayTell().then((ok) => setDenied(!ok)); look(); const s = AppState.addEventListener('change', (n) => n === 'active' && look()); return () => s.remove(); }, []);
   const done = () => { reload(); reloadMe().catch(() => {}); setOpen(null); }, phone = p?.phone ?? me?.phone, id = p?.memberId ?? me?.memberId;
+  if (open === 'requests') return <Requests onBack={() => setOpen(null)} />;
   return (
     <Page title={t.tabMe} refresh={pull}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}><Face me={me} /><View style={{ flex: 1 }}><T size={22} w={800}>{me?.name}</T>{p?.email ?? me?.email ? <Hint size={14} numberOfLines={1}>{p?.email ?? me?.email}</Hint> : null}<Hint>{[me?.org?.name, p?.branch].filter(Boolean).join(', ')}</Hint>{me?.priority ? <Hint>{t.star}</Hint> : null}</View></View>
       {error && !p && <Trouble text={troubleOf(error)} />}
+      <Rows><Row first icon="ticket-confirmation-outline" title={t.rqTitle} onPress={() => setOpen('requests')} /></Rows>
       <Head>{t.personal}</Head>
       <Rows>
         <Row first icon="phone" title={t.phone} sub={phone ?? t.noPhone} right={change(phone)} chevron={false} onPress={() => setOpen('phone')} />

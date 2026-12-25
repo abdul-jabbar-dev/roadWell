@@ -14,6 +14,7 @@ import Trip from './Trip.jsx';
 import TripForm from './TripForm.jsx';
 import TripsPast from './TripsPast.jsx';
 import TripLinks from './TripLinks.jsx';
+import Requests from './Requests.jsx';
 
 export default function Trips() {
   const t = useWords(), place = usePlace(), nav = useNav(), [view, setView] = useState('now'), edit = place.can('trips');
@@ -27,6 +28,7 @@ export default function Trips() {
       {view === 'now' && (
         <>
           {edit && <Btn icon="play" label={t.trStart} onPress={() => nav.push(TripForm, {})} />}
+          {edit && <Btn small kind="plain" icon="ticket-confirmation-outline" label={t.rqOffice} onPress={() => nav.push(Requests, {})} />}
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Pill tone={linked ? 'ok' : 'warn'}>{linked ? t.live : t.linking}</Pill><Hint style={{ flex: 1 }}>{t.trNowHint}</Hint></View>
           {list.length > 5 && <SearchBox value={q} onChange={setQ} label={t.trFind} />}
           {!list.length ? <Card><Empty icon="steering" title={t.trNoneNow} more={edit ? t.trNoneNowMore : undefined} /></Card>
