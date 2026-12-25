@@ -1,5 +1,5 @@
 // The first page answers one question: when is the bus at my stop, and when do I have to go? Below it what else is near and running.
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, Share, Switch, View } from 'react-native';
 import { Btn, Card, Empty, Head, Hint, Icon, Page, Pill, Row, Rows, Sheet, T, Trouble, useEvery, useWords } from '../common/ui.jsx';
 import { useColors } from '../common/look.js';
@@ -11,11 +11,12 @@ import { Dot, Notice } from '../common/trips.jsx';
 import { useLive } from '../common/live.js';
 import { troubleOf } from './words.js';
 import { alertOff, alertOn, mayTell } from './alerts.js';
-import { advice, tripTo, waitPoint, walkMinutes, WALKED_M } from './pick.js';
+import { advice, keyOf, tripTo, waitPoint, walkMinutes, WALKED_M } from './pick.js';
 import { find, forgetHere, hereNow, useHere } from './here.js';
-import { adopt, chooseRoute, goTo, nav, useLook } from './live.js';
+import { adopt, chooseRoute, chooseTrip, goTo, nav, useLook } from './live.js';
 import { board, calm, notOn, useWaiting, wait } from './waiting.js';
-import BusCard, { REPORT, until } from './BusCard.jsx';
+import BusCard, { BusHead, BusMore, REPORT, until } from './BusCard.jsx';
+import MySeat from './MySeat.jsx';
 import Picker from './Picker.jsx';
 import LinkCode from './LinkCode.jsx';
 
@@ -25,22 +26,31 @@ export default function Home() {
   const linked = useLive((s) => s.linked), online = useLive((s) => s.online), expired = useLive((s) => s.expired), here = useHere(), ride = useWaiting((s) => s.ride);
   useEvery(20_000, () => shown && tick((n) => n + 1)); // the times of the timetable and "no signal"
   const none = !v.route && !v.stop && !ride; // nothing says which route: then there is nothing live to show yet
-  const trips = v.list.filter((b) => b.trip), runs = v.trips?.some((x) => x.active), idle = v.list.filter((b) => !b.trip && b.online), notice = v.notices?.find((n) => !n.route_id || !v.route || n.route_id === v.route), others = v.near.filter((r) => v.own || r !== v.chosen), near = all ? others : others.slice(0, NEAR); // the nearest stop is in the card above already
+  const trips = v.list.filter((b) => b.trip), runs = v.trips?.some((x) => x.active), idle = v.list.filter((b) => !b.trip && b.online), notice = v.notices?.find((n) => !n.route_id || !v.route || n.route_id === v.route), others = v.near.filter((r) => (v.own && !v.mine) || r !== v.chosen), near = all ? others : others.slice(0, NEAR); // the nearest stop is in the card above already
+  const mine = v.mine && chosenOf(v), rest = mine ? trips.filter((b) => b.trip.id !== mine.trip.id) : trips;
+  // Trips of other routes: nothing live is known of them until one is chosen. The nearest first.
+  const far = (x) => { const l = v.lines.find((o) => o.tripId === x.id), i = l ? v.near.findIndex((r) => r.key === keyOf(l)) : -1; return i < 0 ? 1e9 : i; };
+  const away = none || ride || v.route ? [] : every(v, trips).filter((x) => !x.trip && x.id !== mine?.trip.id && !trips.some((b) => b.trip.id === x.id)).sort((a, b) => far(a) - far(b)).slice(0, MOST);
+  // Chosen further down: it stands on top now, so that is what has to be seen.
+  const top = useRef(null), pick = useCallback((id) => { chooseTrip(id); top.current?.scrollTo({ y: 0, animated: true }); }, []);
   return (
-    <Page title={t.tabHome} refresh={pull} right={<Pill tone={linked ? 'ok' : 'warn'}>{linked ? t.live : online ? t.linking : t.noNet}</Pill>}>
+    <Page title={t.tabHome} scroll={top} refresh={pull} right={<Pill tone={linked ? 'ok' : 'warn'}>{linked ? t.live : online ? t.linking : t.noNet}</Pill>}>
       {expired && <Trouble text="expired" />}
       {ride && <Ride ride={ride} bus={v.list.find((b) => b.busId === ride.busId)} />}
-      {ride ? null : v.stop ? <StopCard v={v} onChange={() => setSheet('stop')} onWalk={() => setSheet('walk')} /> : <Begin v={v} here={here} onChoose={() => setSheet('stop')} />}
+      {!ride && mine && !v.stop && <Card strong><Chosen v={v} b={mine} /><More key={mine.trip.id} v={v} b={mine} /></Card>}
+      {ride ? null : v.stop ? <StopCard key={mine?.trip.id} v={v} mine={mine} onChange={() => setSheet('stop')} onWalk={() => setSheet('walk')} /> : <Begin v={v} here={here} onChoose={() => setSheet('stop')} />}
       {!ride && (trips.some(underWay) || runs) && <Btn small kind="plain" icon="bus-side" label={t.gotOn} onPress={() => { calm(); setSheet('bus'); }} />}
       {notice && <Pressable accessibilityRole="button" onPress={() => goTo('plan')}><Notice n={notice} /></Pressable>}
 
       {!ride && <Place here={here} />}
-      {near.length > 0 && <Near v={v} list={near} />}
+      {near.length > 0 && <Near v={v} list={near} onPick={pick} />}
       {others.length > NEAR && <Btn small kind="quiet" icon={all ? 'chevron-up' : 'chevron-down'} label={all ? t.less : `${t.more} (${t.n(others.length - NEAR)})`} onPress={() => setAll(!all)} />}
 
       {v.routes?.length > 0 && <Head right={v.routes.length > 1 && <Pressable accessibilityRole="button" accessibilityLabel={t.myRoute} onPress={() => setSheet('route')} hitSlop={10} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1 }}><T w={600} c="accent" numberOfLines={1} style={{ flexShrink: 1 }}>{v.route ? v.byId.get(v.route)?.name ?? t.chooseRoute : none ? t.chooseRoute : t.stopRoutes}</T><Icon name="chevron-down" size={18} c="accent" /></Pressable>}>{t.running}</Head>}
-      {v.routes?.length > 0 && !trips.length && !idle.length && (none ? <Rows>{v.routes.slice(0, MOST).map((r, i) => <Row key={r.id} first={!i} title={r.name} right={<Dot color={r.color} />} chevron={false} onPress={() => chooseRoute(r.id, v.routes)} />)}{v.routes.length > MOST && <Row title={t.allRoutes} onPress={() => setSheet('route')} />}</Rows> : <Card><Empty icon="bus-side" title={v.route ? t.noneRoute : ride ? t.noneRuns : t.noneStop} /></Card>)}
-      {trips.map((b) => <BusCard key={b.trip.id} b={b} line={v.lineOf(b)} ids={v.ids} stopId={v.stop?.id} star={(v.trips?.find((x) => x.id === b.trip.id)?.audience ?? b.audience) === 'priority'} />)}
+      {v.routes?.length > 0 && !trips.length && !idle.length && !mine && !away.length && (none ? <Rows>{v.routes.slice(0, MOST).map((r, i) => <Row key={r.id} first={!i} title={r.name} right={<Dot color={r.color} />} chevron={false} onPress={() => chooseRoute(r.id, v.routes)} />)}{v.routes.length > MOST && <Row title={t.allRoutes} onPress={() => setSheet('route')} />}</Rows> : <Card><Empty icon="bus-side" title={v.route ? t.noneRoute : ride ? t.noneRuns : t.noneStop} /></Card>)}
+      {mine && !rest.length && !idle.length && !away.length && <Hint>{t.noOther}</Hint>}
+      {rest.map((b) => <BusCard key={b.trip.id} b={b} line={v.lineOf(b)} ids={v.ids} stopId={v.stop?.id} star={starred(v, b)} onPick={ride ? undefined : pick} />)}
+      {away.length > 0 && <Rows>{away.map((x, i) => <Row key={x.id} first={!i} icon="bus-side" title={x.name} sub={x.line} chevron={false} right={<T w={600} c="accent">{t.pickBus}</T>} onPress={() => pick(x.id)} />)}</Rows>}
       {idle.length > 0 && <Rows>{idle.map((b, i) => <Row key={b.busId} first={!i} icon="bus-side" title={b.name} sub={[v.lineOf(b)?.name, b.offRoute ? t.offRoute : `${t.n(Math.round((b.speed ?? 0) * 3.6))} ${t.kmh}`, t.delay(b.delaySec)].filter(Boolean).join(', ')} right={b.eta ? <T w={800}>{until(t, b.eta.seconds)}</T> : null} />)}</Rows>}
       {!v.routes && (v.error ? <Trouble text={troubleOf(v.error)} /> : <Hint center>{t.loading}</Hint>)}
       {v.routes?.length === 0 && <Card><Empty icon="routes" title={t.noRoutes} /><LinkCode /></Card>}
@@ -50,6 +60,32 @@ export default function Home() {
       {sheet === 'walk' && <Walk onClose={() => setSheet(null)} />}
     </Page>
   );
+}
+
+/** The chosen trip as a vehicle. Until something live is known of it, what the board says. */
+const chosenOf = (v) => { const { line, bus } = v.mine, x = v.trips?.find((o) => o.id === line.tripId); return bus ?? { busId: x.busId, name: x.busName, trip: x, online: false, etas: [], passed: [] }; };
+const starred = (v, b) => (v.trips?.find((x) => x.id === b.trip.id)?.audience ?? b.audience) === 'priority';
+/** Its head, and why it is this one: the nearest by itself, or chosen by hand and then with a way back. */
+function Chosen({ v, b }) {
+  const t = useWords(), { auto, line } = v.mine;
+  return (
+    <>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: auto ? 0 : 36 }}><Hint size={14} style={{ flex: 1 }}>{!auto ? t.chosenTrip : v.own ? t.stopTrip : t.nearestTrip}</Hint>{!auto && <Pressable accessibilityRole="button" onPress={() => chooseTrip(null)} hitSlop={12}><T w={600} c="accent">{t.toNearest}</T></Pressable>}</View>
+      <BusHead b={b} line={line} star={starred(v, b)} />
+    </>
+  );
+}
+function More({ v, b }) {
+  // Chosen by hand: they want to see it all. By itself: short, so that the other trips are not far down.
+  const t = useWords(), [open, setOpen] = useState(!v.mine.auto);
+  return <>{b.trip.seats?.booking && <MySeat trip={b.trip} stops={v.mine.line.stops} stopId={v.stop?.id} />}{open && <BusMore b={b} line={v.mine.line} ids={v.ids} />}<Btn small kind="quiet" icon={open ? 'chevron-up' : 'chevron-down'} label={open ? t.less : t.busInfo} onPress={() => setOpen(!open)} /></>;
+}
+/** The routes that the card is about: of the bus that comes, else the chosen one, else all of this stop. */
+function routesOf(v, bus, picked) {
+  if (bus) return [v.lineOf(bus)?.name].filter(Boolean);
+  if (v.route) return [v.byId.get(v.route)?.name].filter(Boolean);
+  if (picked && v.chosen?.key === picked && v.chosen.name) return [v.chosen.name];
+  return [...new Set(v.lines.filter((l) => l.name && l.stops.some((s) => v.ids.has(s.id))).map((l) => l.name))];
 }
 
 /** Nothing chosen and no place known: the two ways to begin. */
@@ -67,15 +103,17 @@ function Begin({ v, here, onChoose }) {
 /** Asks for the place; when Android no longer asks, its settings are opened. */
 const locate = (here) => { const denied = here.state === 'denied'; find(true).then(() => { if (denied && hereNow().state === 'denied') openSettings(); }).catch(() => {}); };
 
-function StopCard({ v, onChange, onWalk }) {
+/** `mine`: the trip that the rider chose, then the card is about that one. */
+function StopCard({ v, mine, onChange, onWalk }) {
   const t = useWords(), c = useColors(), { stop, own, chosen, bus, after, planned, known, walk, tooFar } = v;
   const passes = !own && chosen?.roadWalk < chosen?.walk - 150 && chosen.roadWalk <= WALKED_M;
-  const waiting = useLive((s) => s.waiting), w = useWaiting(), alert = usePref('alert') ?? false, [mute, setMute] = useState(false);
+  const waiting = useLive((s) => s.waiting), w = useWaiting(), picked = nav.use((s) => s.picked), alert = usePref('alert') ?? false, [mute, setMute] = useState(false);
   const count = [...v.ids].reduce((n, id) => n + (waiting[id] ?? 0), 0), waits = w.stopId != null || !!w.spot;
   // The timetable alone may say there is nothing more today while a trip on a route of this stop runs: it never says both.
-  const ids = new Set(v.ids), running = !bus && v.list.some((b) => b.trip && v.lineOf(b)?.stops?.some((s) => ids.has(s.id)));
+  const ids = new Set(v.ids), running = !bus && !mine && v.list.some((b) => b.trip && v.lineOf(b)?.stops?.some((s) => ids.has(s.id)));
   // At the stop it is the stop. On the road of a trip, between two stops, that very place is offered first.
-  const comes = tripTo(v.ids, v.lines, v.every), beside = v.here && !v.here.manual && metres(v.here, stop) > 100 ? waitPoint(v.here, v.lines, v.every, 80) : null;
+  const able = mine ? v.every.filter((b) => b.trip?.id === mine.trip.id) : v.every, comes = tripTo(v.ids, v.lines, able), beside = v.here && !v.here.manual && metres(v.here, stop) > 100 ? waitPoint(v.here, v.lines, able, 80) : null;
+  const wentBy = mine && !mine.waiting && v.mine.line.stops.some((s) => ids.has(s.id) && mine.passed?.includes(s.id)), names = mine ? [] : routesOf(v, bus, picked);
   useEffect(() => { if (alert) mayTell().then((ok) => setMute(!ok)); }, [alert]);
   const a = bus && !tooFar ? advice(bus.eta.seconds, walk) : null, tone = !a ? 'plan' : a.say === 'later' ? 'ok' : 'warn';
   const words = !bus ? null : tooFar ? t.sayFar : { later: t.leaveIn.replace('#', t.span((a?.minutes ?? 0) * 60_000)), now: t.sayNow, run: t.sayRun, there: t.sayThere, soon: t.saySoon }[a.say];
@@ -84,8 +122,9 @@ function StopCard({ v, onChange, onWalk }) {
   const box = { plan: [c.plan, c.onPlan], ok: [c.ok, c.onOk], warn: [c.warn, c.onWarn] }[tone];
   return (
     <Card strong>
+      {mine && <><Chosen v={v} b={mine} /><View style={{ height: 1, backgroundColor: c.line, marginHorizontal: -14 }} /></>}
       <Pressable accessibilityRole="button" accessibilityLabel={`${stop.name}. ${t.change}`} onPress={onChange} android_ripple={{ color: c.ripple }} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 }}>
-        <Icon name="map-marker" size={24} /><View style={{ flex: 1 }}><T size={20} w={800}>{stop.name}</T><Hint size={14}>{own ? t.myStop : t.nearest}{v.here ? `, ${t.far(Math.round(metres(v.here, stop)))}` : ''}</Hint></View><T w={600} c="accent">{t.change}</T>
+        <Icon name="map-marker" size={24} /><View style={{ flex: 1 }}><T size={20} w={800}>{stop.name}</T><Hint size={14}>{own ? t.myStop : t.nearest}{v.here ? `, ${t.far(Math.round(metres(v.here, stop)))}` : ''}</Hint>{names.length > 0 && <Hint size={14} numberOfLines={2}>{t.route}: {names.join(', ')}</Hint>}</View><T w={600} c="accent">{t.change}</T>
       </Pressable>
 
       {bus ? (
@@ -98,7 +137,8 @@ function StopCard({ v, onChange, onWalk }) {
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><View style={{ flex: 1 }}>{after ? <Hint>{t.afterThat}: {after.name}, {until(t, after.eta.seconds)}</Hint> : null}</View><Btn small kind="quiet" icon="share-variant" label={t.share} onPress={share} style={{ paddingHorizontal: 4 }} /></View>
         </>
       ) : (
-        <View style={{ gap: 2 }}>{running ? <T w={600}>{t.runsNoTime}</T> : null}{planned ? <><Hint>{t.noBus}{t.stopMark} {t.planned}:</Hint><T size={30} w={800}>{t.at(planned.at)}</T>{planned.route ? <Hint>{planned.route}</Hint> : null}</> : running ? null : <T w={600}>{t.noMore}</T>}</View>
+        mine ? <View style={{ gap: 2 }}><T w={600}>{wentBy ? t.wentBy : mine.waiting ? t.stWait : t.noTimeYet}</T>{planned && !wentBy ? <><Hint>{t.byPlan}:</Hint><T size={30} w={800}>{t.at(planned.at)}</T></> : null}</View>
+        : <View style={{ gap: 2 }}>{running ? <T w={600}>{t.runsNoTime}</T> : null}{planned ? <><Hint>{t.noBus}{t.stopMark} {t.planned}:</Hint><T size={30} w={800}>{t.at(planned.at)}</T>{planned.route ? <Hint>{planned.route}</Hint> : null}</> : running ? null : <T w={600}>{t.noMore}</T>}</View>
       )}
 
       <View style={{ borderTopWidth: 1, borderColor: c.line, marginHorizontal: -14 }}>
@@ -113,12 +153,13 @@ function StopCard({ v, onChange, onWalk }) {
         </View>}
       <Trouble text={w.error} />
       {count > 0 && <Hint center>{t.n(count)} {t.waitingHere}</Hint>}
+      {mine && <View style={{ borderTopWidth: 1, borderColor: c.line, marginHorizontal: -14, padding: 14, paddingBottom: 0, gap: 10 }}><More v={v} b={mine} /></View>}
     </Card>
   );
 }
 const underWay = (b) => b.trip && !b.waiting;
 /** All that run: live those that I look at, the others from the list of the day. */
-const every = (v, trips) => { const live = trips.filter(underWay), known = new Set(trips.map((b) => b.trip.id)); return [...live, ...(v.trips ?? []).filter((x) => x.active && !known.has(x.id)).map((x) => ({ busId: x.busId, name: x.busName, line: x.routeName }))]; };
+const every = (v, trips) => { const live = trips.filter(underWay), known = new Set(trips.map((b) => b.trip.id)); return [...live, ...(v.trips ?? []).filter((x) => x.active && !known.has(x.id)).map((x) => ({ id: x.id, busId: x.busId, name: x.busName, line: x.routeName }))]; };
 /** Said by hand. The nearest one is on top, for most often it is that one. */
 function WhichBus({ v, buses, onClose }) {
   const t = useWords(), { busy, error } = useWaiting(), far = (b) => (v.here && b.lat != null ? metres(v.here, b) : Infinity);
@@ -144,9 +185,10 @@ function Walk({ onClose }) {
 }
 
 /** The routes around the rider: when a bus is at the nearest stop, and when it passes on the road beside them. */
-function Near({ v, list }) {
+function Near({ v, list, onPick }) {
   const t = useWords(), c = useColors();
-  const tap = (r) => { nav.set({ picked: r.key }); if (v.route) chooseRoute(r.routeId, v.routes); if (v.own) setPref({ stop: r.stop.id }); };
+  // The trip that runs there is chosen with it: the next one at the stop, else the next on the road, else any.
+  const tap = (r) => { if (v.route) chooseRoute(r.routeId, v.routes); if (v.own) setPref({ stop: r.stop.id }); onPick((r.atStop ?? r.atRoad)?.bus.trip?.id ?? v.lines.find((l) => l.tripId && keyOf(l) === r.key)?.tripId ?? null); nav.set({ picked: r.key }); };
   return (
     <>
       <Head>{t.nearMe}</Head>
@@ -155,7 +197,7 @@ function Near({ v, list }) {
         return (
           <Pressable key={r.key} accessibilityRole="button" accessibilityState={{ selected: r === v.chosen }} onPress={() => tap(r)} android_ripple={{ color: c.ripple }} style={{ paddingHorizontal: 14, paddingVertical: 12, gap: 3, borderTopWidth: i ? 1 : 0, borderColor: c.line, backgroundColor: r === v.chosen ? c.soft : undefined }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Dot color={r.color} /><T w={600} style={{ flex: 1 }}>{r.name ?? t.noFixed}{r.outgoing ? ` (${t.fromBase})` : ''}</T>{at != null ? <T w={800}>{until(t, at)}</T> : r.planned ? <T w={600} c="muted">{t.at(r.planned)}</T> : null}</View>
-            <Hint size={14}>{r.stop.name}, {t.far(r.walk)}{r.walk <= WALKED_M ? `, ${t.n(walkMinutes(r.walk))} ${t.minute} ${t.walkThere}` : ''}</Hint>
+            <Hint size={14}>{r.stop.name}, {t.far(r.walk)}{r.walk <= WALKED_M ? `, ${t.n(v.known != null && v.ids.has(r.stop.id) ? v.known : walkMinutes(r.walk))} ${t.minute} ${t.walkThere}` : ''}</Hint>
             {near && <Hint size={14}>{t.passes}: {t.far(r.roadWalk)}{r.atRoad ? `, ${until(t, r.atRoad.seconds)}` : ''}</Hint>}
           </Pressable>
         );

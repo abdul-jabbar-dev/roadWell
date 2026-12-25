@@ -8,11 +8,12 @@ import { api } from '../common/api.js';
 import { troubleOf } from './words.js';
 
 const REFUSED = { 403: 'notForYou' };
-export default function MySeat({ trip, stops, stopId, aboard }) {
+/** `only`: just the seat they have, for a trip that is not chosen yet. */
+export default function MySeat({ trip, stops, stopId, aboard, only }) {
   const t = useWords(), { map, error, load } = useSeats(trip.id, trip.rev), [open, setOpen] = useState(null);
-  if (!map?.booking) return error ? <Trouble text={error} /> : null;
+  if (!map?.booking) return error && !only ? <Trouble text={error} /> : null;
   const { mine } = map;
-  if (aboard && !mine) return null; // on the bus already: nothing to book
+  if ((aboard || only) && !mine) return null; // on the bus already: nothing to book
   return (
     <>
       {mine ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Icon name="seat-passenger" c="okFg" /><T w={600} style={{ flex: 1 }}>{t.mySeat}: <T w={800}>{mine.seat}</T>{mine.state === 'boarded' ? `, ${t.boarded}` : ''}{mine.state !== 'boarded' && mine.stop ? <T c="muted">, {mine.stop}</T> : null}</T>{mine.state === 'reserved' && <Btn small kind="quiet" label={t.giveBack} onPress={() => setOpen('back')} />}</View>

@@ -11,6 +11,7 @@ import { useNav } from '../nav.jsx';
 import { usePlace } from '../place.js';
 import { List, Screen } from '../kit.jsx';
 import { activity, comingOf, costWords, dayOf, endingPapers, liveList, noticesOf, onTimeShare, REPORT, stuckRuns, tripState, waitingByRoute } from './today.sums.js';
+import { wrongWith } from './routes.sums.js';
 import LiveMap, { useLines } from './LiveMap.jsx';
 import { etaText, presenceText } from './LiveMapBus.jsx';
 import Tell, { stateText } from './Tell.jsx';
@@ -82,7 +83,7 @@ export default function Today() {
       button: can('trips') ? t.tdTellDriver : t.tdOnMap, run: () => (can('trips') ? setOpen({ tell: b.trip.id }) : onMap(b)) })),
     ...day.reported.map((b) => ({ key: `r${b.busId}`, icon: 'traffic-light', title: `${b.name}: ${t[REPORT[b.report.kind]] ?? b.report.kind}`, sub: `${t.tdReportedBy} ${b.trip.driverName ?? ''}`, button: t.tdOnMap, run: () => onMap(b) })),
     ...wrong.map((p) => ({ key: `g${p.id}`, icon: 'package-variant-closed', title: `${t.tdParcel} #${p.id}: ${t.tdCountDiffers}`, sub: [p.item, p.busName].filter(Boolean).join(' · '), button: t.tdLook, run: () => setOpen({ goods: p }) })),
-    ...stuck.map((r) => ({ key: `s${r.id}`, icon: 'calendar-clock', title: r.state === 'missed' ? `${r.name}: ${t.tdNotStartedRun}` : r.name, sub: `${t.at(r.startAt)}: ${r.problem?.text ?? ''}`, button: t.tdOpenSchedule, run: () => go('schedules'), main: r.state === 'waiting' && r.startAt < Date.now() + 2 * 3_600_000 })),
+    ...stuck.map((r) => ({ key: `s${r.id}`, icon: 'calendar-clock', title: r.state === 'missed' ? `${r.name}: ${t.tdNotStartedRun}` : r.name, sub: `${t.at(r.startAt)}: ${t[wrongWith(r.problem)] ?? r.problem.text}`, button: t.tdOpenSchedule, run: () => go('schedules'), main: r.state === 'waiting' && r.startAt < Date.now() + 2 * 3_600_000 })),
     ...ending.map(({ file, kind, name, state }) => ({ key: `f${file.id}`, icon: 'information-outline', title: `${file.title} · ${name}`, sub: `${state === 'ended' ? t.tdPaperEnded : t.tdPaperUntil} ${t.date(file.until - 1)}`, button: t.tdOpen, run: () => go(kind) })),
     ...(pending.length ? [{ key: 'join', icon: 'account-group', title: `${t.n(pending.length)} ${t.tdWantJoin}`, sub: t.tdJoinMore, button: can('approve') ? t.tdReview : null, run: () => setOpen({ join: true }) }] : []),
   ];

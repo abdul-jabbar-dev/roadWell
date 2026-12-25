@@ -225,7 +225,7 @@ test('a new place needs a point on the map', async () => {
 });
 
 const TODAY = dayKey(), NOW = Date.now();
-const RUN = { key: 'p4', planId: 4, runId: 3, tripId: null, name: 'Uttara morning, 07:00', branchId: 1, routeId: 5, direction: 'incoming', busId: null, driverId: null, from: NOW + 3_600_000, leaves: NOW + 3_600_000, to: NOW + 5_400_000, state: 'waiting', problem: { kind: 'bus', text: 'No bus chosen' }, busName: null, driverName: null };
+const RUN = { key: 'p4', planId: 4, runId: 3, tripId: null, name: 'Uttara morning, 07:00', branchId: 1, routeId: 5, direction: 'incoming', busId: null, driverId: null, from: NOW + 3_600_000, leaves: NOW + 3_600_000, to: NOW + 5_400_000, state: 'waiting', problem: { kind: 'bus', text: 'It has no bus' }, busName: null, driverName: null };
 const PLAN = { id: 4, minutes: 30, clash: null, branchId: 1, name: 'Uttara morning', routeId: 5, direction: 'incoming', busId: null, driverId: 78, days: '012346', departure: '07:00', from: null, until: null, skipHolidays: true, status: 'active', next: NOW + 3_600_000 };
 
 test('the day: what needs somebody, and skipping one day', async () => {
@@ -234,9 +234,9 @@ test('the day: what needs somebody, and skipping one day', async () => {
   on('GET', /^\/admin\/day/, { date: TODAY, now: NOW, items: [RUN], days: [{ date: TODAY, trips: 1, problems: 1 }] });
   on('PATCH', '/admin/runs/3', { ok: true, warning: null });
   await show(Schedules);
-  await sees('No bus chosen · Choose a bus');
+  await sees('No bus · Choose a bus');
   expect(screen.getAllByText(/Uttara morning/).length).toBeGreaterThan(0);
-  await fireEvent.press(screen.getByText('No bus chosen · Choose a bus'));
+  await fireEvent.press(screen.getByText('No bus · Choose a bus'));
   await fireEvent.press(screen.getByText('Skip this day'));
   await was('PATCH', '/admin/runs/3');
   expect(body('PATCH', '/admin/runs/3')).toEqual({ state: 'skipped' });

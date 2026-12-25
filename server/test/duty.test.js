@@ -173,6 +173,8 @@ test('a forgotten check-out without a shift ends at the usual check-out that the
 });
 
 test('a check-in that waited for the internet keeps its own time', async () => {
+  // Without shifts: twelve hours ago can be in a day shift that is long over by now, and then the check-in is closed as a forgotten one.
+  await ok('PATCH', '/admin/org', T.boss, { duty: { on: true, shifts: [] } });
   await person('d7', 'driver');
   const t = Date.now();
   assert.ok(Math.abs((await ok('POST', '/driver/duty', T.d7, { on: true, at: t - 10 * MIN })).since - (t - 10 * MIN)) < 50);
@@ -195,6 +197,7 @@ test('a check-in that waited for the internet keeps its own time', async () => {
   assert.equal(me.since, pressed);
   assert.equal(dutiesOf('d7')[0].auto, 0);
   await ok('POST', `/admin/trips/${trip.id}/end`, T.boss, {});
+  await ok('PATCH', '/admin/org', T.boss, { duty: { on: true, shifts: [DAY, NIGHT] } });
 });
 
 test('right after a restart, a trip under way still holds the check-out', async () => {

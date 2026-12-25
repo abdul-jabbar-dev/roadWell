@@ -200,6 +200,7 @@ addWords({
   rtClash: ['একই সময়ে:', 'At the same time as', 'एक ही समय पर:'],
   rtNoMoreDays: ['আর কোনো দিন নেই', 'No more days', 'और कोई दिन नहीं'],
   rtStarted: ['শুরু হয়েছে', 'Started', 'शुरू हुई'],
+  rtBackLate: ['আগের ট্রিপ থেকে ফিরতে দেরি হবে', 'Comes back late from the trip before it', 'पिछली ट्रिप से लौटने में देर होगी'],
   rtBusBroken: ['বাস নষ্ট', 'Bus broken', 'बस ख़राब'],
   rtBusBlocked: ['বাস আটকানো', 'Bus blocked', 'बस रोकी गई'],
   rtNoBus: ['বাস নেই', 'No bus', 'बस नहीं'],

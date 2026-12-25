@@ -3,9 +3,10 @@
 import { locate, measure, metres, stopsAt } from '../common/line.js';
 
 const WALK_M_PER_MIN = 75; // 4.5 km/h, straight there; the real way is asked for by the rider (cross.js)
-const SAME_M = 80;       // two stops this close are one place: every route has stops of its own
+export const SAME_M = 80;       // two stops this close are one place: every route has stops of its own
 export const WALKED_M = 3000;   // farther away nobody walks: then the chosen time counts
 const FAR_MIN = 20;      // nobody runs for a bus that far away
+const BESIDE_M = 150;    // stops that differ by less are equally near
 export const walkMinutes = (m) => Math.max(0, Math.round(m / WALK_M_PER_MIN));
 const WAY_MS = 10 * 60_000, WAY_OFF_M = 150;
 /** Minutes left of a real way { from, to, path, seconds, at }, or null when it is old, for another place, or the rider went elsewhere. */
@@ -144,27 +145,54 @@ export const plannedAt = (trips, ids, { routeId = null, direction = null } = {},
   .sort((a, b) => a.at - b.at)[0] ?? null;
 
 /**
+ * The running trips that still come to the rider, the one for the top of the page first. The nearest is always first; of those that are
+ * equally near, one that can take them, then the route they ride most (`used`: { route id: times }), then the soonest.
+ * With a stop of their own, a chosen route or a line `picked` in the list of what is near: only trips of that.
+ */
+export function tripsFor({ lines, buses, near, own, route, picked, used = {} }) {
+  const only = near.some((r) => r.key === picked) ? picked : null, byKey = new Map(near.map((r) => [r.key, r])), found = [];
+  for (const l of lines) {
+    const spot = l.tripId && byKey.get(keyOf(l)), stop = l.tripId && (own ?? (spot && l.stops.reduce((a, b) => (metres(spot.stop, b) < metres(spot.stop, a) ? b : a), l.stops[0])));
+    if (!stop || (route && l.id !== route) || (only && keyOf(l) !== only)) continue;
+    const here = l.stops.filter((s) => metres(s, stop) <= SAME_M), bus = busOf(l, buses);
+    if (!here.length || (bus && !bus.waiting && here.every((s) => bus.passed?.includes(s.id)))) continue;
+    found.push({ line: l, walk: own ? 0 : spot.walk, cannot: ['full', 'broken'].includes(bus?.status) ? 1 : 0, times: used[l.id] ?? 0, seconds: (bus?.online && !bus.waiting && bus.etas?.find((e) => here.some((s) => s.id === e.stopId))?.seconds) || (bus?.waiting ? 2e9 : 1e9) });
+  }
+  const nearest = Math.min(...found.map((x) => x.walk)), place = (x) => (x.walk <= nearest + BESIDE_M ? 0 : x.walk);
+  return found.sort((a, b) => place(a) - place(b) || a.cannot - b.cannot || b.times - a.times || a.seconds - b.seconds || a.line.tripId - b.line.tripId);
+}
+
+/**
  * Everything the first page and the map show.
  * `riding`: on a bus nothing is near any more: only a stop that the rider chose counts. `way`: a real way on foot, see cross.js.
+ * `trip`: the running trip that the rider chose; else the first of tripsFor() is taken by itself. All is about that one: at their own stop when
+ * it goes there, else at its nearest stop. `mine`: { line, bus, auto }; `first`: the trips to know live, so that the right one can be taken.
  * `route`, `stopId`: what the rider chose for good. `picked`: what they tapped in the list of what is near. `walk`: the minutes they said they need.
  */
-export function look({ lines, routes, trips, buses, here, route, stopId, picked, walk, riding = false, way = null }, now = Date.now()) {
-  const near = here && !riding ? around(here, lines, buses, now) : [];
-  const chosen = near.find((r) => r.key === picked) ?? near.find((r) => r.routeId === route) ?? near[0] ?? null;
-  const own = stopId == null ? null : [...(routes ?? []), ...lines].flatMap((r) => r.stops).find((s) => s.id === stopId) ?? null;
+export function look({ lines, routes, trips, buses, here, route, stopId, picked, walk, trip = null, used, riding = false, way = null }, now = Date.now()) {
+  const wish = stopId == null ? null : [...(routes ?? []), ...lines].flatMap((r) => r.stops).find((s) => s.id === stopId) ?? null, nearby = here && !riding ? around(here, lines, buses, now) : [];
+  const first = riding ? [] : tripsFor({ lines, buses, near: nearby, own: wish, route, picked, used }), [best] = first;
+  // Nobody is sent far for a trip that runs now while a later one comes to the very nearest stop.
+  const fits = best && (wish || best.walk <= FAR_MIN * WALK_M_PER_MIN || best.walk <= nearby[0].walk + BESIDE_M || !plannedAt(trips, samePlace(nearby[0].stop, lines), {}, now));
+  const said = (trip != null && !riding && lines.find((l) => l.tripId === trip)) || null, line = said ?? (fits ? best.line : null), key = line ? keyOf(line) : picked;
+  // Another trip of the same route would be counted in with it.
+  const near = line && nearby.length ? around(here, [line, ...lines.filter((l) => keyOf(l) !== key)], buses, now) : nearby;
+  const chosen = near.find((r) => r.key === key) ?? near.find((r) => r.routeId === route) ?? near[0] ?? null;
+  const own = wish && (!line || line.stops.some((x) => metres(x, wish) <= SAME_M)) ? wish : null;
   const stop = own ?? chosen?.stop ?? null, ids = samePlace(stop, lines);
   const toStop = here && stop ? metres(here, stop) : null;
   const walkTo = !here || !stop || riding ? null : own || !chosen ? stop : chosen.roadWalk < chosen.walk - 150 ? chosen.point : chosen.stop;
   const real = walkTo && metres(walkTo, stop) < SAME_M ? wayLeft(way, here, walkTo, now) : null;
   const known = toStop != null && toStop <= WALKED_M ? real?.minutes ?? walkMinutes(toStop) : null; // from where the rider is, when that is known
-  const all = buses.map((b) => ({ ...b, eta: (b.online && !b.waiting && b.etas?.find((e) => ids.has(e.stopId))) || null })).sort((a, b) => (a.eta?.seconds ?? 1e9) - (b.eta?.seconds ?? 1e9));
+  const all = buses.map((b) => ({ ...b, eta: (b.online && !b.waiting && b.etas?.find((e) => ids.has(e.stopId) && e.seconds != null)) || null })).sort((a, b) => (a.eta?.seconds ?? 1e9) - (b.eta?.seconds ?? 1e9));
   const list = route ? all.filter((b) => b.routeId === route) : all;
-  const coming = (own ? list : all).filter((b) => b.eta?.seconds != null);
+  const live = line ? all.find((b) => b.trip?.id === line.tripId) ?? null : null, coming = (own ? list : all).filter((b) => b.eta);
   // Full or broken ones still come first in the list, but the advice is for one that can take you.
-  const bus = coming.find((b) => b.status !== 'full') ?? coming[0] ?? null;
+  const bus = line ? (live?.eta ? live : null) : coming.find((b) => b.status !== 'full') ?? coming[0] ?? null;
   return {
-    near, chosen, own, stop, ids, walkTo, known, walk: known ?? walk, tooFar: known > FAR_MIN, list, bus, after: coming.find((b) => b !== bus) ?? null,
-    planned: stop ? plannedAt(trips, ids, { routeId: own ? route : null }, now) : null,
+    near, chosen, own, stop, ids, walkTo, known, walk: known ?? walk, tooFar: known > FAR_MIN, list, bus, after: (!said && bus && coming.find((b) => b !== bus && b.eta.seconds >= bus.eta.seconds)) || null,
+    planned: line ? plannedAt(trips?.filter((x) => x.id === line.tripId), ids, {}, now) : stop ? plannedAt(trips, ids, { routeId: own ? route : null }, now) : null,
+    mine: line && { line, bus: live, auto: !said }, first: first.slice(0, 3).map((x) => x.line.tripId),
   };
 }
 

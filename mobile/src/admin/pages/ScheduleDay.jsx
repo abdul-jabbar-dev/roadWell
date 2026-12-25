@@ -11,7 +11,7 @@ import { useNav } from '../nav.jsx';
 import { List, Loading, Picker, useAct } from '../kit.jsx';
 import { usePlace } from '../place.js';
 import { dayKey } from '../sums.js';
-import { busyUntil, changesToday, dayCounts, dayNeed, dayState, gone, weekFrom } from './routes.sums.js';
+import { busyUntil, changesToday, dayCounts, dayNeed, dayState, gone, weekFrom, wrongWith } from './routes.sums.js';
 import { fresh, useBuses, usePeople, useRoutes } from './RouteBits.jsx';
 import { PlanEdit } from './PlanEdit.jsx';
 import '../words/routes.js';
@@ -87,7 +87,7 @@ function OneRun({ r, items, title, route, edit, onClose, onDone }) {
     <Sheet title={title} lead={`${t.clock(r.from)}, ${t.dayOf(r.from)}`} busy={act.busy} onClose={onClose}
       foot={change && r.state === 'waiting' ? <Foot error={act.error} onBack={onClose} busy={act.busy} disabled={!Object.keys(body).length} label={t.rtSaveDay} onPress={patch(body, `${title}: ${t.rtChangedDay}`)} /> : null}>
       {facts.map((x) => <T key={x}>{x}</T>)}
-      {r.problem && <T w={600} c="badFg">{r.problem.text}</T>}
+      {r.problem && <T w={600} c="badFg">{t[wrongWith(r.problem)] ?? r.problem.text}</T>}
       {!change && <View><T w={600}>{r.busName || r.driverName ? `${r.busName ?? t.rtNoBusYet}, ${r.driverName ?? t.rtNoDriverYet}` : t.rtChosenLater}</T>{word ? <Hint>{word === 'rtLate' ? `${t.span(late * MIN)} ${t.late}` : t[word]}</Hint> : null}</View>}
       {r.state === 'planned' && <Hint size={14}>{t.rtTwelveHours}</Hint>}
       {r.tripId ? <Hint size={14}>{t.rtTripNo} {t.n(r.tripId)}</Hint> : null}

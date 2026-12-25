@@ -1,10 +1,11 @@
 // "I am waiting here", and being on a bus. The office and the drivers see how many wait at a stop. The server decides from the
 // places of the phone and the bus whether both go together (server/src/riders.js); this file only sends what it needs for that:
 // nothing while no bus is near, every five seconds beside one, and seldom again once it is sure. By hand is always possible.
-import { api } from '../common/api.js';
+import { api, kept } from '../common/api.js';
 import { metres } from '../common/line.js';
 import { safe } from '../common/disk.js';
 import { liveNow, usual } from '../common/live.js';
+import { getPrefs, setPref } from '../common/prefs.js';
 import { createStore, isAwake } from '../common/store.js';
 import { troubleOf } from '../common/words.js';
 import { find, fresh, hereNow } from './here.js';
@@ -20,10 +21,13 @@ const store = createStore({ ...NOWHERE, ride: null, busy: false, error: '' });
 /** The server knows who is on a bus. This copy is only for the moment until it has answered, or when there is no net. */
 const KEPT = 'ride', KEPT_MS = 12 * 3_600_000;
 let wrote = null;
+/** How often I rode each route: of trips that are equally near, mine come first. It stays on this phone. */
+function ridden(tripId) { const id = kept('/board')?.trips?.find((x) => x.id === tripId)?.routeId, { used = {} } = getPrefs(); if (id != null) setPref({ used: { ...used, [id]: (used[id] ?? 0) + 1 } }); }
 const setRide = (ride, more = {}) => {
   store.set({ ride, ...more });
   if ((ride?.tripId ?? null) === wrote) return;
   wrote = ride?.tripId ?? null;
+  if (ride) ridden(ride.tripId);
   if (ride) safe.set(KEPT, { ride, at: Date.now() }); else safe.drop(KEPT);
 };
 const waits = () => { const { stopId, spot } = store.get(); return stopId != null || !!spot; };

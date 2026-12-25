@@ -12,7 +12,7 @@ import { useColors } from '../common/look.js';
 import { useGet, useLive, usual } from '../common/live.js';
 import { going, until } from './BusCard.jsx';
 import { find, standAt, useHere } from './here.js';
-import { adopt, chooseStop, goTo, nav, useLook } from './live.js';
+import { adopt, chooseStop, chooseTrip, goTo, nav, useLook } from './live.js';
 import { forgetWalks, real, straight, useCross, useWalk } from './cross.js';
 import { usePref } from '../common/prefs.js';
 import { dayKey, inDays, lineAt, lineHit, linesOn, samePlace, timesAt, tripTo, waitPoint, walkMinutes, WALKED_M, wayLeft } from './pick.js';
@@ -36,8 +36,8 @@ function TheMap() {
   const lines = useMemo(() => linesOn(day ? other.data : v.board, v, !day), [day, other.data, v.board, v.lines, v.byId]); // eslint-disable-line
 
   // The one that matters: what was asked for, else the chosen route, else the one of my stop, else the nearest.
-  const wanted = focus ? null : v.route ?? (v.own ? lines.find((l) => l.stops.some((s) => s.id === v.own.id))?.id : v.chosen?.routeId);
-  const main = useMemo(() => lines.filter((l) => (focus?.trip ? l.tripId === focus.trip : wanted != null && l.id === wanted)), [lines, focus, wanted]), others = useMemo(() => lines.filter((l) => !main.includes(l) && !v.route), [lines, main, v.route]);
+  const trip = focus ? focus.trip : v.mine && (!v.mine.auto || v.mine.line.id == null) ? v.mine.line.tripId : null, wanted = focus || trip ? null : v.route ?? v.mine?.line.id ?? (v.own ? lines.find((l) => l.stops.some((s) => s.id === v.own.id))?.id : v.chosen?.routeId);
+  const main = useMemo(() => lines.filter((l) => (trip ? l.tripId === trip : wanted != null && l.id === wanted)), [lines, trip, wanted]), others = useMemo(() => lines.filter((l) => !main.includes(l) && !v.route), [lines, main, v.route]);
   const strong = useMemo(() => all_(main.map((l) => [l, pathOf(l)]).filter(([, p]) => p.length > 1).map(([l, p]) => geo(p, { color: l.color ?? '#5666b0', edge: darker(l.color ?? '#5666b0') }))), [main]);
   const weak = useMemo(() => all_(others.map((l) => [l, pathOf(l)]).filter(([, p]) => p.length > 1).map(([l, p]) => geo(p, { color: l.color ?? '#5666b0' }))), [others]);
   const dots = useMemo(() => all_(others.flatMap((l) => l.stops).map((s) => ({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [s.lng, s.lat] } }))), [others]);
@@ -214,6 +214,7 @@ function Tapped({ at, v, lines, board, onClose }) {
           <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>{say && <Pill tone={say[1]}>{say[0]}</Pill>}{b.status && b.status !== 'broken' ? <Pill tone="done">{t[b.status]}</Pill> : null}</View>
           {next && <T>{t.next}: <T w={800}>{next.name}</T>{next.seconds != null ? `, ${until(t, next.seconds)}` : ''}</T>}
           {b.eta && b.eta.stopId !== next?.stopId && <T>{v.stop?.name}: <T w={800}>{until(t, b.eta.seconds)}</T></T>}
+          {b.trip && !w.ride && b.trip.id !== v.mine?.line.tripId && <Btn small kind="plain" label={t.pickBus} onPress={() => { chooseTrip(b.trip.id); onClose(); goTo('home', { focus: null }); }} />}
         </>
       ) : (
         <>

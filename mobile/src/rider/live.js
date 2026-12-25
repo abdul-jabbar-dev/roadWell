@@ -8,7 +8,7 @@ import { getPrefs, setPref, usePref } from '../common/prefs.js';
 import { useShown } from '../common/Shell.jsx';
 import { createStore } from '../common/store.js';
 import { hereNow, useHere } from './here.js';
-import { look, viewOf } from './pick.js';
+import { look, SAME_M, viewOf } from './pick.js';
 import { useCross, wayNow } from './cross.js';
 import { riding, useWaiting } from './waiting.js';
 
@@ -33,37 +33,41 @@ function useBuses() {
   return had.current = useLive((s) => (shown || !had.current ? s.buses : had.current));
 }
 export function useLook() {
-  const l = useLines(), buses = useBuses(), here = useHere((s) => s.at), route = usePref('route') ?? null, stopId = usePref('stop') ?? null, walk = usePref('walk') ?? 5, picked = nav.use((s) => s.picked);
+  const l = useLines(), buses = useBuses(), here = useHere((s) => s.at), route = usePref('route') ?? null, stopId = usePref('stop') ?? null, walk = usePref('walk') ?? 5, picked = nav.use((s) => s.picked), trip = usePref('trip') ?? null, used = usePref('used');
   const on = useWaiting((s) => !!s.ride), asked = useCross((s) => s.way), way = usePref('cross') === 'real' ? asked : null;
-  const seen = useMemo(() => look({ lines: l.lines, routes: l.routes, trips: l.trips, buses: [...buses.values()], here, route, stopId, picked, walk, riding: on, way }), [l.lines, l.routes, l.trips, buses, here, route, stopId, picked, walk, on, way]);
+  const seen = useMemo(() => look({ lines: l.lines, routes: l.routes, trips: l.trips, buses: [...buses.values()], here, route, stopId, picked, walk, trip, used, riding: on, way }), [l.lines, l.routes, l.trips, buses, here, route, stopId, picked, walk, trip, used, on, way]);
   return { ...l, ...seen, here, route, every: [...buses.values()] };
 }
 /** Tells the server what is on the screen, so that it sends that and nothing else. It draws nothing. */
 export const NOTHING = { routes: [], trips: [] };
 export function Looking() {
-  const l = useLines(), here = useHere((s) => s.at), route = usePref('route') ?? null, stopId = usePref('stop') ?? null, picked = nav.use((s) => s.picked), focus = nav.use((s) => s.focus?.trip), peek = nav.use((s) => s.peek), ride = useWaiting((s) => s.ride?.tripId), waits = useWaiting((s) => s.tripId);
+  const l = useLines(), here = useHere((s) => s.at), route = usePref('route') ?? null, stopId = usePref('stop') ?? null, picked = nav.use((s) => s.picked), focus = nav.use((s) => s.focus?.trip), peek = nav.use((s) => s.peek), ride = useWaiting((s) => s.ride?.tripId), waits = useWaiting((s) => s.tripId), trip = usePref('trip') ?? null, used = usePref('used');
   // Without the vehicles: where I am and what I chose say which stop it is.
-  const { stop } = useMemo(() => look({ lines: l.lines, routes: l.routes, trips: l.trips, buses: [], here, route, stopId, picked, walk: 0, riding: ride != null }), [l.lines, l.routes, l.trips, here, route, stopId, picked, ride]);
-  const view = JSON.stringify(viewOf({ lines: l.lines, routes: l.routes, route, stop, at: peek?.stop, trips: [focus, peek?.trip, ride, waits] }));
+  const { stop, mine, first } = useMemo(() => look({ lines: l.lines, routes: l.routes, trips: l.trips, buses: [], here, route, stopId, picked, walk: 0, trip, used, riding: ride != null }), [l.lines, l.routes, l.trips, here, route, stopId, picked, trip, used, ride]);
+  const view = JSON.stringify(viewOf({ lines: l.lines, routes: l.routes, route, stop, at: peek?.stop, trips: [focus, peek?.trip, ride, waits, mine?.line.tripId, ...first] }));
   useEffect(() => { lookAt(JSON.parse(view)); }, [view]);
   return null;
 }
 /** The same, without a screen: for the alert. */
 export function lookNow() {
-  const routes = kept('/routes'), { route = null, stop: stopId = null, walk = 5 } = getPrefs(), { lines, trips } = linesFor(routes, kept('/board')?.trips, liveNow().over);
-  return { trips, ...look({ lines, routes, trips, buses: [...liveNow().buses.values()], here: hereNow().at, route, stopId, picked: nav.get().picked, walk, riding: riding(), way: wayNow() }) };
+  const routes = kept('/routes'), { route = null, stop: stopId = null, walk = 5, trip = null, used } = getPrefs(), { lines, trips } = linesFor(routes, kept('/board')?.trips, liveNow().over);
+  return { trips, ...look({ lines, routes, trips, buses: [...liveNow().buses.values()], here: hereNow().at, route, stopId, picked: nav.get().picked, walk, trip, used, riding: riding(), way: wayNow() }) };
 }
 
-/** My stop, for good. It belongs to a route: a route that was chosen follows it. */
+/** The running trip that the page is about. Null: the nearest one again, by itself; so it is too when a chosen trip is over. */
+export const chooseTrip = (id) => { setPref({ trip: id }); if (id == null) nav.set({ picked: null }); };
+/** My stop, for good. It belongs to a route: a route that was chosen follows it. A chosen trip that does not go there goes. */
 export function chooseStop(id, routes) {
-  const of = routes?.filter((r) => r.stops.some((s) => s.id === id)) ?? [], { route } = getPrefs();
+  const of = routes?.filter((r) => r.stops.some((s) => s.id === id)) ?? [], { route, trip } = getPrefs();
+  const stops = trip == null ? null : kept('/board')?.trips?.find((x) => x.id === trip)?.stops ?? [], at = stops && id && (of[0]?.stops ?? stops).find((s) => s.id === id);
+  if (stops && id && !(at && stops.some((s) => metres(s, at) <= SAME_M))) chooseTrip(null);
   setPref({ stop: id, ...(id && route && of.length && !of.some((r) => r.id === route) && { route: of[0].id }) });
   if (!id) nav.set({ picked: null });
 }
-/** My route. A stop that is not on it goes. */
+/** My route. A stop that is not on it goes, and so does a chosen trip. */
 export function chooseRoute(id, routes) {
   const { stop } = getPrefs();
-  setPref({ route: id, ...(id && stop && !routes?.find((r) => r.id === id)?.stops.some((s) => s.id === stop) && { stop: null }) });
+  setPref({ route: id, trip: null, ...(id && stop && !routes?.find((r) => r.id === id)?.stops.some((s) => s.id === stop) && { stop: null }) });
   nav.set({ picked: null });
 }
 /**
@@ -72,8 +76,9 @@ export function chooseRoute(id, routes) {
  */
 export function adopt(hit, routes) {
   if (!hit) return;
-  const { route, stop } = getPrefs(), on = hit.routeId != null && routes?.find((r) => r.id === hit.routeId);
+  const { route, stop, trip } = getPrefs(), on = hit.routeId != null && routes?.find((r) => r.id === hit.routeId);
   if (on && route != null && route !== hit.routeId) setPref({ route: hit.routeId });
   if (on && stop != null && !on.stops.some((s) => s.id === stop)) { const at = hit.stop ?? hit; setPref({ stop: on.stops.reduce((a, b) => (metres(at, b) < metres(at, a) ? b : a)).id }); }
+  if (trip != null && trip !== hit.tripId) chooseTrip(hit.tripId ?? null);
   nav.set({ picked: hit.key });
 }

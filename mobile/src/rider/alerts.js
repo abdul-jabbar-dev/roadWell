@@ -29,12 +29,13 @@ export function alertOff() { setPref({ alert: false }); clear(); }
 
 const clear = () => { Notifications.cancelScheduledNotificationAsync(ID).catch(() => {}); };
 const right = (direction) => { const { alertWay } = getPrefs(); return !alertWay || !direction || direction === alertWay; };
+const said = (mine) => !!mine && !mine.auto; // chosen by hand: then the direction does not matter
 const saying = (bus, stop, at, title) => ({ title, body: `${stop.name}: ${bus ? `${bus}, ` : ''}${timeIn(getPrefs().lang, at)}`, sound: true });
 
 function check() {
   if (!getPrefs().alert || !isAwake() || !signedIn() || riding()) return; // who is on a bus need not leave for one
-  const { bus, stop, walk, tooFar } = lookNow();
-  if (!bus || rodeOn(bus.trip?.id) || tooFar || !usual(bus) || !right(bus.trip?.direction)) return;
+  const { bus, stop, walk, tooFar, mine } = lookNow();
+  if (!bus || rodeOn(bus.trip?.id) || tooFar || !usual(bus) || !(said(mine) || right(bus.trip?.direction))) return;
   const a = advice(bus.eta.seconds, walk), key = `${bus.trip?.id ?? bus.busId}-${stop.id}`;
   if (!a.go || safe.get('told') === key) return;
   safe.set('told', key);
@@ -52,17 +53,17 @@ function back() {
 /** The app is being left: one alarm from the bus that is on its way, or else from the timetable. */
 function leave() {
   if (!getPrefs().alert || !signedIn() || riding()) return;
-  const { bus, stop, ids, walk, tooFar, own, trips } = lookNow(), { route = null, alertWay } = getPrefs();
+  const { bus, stop, ids, walk, tooFar, own, trips, mine, planned } = lookNow(), { route = null, alertWay } = getPrefs();
   if (!stop || tooFar) return;
   let at = null, content;
   const key = bus && `${bus.trip?.id ?? bus.busId}-${stop.id}`;
-  if (bus && !rodeOn(bus.trip?.id) && usual(bus) && right(bus.trip?.direction) && safe.get('told') !== key) {
+  if (bus && !rodeOn(bus.trip?.id) && usual(bus) && (said(mine) || right(bus.trip?.direction)) && safe.get('told') !== key) {
     at = remindAt(bus.eta.seconds, walk);
     content = saying(bus.name, stop, Date.now() + bus.eta.seconds * 1000, words().sayNow);
   }
   const live = at != null;
   if (!live) {
-    const p = plannedAt(trips, ids, { routeId: own ? route : null, direction: alertWay });
+    const p = said(mine) ? planned : plannedAt(trips, ids, { routeId: own ? route : null, direction: alertWay });
     at = p && remindAt((p.at - Date.now()) / 1000, walk);
     content = p && saying(p.route, stop, p.at, words().sayNow);
   }

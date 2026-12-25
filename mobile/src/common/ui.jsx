@@ -127,7 +127,7 @@ export function Foot({ error, back, onBack, busy, disabled, label, kind = 'go', 
 }
 
 /** The list of a page. `top`: under the status bar there is something else already. */
-export function Page({ title, onBack, right, refresh, children }) {
+export function Page({ title, onBack, right, refresh, scroll, children }) {
   const c = useColors(), t = useWords(), inset = useSafeAreaInsets();
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
@@ -135,7 +135,7 @@ export function Page({ title, onBack, right, refresh, children }) {
         {onBack && <Pressable accessibilityRole="button" accessibilityLabel={t.back} onPress={onBack} style={{ width: 46, height: 46, alignItems: 'center', justifyContent: 'center' }}><Icon name="arrow-left" size={26} /></Pressable>}
         <T size={24} w={800} accessibilityRole="header" style={{ flex: 1 }} numberOfLines={1}>{title}</T>{right}
       </View>
-      <ScrollView refreshControl={refresh} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 14, paddingTop: 6, paddingBottom: 28, gap: 14 }}>{children}</ScrollView>
+      <ScrollView ref={scroll} refreshControl={refresh} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 14, paddingTop: 6, paddingBottom: 28, gap: 14 }}>{children}</ScrollView>
     </View>
   );
 }

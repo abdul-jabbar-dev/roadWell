@@ -117,9 +117,12 @@ export function planReady(p, runs, bus, fact, driverId, now = Date.now()) {
 const MIN = 60_000, LATE = 5 * MIN;
 export const gone = (r) => ['over', 'missed', 'skipped'].includes(r?.state);
 const PRESS = { bus: 'rtPickBus', driver: 'rtPickDriver', broken: 'rtPickOtherBus', missed: 'rtSendNow' };
-/** What needs somebody: [what is wrong (the server's text, or a word), the word for what to do]. Null when all is as planned. */
+const WRONG = { bus: 'rtNoBus', driver: 'rtNoDriver', broken: 'rtBusBroken', late: 'rtBackLate' };
+/** What is wrong with a run, as a word of the app; what somebody wrote, or the server knows no kind of, stays as it is. */
+export const wrongWith = ({ kind, text }) => WRONG[kind] ?? (kind === 'missed' && /^It did not start/.test(text) ? 'rtMissed' : text);
+/** What needs somebody: [what is wrong (a word, or a text), the word for what to do]. Null when all is as planned. */
 export function dayNeed(r, now = Date.now()) {
-  if (r.problem) return [r.problem.text, PRESS[r.problem.kind] ?? 'change'];
+  if (r.problem) return [wrongWith(r.problem), PRESS[r.problem.kind] ?? 'change'];
   return r.state === 'ready' && now > r.from + 10 * MIN ? ['rtNotStarted', 'rtSeeTrip'] : null;
 }
 const ENDED = { driver: 'rtEndedEarly', admin: 'rtEndedOffice', idle: 'rtNoBegin', silent: 'rtEndedItself', parked: 'rtEndedItself' };

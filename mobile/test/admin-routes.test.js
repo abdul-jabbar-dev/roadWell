@@ -1,7 +1,7 @@
 // The sums of the pages of routes, places, schedules and instant trips (src/admin/pages/routes.sums.js), without a phone.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addStop, busyUntil, changesToday, dayCounts, dayNeed, dayState, flipDay, metres, moveStop, planBody, planForm, planReady, removeStop, renameStop, routeBody, routeFault, rulesFault, shiftStop, sightBody, splitRoute, usualName, waypointsOf, weekFrom } from '../src/admin/pages/routes.sums.js';
+import { addStop, busyUntil, changesToday, dayCounts, dayNeed, wrongWith, dayState, flipDay, metres, moveStop, planBody, planForm, planReady, removeStop, renameStop, routeBody, routeFault, rulesFault, shiftStop, sightBody, splitRoute, usualName, waypointsOf, weekFrom } from '../src/admin/pages/routes.sums.js';
 
 const BASE = { name: 'Campus', lat: 23.75, lng: 90.39 };
 const ROUTE = { id: 5, branch_id: 1, stops: [{ id: 51, name: 'Depot', lat: 23.87, lng: 90.4 }, { id: 52, name: 'Mirpur', lat: 23.8, lng: 90.36, via: [[23.82, 90.37]] }, { id: 53, name: 'Farmgate', lat: 23.76, lng: 90.39 }, { id: 54, name: 'Campus', lat: 23.7501, lng: 90.3901 }] };
@@ -74,7 +74,8 @@ test('schedules: days, the form, the body and whether the next run is ready', ()
 
 test('one day: what needs somebody, the state, and who is busy', () => {
   const now = 1_000_000_000;
-  assert.deepEqual(dayNeed({ problem: { kind: 'bus', text: 'No bus' } }, now), ['No bus', 'rtPickBus']);
+  assert.deepEqual(dayNeed({ problem: { kind: 'bus', text: 'No bus' } }, now), ['rtNoBus', 'rtPickBus']);
+  assert.deepEqual([{ kind: 'driver', text: 'It has no driver' }, { kind: 'missed', text: 'It did not start in time' }, { kind: 'missed', text: 'Bus 3 is on another trip' }, { kind: 'other', text: 'Rain' }].map(wrongWith), ['rtNoDriver', 'rtMissed', 'Bus 3 is on another trip', 'Rain']);
   assert.deepEqual(dayNeed({ state: 'ready', from: now - 11 * 60_000 }, now), ['rtNotStarted', 'rtSeeTrip']);
   assert.equal(dayNeed({ state: 'waiting', from: now }, now), null);
   assert.deepEqual(dayState({ state: 'running', due: now, to: now + 10 * 60_000 }, now), ['warn', 'rtLate', 10]);

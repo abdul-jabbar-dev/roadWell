@@ -35,7 +35,8 @@ test('my own stop wins over the nearest, and a place with several routes counts 
 test('a stop that no longer exists is as if none was chosen', () => assert.equal(seen({ stopId: 999 }).stop, null));
 test('the advice is for a bus that still has room; one without signal or not started gives no time', () => {
   const two = [bus({ status: 'full' }), bus({ busId: 2, name: 'Two', trip: { id: 51 }, etas: [{ stopId: 2, seconds: 900 }] })];
-  const v = seen({ stopId: 2, buses: two }); assert.equal(v.bus.name, 'Two'); assert.equal(v.after.name, 'One');
+  const v = seen({ stopId: 2, trips: [trip(), trip({ id: 51 })], buses: two }); assert.equal(v.bus.name, 'Two'); assert.equal(v.after, null, 'the full one comes before it, not after');
+  assert.equal(seen({ stopId: 2, trips: [trip(), trip({ id: 51 })], buses: [bus(), two[1]] }).after.name, 'Two');
   assert.equal(seen({ stopId: 2, buses: [two[0]] }).bus.name, 'One');
   assert.equal(seen({ stopId: 2, buses: [bus({ online: false })] }).bus, null); assert.equal(seen({ stopId: 2, buses: [bus({ waiting: true })] }).bus, null);
 });
@@ -174,4 +175,36 @@ test('updates: looked for when the app comes back, a restart only after a long t
   assert.equal(back({ away: 31 * min, asked: 31 * min, loaded: true }), 'restart');
   assert.equal(back({ away: 5 * min, asked: 5 * min, loaded: true }), null, 'only a short while away: it stays as it is');
   assert.equal(back({ away: 31 * min, asked: 31 * min, loaded: true, busy: true }), 'ask', 'never during a trip');
+});
+test('a trip that the rider chose: the card is about that one, at their own stop when it goes there, else at its nearest', () => {
+  const both = [trip(), trip({ id: 51, routeId: 8, routeName: 'West', stops: west.stops.map((s, i) => ({ ...s, at: 5000 + i })) })];
+  const buses = [bus(), bus({ busId: 2, name: 'Two', routeId: 8, lat: 23.9, lng: 90.25, trip: { id: 51 }, etas: [{ stopId: 12, seconds: 300 }] })], v = (o) => seen({ trips: both, buses, here: at(23.852), ...o });
+  assert.deepEqual([v({}).bus.name, v({}).mine.auto, v({ trip: 50 }).mine.auto], ['One', true, false], 'by itself the nearest');
+  const two = v({ trip: 51 }); assert.deepEqual([two.mine.line.tripId, two.mine.bus.name, two.bus.name, two.stop.name, two.after, two.planned.at], [51, 'Two', 'Two', 'Base', null, 5001]);
+  assert.equal(v({ trip: 51, stopId: 3 }).own.id, 3, 'the base is a stop of both'); assert.equal(v({ trip: 51, stopId: 2 }).own, null, 'it does not go to Airport'); assert.equal(v({ trip: 50, stopId: 2 }).bus.eta.seconds, 600);
+  assert.equal(v({ trip: 51, riding: true }).mine, null); assert.deepEqual([v({ trip: 99 }).mine.auto, v({ trip: 99 }).bus.name], [true, 'One'], 'over: the nearest again');
+  assert.equal(v({ trip: 51, here: null }).stop, null); assert.equal(v({ trip: 51, here: null }).mine.bus.name, 'Two');
+  const again = [...both, trip({ id: 52 })], later = [...buses, bus({ busId: 3, name: 'Three', trip: { id: 52 }, etas: [{ stopId: 2, seconds: 3000 }] })], three = seen({ trips: again, buses: later, here: at(23.852), trip: 52 });
+  assert.deepEqual([three.bus.name, three.chosen.atStop.seconds], ['Three', 3000], 'not the other bus of the same route');
+});
+test('off its route a bus has no time: it is never said to have arrived', () => {
+  const v = seen({ here: at(23.852), buses: [bus({ offRoute: true, etas: [{ stopId: 2, seconds: null }, { stopId: 3, seconds: null }] })], trip: 50 });
+  assert.deepEqual([v.list[0].eta, v.bus, v.mine.bus.eta, v.planned.at], [null, null, null, 1_600_000]);
+});
+test('by itself the nearest trip is on top; of equally near ones the route they ride most, then the soonest', () => {
+  const trips = [trip(), trip({ id: 51, routeId: 8, routeName: 'West', stops: west.stops.map((s, i) => ({ ...s, at: 9_000_000 + i })) })];
+  const buses = (o = {}, p = {}) => [bus(o), bus({ busId: 2, name: 'Two', routeId: 8, lat: 23.9, lng: 90.25, trip: { id: 51 }, etas: [{ stopId: 12, seconds: 300 }], ...p })], v = (o) => seen({ trips, buses: buses(), ...o });
+  const top = (o) => { const x = v(o); return x.mine && x.mine.line.tripId; };
+  assert.equal(top({ here: at(23.852) }), 50, 'nearest, though the other comes sooner to its own stop');
+  assert.equal(top({ here: at(23.9) }), 51, 'both at the base: the soonest'); assert.equal(top({ here: at(23.9), used: { 7: 3 } }), 50, 'the route they use'); assert.equal(top({ here: at(23.852), used: { 8: 9 } }), 50, 'the nearest still goes first');
+  assert.equal(top({ here: at(23.9), buses: buses({}, { status: 'full' }) }), 50, 'a full one cannot take them'); assert.equal(top({ here: at(23.9), buses: buses({}, { passed: [11, 12] }) }), 50, 'it has gone by');
+  assert.equal(top({ here: at(23.9), stopId: 2 }), 50, 'only what comes to their own stop'); assert.equal(top({ here: at(23.9), route: 7 }), 50); assert.equal(top({ here: at(23.9), picked: '7-incoming' }), 50, 'the route that was tapped');
+  assert.equal(top({ here: null }), null); assert.equal(top({ here: at(23.9), riding: true }), null); assert.deepEqual(v({ here: at(23.9), buses: [] }).first, [50, 51], 'both are to be known live');
+  assert.equal(top({ here: at(23.852), stopId: 11 }), 51);
+});
+test('a trip that is far away does not take the place of the nearest stop, where one still comes today', () => {
+  const west2 = trip({ id: 51, routeId: 8, stops: west.stops.map((s, i) => ({ ...s, at: 5000 + i })) }), later = trip({ id: 60, active: false, startAt: 1 });
+  const v = (now) => seen({ trips: [later, west2], buses: [], here: at(23.8) }, now);
+  assert.deepEqual([v(0).mine, v(0).stop.name, v(0).planned.at], [null, 'Tongi', 1_000_000]);
+  assert.equal(v(1e9).mine.line.tripId, 51, 'nothing comes there any more');
 });
