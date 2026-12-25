@@ -23,6 +23,7 @@ const VendorApp = lazy(() => import('./VendorApp.jsx'));
 const Landing = lazy(() => import('./Landing.jsx'));
 const RideByCode = lazy(() => import('./RideByCode.jsx'));
 const Customers = lazy(() => import('./Customers.jsx'));
+const TripRequest = lazy(() => import('./TripRequest.jsx'));
 const Deliveries = lazy(() => import('./Deliveries.jsx'));
 const Profile = lazy(() => import('./Profile.jsx'));
 
@@ -30,7 +31,7 @@ const Profile = lazy(() => import('./Profile.jsx'));
 const noAlert = () => localStorage.getItem('routewell.alert') !== '1';
 const isApp = !!window.Capacitor?.isNativePlatform?.() || window.matchMedia?.('(display-mode: standalone)').matches;
 const MENU = {
-  rider: [['map', 'map', 'Live map'], ['home', 'schedules', 'Bus schedule'], ['timetable', 'routes', 'Routes'], ['me', 'people', 'My profile']],
+  rider: [['map', 'map', 'Live map'], ['home', 'schedules', 'Bus schedule'], ['timetable', 'routes', 'Routes'], ['request', 'schedules', 'Request a trip'], ['me', 'people', 'My profile']],
   driver: [['map', 'transport', 'My trip'], ['home', 'schedules', 'Bus schedule'], ['history', 'reports', 'My history'], ['timetable', 'routes', 'Routes'], ['me', 'people', 'My profile']],
 };
 
@@ -140,6 +141,7 @@ export default function App() {
           {current === 'home' && <div className="overlay"><Dashboard onMap={showOnMap} />{user.role === 'rider' && <Suspense fallback={null}><Deliveries /></Suspense>}</div>}
           {current === 'history' && <div className="overlay"><History /></div>}
           {current === 'timetable' && <div className="overlay"><Timetable /></div>}
+          {current === 'request' && <div className="overlay"><Suspense fallback={<p className="muted page">Loading…</p>}><TripRequest /></Suspense></div>}
           {current === 'me' && <div className="overlay"><Suspense fallback={<p className="muted page">Loading…</p>}><div className="page"><Profile user={user} refresh={refresh} onLogout={logout} /></div></Suspense></div>}
         </main>
         {open && <div className="scrim" onClick={() => setOpen(false)} />}

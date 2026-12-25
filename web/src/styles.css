@@ -820,3 +820,7 @@ input.ride-code { font-size: 28px; letter-spacing: 8px; text-align: center; }
 .ride-map { border-radius: 14px; overflow: hidden; display: grid; } .ride-map .map { min-height: 0; height: 100%; }
 .ride-stops { list-style: none; margin: 0; padding: 0; } .ride-stops li { display: flex; justify-content: space-between; gap: 10px; padding: 10px 2px; border-bottom: 1px solid var(--soft); } .ride-stops li.passed { color: var(--muted); }
 .hero .cta button.link { color: #fff; }
+
+/* Trip requests */
+.request { display: grid; gap: 4px; } .request > div:first-child { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.requests > summary { cursor: pointer; min-height: 32px; } .requests .request { padding: 10px 0; border-top: 1px solid var(--soft); }
