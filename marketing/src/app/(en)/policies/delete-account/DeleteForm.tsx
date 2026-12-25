@@ -1,9 +1,17 @@
 'use client';
 import { useActionState } from 'react';
 import { Field, Trap } from '@/components/Field';
-import { askDeletion, type DeleteState } from './actions';
+import { type Deletion, type Errors, readDeletion } from '@/lib/lead';
+import { send } from '@/lib/send';
 
+type DeleteState = { status: 'idle' | 'sent' | 'invalid' | 'failed'; errors: Errors<Deletion>; ask?: Deletion };
 const IDLE: DeleteState = { status: 'idle', errors: {} };
+
+async function askDeletion(_: DeleteState, form: FormData): Promise<DeleteState> {
+  const { ask, errors } = readDeletion(form);
+  if (Object.keys(errors).length) return { status: 'invalid', errors, ask };
+  return (await send('delete', form)) ? { status: 'sent', errors: {} } : { status: 'failed', errors: {}, ask };
+}
 
 export function DeleteForm() {
   const [{ status, errors, ask }, action, busy] = useActionState(askDeletion, IDLE);

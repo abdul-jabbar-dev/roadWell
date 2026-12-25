@@ -1,27 +1,42 @@
 # Routewell website
 
-The marketing site of Routewell. Next.js (App Router), TypeScript, plain CSS. No other runtime packages. Every page is static HTML, except the two with a form.
+The marketing site of Routewell. Next.js (App Router), TypeScript, plain CSS. No other runtime packages. The build makes plain files in `out/`. Only the two forms need a server: one small function, `functions/api/form.ts`.
 
 ```sh
 npm install
 cp .env.example .env    # then fill it in
 npm run dev             # http://localhost:3000
-npm test && npm run typecheck && npm run build && npm start
+npm test && npm run typecheck && npm run build && npm start   # http://localhost:8788, with the function
 ```
+
+## Hosting: Cloudflare Pages, free plan
+
+Workers & Pages > Create > Pages > Connect to Git, then this repository.
+
+| Setting | Value |
+|---|---|
+| Production branch | `marketing-site` (after the merge: the branch of the release) |
+| Framework preset | None |
+| Root directory | `marketing` |
+| Build command | `npm run build` |
+| Build output directory | `out` |
+
+Under Settings > Variables and secrets add those of `.env.example` that you need. `LEAD_WEBHOOK_URL` is a secret. Under Builds > Build watch paths include `marketing/*`, so that work on the product does not build the site. `.node-version` chooses Node.
+
+Pages and pictures are free without a limit. The function shares the 100,000 requests a day of the free Workers plan.
+
 
 ## Before it goes live
 
 1. Set `NEXT_PUBLIC_SITE_URL` to the real domain. Canonical links, the sitemap and share pictures use it.
 2. Set `NEXT_PUBLIC_APP_URL` when the web app has an address. Until then "Ask for a free trial" leads to the contact page.
-3. Set at least one contact: `LEAD_WEBHOOK_URL` (shows the form), `NEXT_PUBLIC_WHATSAPP` or `NEXT_PUBLIC_EMAIL`.
+3. Set at least one contact: `NEXT_PUBLIC_FORMS=on` together with `LEAD_WEBHOOK_URL` (the forms), `NEXT_PUBLIC_WHATSAPP` or `NEXT_PUBLIC_EMAIL`.
 4. Build again after each change of these: the pages are made while building.
 5. Add the site to Google Search Console and send it `/sitemap.xml`.
 6. Read `/policies/privacy`, `/policies/terms` and `/policies/delete-account`, and let a lawyer read them. They are drafts. Check above all: the places and companies that keep data (Supabase London, Render Frankfurt), the 30 days for a deletion, refunds, liability. Then set `NEXT_PUBLIC_LEGAL_NAME` and `NEXT_PUBLIC_POLICY_DATE`. Until the date is set, each of them says "Draft" and search engines do not list it.
 7. Set the end of the launch offer (`OFFER.until`) in `src/lib/pricing.ts`. The same file ends the offer. The product bills in another way today (`server/src/billing.js`: 400 BDT per bus, no limit on buses or branches in the trial).
 
 For Google Play Console: privacy policy URL is `/policies/privacy`, account deletion URL is `/policies/delete-account`, support URL is `/contact`. The table "What we collect" in the privacy policy has the answers for the Data safety form.
-
-Hosting: it needs Node 22.18 or newer (`npm ci && npm run build`, then `npm start`), because the two forms run on a server. A free Render web service is a poor home for it: it sleeps after 15 minutes, takes about a minute to wake, and answers `/robots.txt` with "disallow all" while it sleeps, which tells search engines to stay away.
 
 The forms have a hidden field against simple bots and no rate limit. Add one at the host if spam comes.
 

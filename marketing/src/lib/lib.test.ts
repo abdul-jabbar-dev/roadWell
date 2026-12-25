@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { advance, arrivesAt, decide, isOver, MORNING, needsYou, OFFICE, placeOf, SHIFT, statusOf, TRIPS } from './fleet.ts';
+import { takeForm } from './form.ts';
 import { normalPhone, readDeletion, readLead } from './lead.ts';
 import { BASE_BUSES, BASE_PRICE, EXTRA_BUS, monthlyPrice, OFFER, REGULAR, taka } from './pricing.ts';
 import { clock, LENGTH, minutesUntil, MY_STOP, nextStop, pointAt, STOPS, TRIP_MINUTES } from './trip.ts';
@@ -88,6 +89,27 @@ test('a lead without the needed parts says what is missing', () => {
   const form = new FormData();
   form.set('name', 'Karim'); form.set('organization', 'Demo'); form.set('phone', '01712345678');
   assert.deepEqual(readLead(form).errors, {});
+});
+
+test('the form is passed on, and only from this site', async (t) => {
+  const got: { kind: string; text: string }[] = [];
+  t.mock.method(console, 'error', () => {});
+  t.mock.method(globalThis, 'fetch', async (_: string, init: RequestInit) => { got.push(JSON.parse(String(init.body))); return new Response(null, { status: 200 }); });
+  const ask = (fields: Record<string, string>, origin = 'https://routewell.test', webhook: string | undefined = 'https://hook.test') => {
+    const body = new FormData();
+    for (const [k, v] of Object.entries(fields)) body.set(k, v);
+    return takeForm(new Request('https://routewell.test/api/form', { method: 'POST', body, headers: { origin } }), webhook).then((r) => r.status);
+  };
+  const lead = { kind: 'lead', name: 'Karim', organization: 'Demo', phone: '01712345678' };
+  assert.equal(await ask(lead, 'https://elsewhere.test'), 403);
+  assert.equal(await ask({ ...lead, phone: '1' }), 422);
+  assert.equal(await ask({ ...lead, website: 'x' }), 204);
+  assert.equal(await ask(lead, undefined, ''), 502);
+  assert.equal(got.length, 0);
+  assert.equal(await ask(lead), 204);
+  assert.equal(await ask({ kind: 'delete', email: 'karim@example.com' }), 204);
+  assert.deepEqual(got.map((g) => g.kind), ['lead', 'delete']);
+  assert.match(got[0]!.text, /Karim.*\+8801712345678/);
 });
 
 test('a request to delete needs the email, and the data when it is not the whole account', () => {

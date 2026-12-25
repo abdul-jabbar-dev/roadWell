@@ -85,7 +85,7 @@ export default function Privacy() {
       <p>You can ask to see, correct or delete your data. Your transport office can correct most of it at once. To delete, use <Link href="/policies/delete-account">Delete your account</Link>.</p>
 
       <h2>This website</h2>
-      <p>The contact form sends us what you write in it, and we use it only to answer. This website sets no cookies and has no analytics.</p>
+      <p>The contact form sends us what you write in it, and we use it only to answer. This website sets no cookies and has no analytics. Cloudflare hosts it and, like every web host, sees the network address of visitors.</p>
 
       <h2>Changes</h2>
       <p>If we change this policy, the new date stands at the top. If a change affects how your location is used, we tell you in the app first.</p>

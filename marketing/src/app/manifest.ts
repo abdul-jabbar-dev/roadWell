@@ -1,5 +1,7 @@
 import type { MetadataRoute } from 'next';
 
+export const dynamic = 'force-static'; // a file, made while building
+
 export default function manifest(): MetadataRoute.Manifest {
   return {
     name: 'Routewell', short_name: 'Routewell', start_url: '/', display: 'browser', background_color: '#ffffff', theme_color: '#0d443e',

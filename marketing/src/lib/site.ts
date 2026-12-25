@@ -6,8 +6,6 @@ const origin = (value: string | undefined) => {
 
 export const SITE_URL =
   origin(process.env.NEXT_PUBLIC_SITE_URL) ??
-  origin(process.env.VERCEL_PROJECT_PRODUCTION_URL) ??
-  origin(process.env.RENDER_EXTERNAL_URL) ??
   'http://localhost:3000';
 
 export const NAME = 'Routewell';
@@ -23,6 +21,8 @@ export const START_LABEL_BN = app ? 'ফ্রি ট্রায়াল শ�
 
 export const WHATSAPP = process.env.NEXT_PUBLIC_WHATSAPP?.replace(/\D/g, '') || undefined;
 export const EMAIL = process.env.NEXT_PUBLIC_EMAIL || undefined;
+/** The forms are shown only when they lead somewhere: see LEAD_WEBHOOK_URL in .env.example. */
+export const FORMS = process.env.NEXT_PUBLIC_FORMS === 'on';
 export const whatsappUrl = (text: string) => (WHATSAPP ? `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(text)}` : undefined);
 
 /** Who is behind the service, for the policies. */

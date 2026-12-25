@@ -1,10 +1,21 @@
 'use client';
+import { useSearchParams } from 'next/navigation';
 import { useActionState } from 'react';
 import { Field, Trap } from '@/components/Field';
-import { type Topic, TOPICS } from '@/lib/lead';
-import { type LeadState, sendLead } from './actions';
+import { type Errors, type Lead, readLead, type Topic, topicOf, TOPICS } from '@/lib/lead';
+import { send } from '@/lib/send';
 
+type LeadState = { status: 'idle' | 'sent' | 'invalid' | 'failed'; errors: Errors<Lead>; lead?: Lead };
 const IDLE: LeadState = { status: 'idle', errors: {} };
+
+async function sendLead(_: LeadState, form: FormData): Promise<LeadState> {
+  const { lead, errors } = readLead(form);
+  if (Object.keys(errors).length) return { status: 'invalid', errors, lead };
+  return (await send('lead', form)) ? { status: 'sent', errors: {} } : { status: 'failed', errors: {}, lead };
+}
+
+/** `?for=trial` in the address chooses what the form asks for first. */
+export const LeadFormFromUrl = () => <LeadForm topic={topicOf(useSearchParams().get('for'))} />;
 
 export function LeadForm({ topic }: { topic: Topic }) {
   const [{ status, errors, lead }, action, busy] = useActionState(sendLead, IDLE);
