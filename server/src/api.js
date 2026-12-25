@@ -3,8 +3,9 @@ import bcrypt from 'bcryptjs';
 import { carriedBetween } from './carried.js';
 import { z } from 'zod';
 import { rateLimit } from 'express-rate-limit';
-import { billingOf, busLimit, paymentView, priceList, trialEnd, TRIAL_DAYS } from './billing.js';
+import { billingOf, paymentView, priceList, trialEnd, TRIAL_DAYS } from './billing.js';
 import { wish, offerFor } from './sales.js';
+import { takePlace, leavePlace, newPlate } from './busplaces.js';
 import { all, get, run, bool, isDuplicate, isPg } from './db.js';
 import { facesOf } from './media.js';
 import { signToken, requireAuth, noEntry, forgetSessions, createAccount, useSupabase, SUPABASE_URL, SUPABASE_KEY } from './auth.js';
@@ -590,7 +591,39 @@ api.delete('/admin/routes/:id', can('routes'), async (req, res) => {
 api.delete('/admin/schedules/:id', can('routes'), remove('schedules'));
 api.delete('/admin/buses/:id', can('buses'), async (req, res) => {
   if ((await ownRow('buses', req.params.id, req)) && activeTrip(Number(req.params.id))) return res.status(409).json({ error: 'This bus is on a trip. End the trip first.' });
-  await remove('buses')(req, res);
+  await leavePlace(req.user.orgId, () => remove('buses')(req, res));
+});
+
+// The company admin of a customer whose plan has ended also gets here: with fewer vehicles the next plan can be smaller.
+const keeper = [requireAuth(['admin'], { outside: true }), (req, res, next) => {
+  const no = noEntry(req.user);
+  if (no && !(no.code === 'expired' && may(req.user, 'company'))) return res.status(403).json(no);
+  return may(req.user, 'buses') ? next() : res.status(403).json({ error: 'Your role does not allow this' });
+}];
+/** Every vehicle of ours, also the deactivated ones, which are in no other list. */
+api.get('/admin/vehicles', keeper, async (req, res) => {
+  const [scope, ...args] = scopeSql(req.user, 'branch_id');
+  res.json((await all(`SELECT id, name, plate, branch_id, off_at FROM buses WHERE org_id = ? AND guest = FALSE${scope} ORDER BY id LIMIT 2000`, req.user.orgId, ...args)).map((b) => ({ id: b.id, name: b.name, plate: b.plate, branchId: b.branch_id ?? null, off: b.off_at != null })));
+});
+/** Deactivated, a vehicle keeps its history but takes no place in the plan and drives no trips. */
+api.put('/admin/buses/:id/active', keeper, async (req, res) => {
+  const d = parse(z.object({ active: z.boolean() }), req.body, res);
+  if (!d) return;
+  const bus = await ownRow('buses', req.params.id, req), org = req.user.orgId;
+  if (!bus) return res.status(404).json({ error: 'No such bus' });
+  if ((bus.off_at == null) === d.active) return res.json({ ok: true });
+  if (!d.active && activeTrip(bus.id)) return res.status(409).json({ error: 'This bus is on a trip. End the trip first.' });
+  const wrong = await (d.active ? takePlace : leavePlace)(org, async () => {
+    await run('UPDATE buses SET off_at = ? WHERE id = ?', d.active ? null : Date.now(), bus.id);
+    if (d.active) return;
+    // As when it is deleted: its schedules stay and need another vehicle.
+    await run('UPDATE trip_plans SET bus_id = NULL WHERE bus_id = ? AND org_id = ?', bus.id, org);
+    await run("UPDATE planned_runs SET bus_id = NULL WHERE bus_id = ? AND org_id = ? AND state = 'waiting'", bus.id, org);
+  });
+  if (wrong) return res.status(wrong.status).json({ error: wrong.error, code: wrong.code });
+  await changed(req);
+  await note(req.user, bus.branch_id, `${d.active ? 'Activated' : 'Deactivated'} the vehicle ${bus.name}, ${bus.plate}`, ['bus', bus.id, bus.name]);
+  res.json({ ok: true });
 });
 api.delete('/admin/notices/:id', can('trips'), remove('notices'));
 
@@ -731,15 +764,16 @@ api.post('/admin/buses', can('buses'), async (req, res) => {
   if (!d || (await foreign(d, req, res)) || (await badType(d.type_id, req, res)) || (await badVendor(d.vendor_id, req, res))) return;
   const branch = await pickBranch(d.branch_id, req, res);
   if (branch === undefined) return;
-  const max = busLimit(orgOf(req.user.orgId));
-  if (snapshot(req.user.orgId).filter((b) => !b.guest).length >= max) return res.status(402).json({ error: `Your plan has ${max} buses. Add buses under Billing, or contact Routewell.`, code: 'bus_limit' });
   try {
-    const id = await insert('INSERT INTO buses (org_id,branch_id,name,plate,route_id,driver_id,icon,audience,default_route_id,default_driver_id,type_id,vendor_id,km_per_l,service_due,blocked) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', req.user.orgId, branch, d.name, d.plate, d.route_id ?? null, d.driver_id ?? null, d.icon ?? null, d.audience ?? 'all', d.default_route_id ?? null, d.default_driver_id ?? null, d.type_id ?? null, d.vendor_id ?? null, d.km_per_l ?? null, d.service_due ?? null, Number(d.blocked ?? false));
+    let id;
+    const wrong = await takePlace(req.user.orgId, async () => { id = await insert('INSERT INTO buses (org_id,branch_id,name,plate,route_id,driver_id,icon,audience,default_route_id,default_driver_id,type_id,vendor_id,km_per_l,service_due,blocked) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', req.user.orgId, branch, d.name, d.plate, d.route_id ?? null, d.driver_id ?? null, d.icon ?? null, d.audience ?? 'all', d.default_route_id ?? null, d.default_driver_id ?? null, d.type_id ?? null, d.vendor_id ?? null, d.km_per_l ?? null, d.service_due ?? null, Number(d.blocked ?? false)); });
+    if (wrong) return res.status(wrong.status).json({ error: wrong.error, code: wrong.code });
     await changed(req);
     await note(req.user, branch, `Added the vehicle ${d.name}, ${d.plate}`, ['bus', id, d.name]);
     res.status(201).json({ id });
   } catch (e) {
-    res.status(400).json({ error: isDuplicate(e) ? 'Plate already exists' : 'Could not create bus' });
+    const off = isDuplicate(e) && (await get('SELECT 1 AS x FROM buses WHERE org_id = ? AND plate = ? AND off_at IS NOT NULL', req.user.orgId, d.plate));
+    res.status(400).json({ error: off ? 'This plate belongs to a deactivated vehicle. Activate that one instead.' : isDuplicate(e) ? 'Plate already exists' : 'Could not create bus' });
   }
 });
 
@@ -753,10 +787,11 @@ api.patch('/admin/buses/:id', can('buses'), async (req, res) => {
   if (activeTrip(cur.id) && (d.route_id !== undefined || d.driver_id !== undefined)) return res.status(409).json({ error: 'This bus is on a trip. End the trip first.' });
   const branch = d.branch_id === undefined ? cur.branch_id : await pickBranch(d.branch_id, req, res);
   if (branch === undefined) return;
-  if (d.status !== undefined) await setStatus(cur.id, d.status);
   const n = { ...cur, ...d, branch_id: branch };
   try {
-    await run('UPDATE buses SET name=?, plate=?, route_id=?, driver_id=?, icon=?, audience=?, default_route_id=?, default_driver_id=?, branch_id=?, type_id=?, vendor_id=?, km_per_l=?, service_due=?, blocked=? WHERE id=?', n.name, n.plate, n.route_id, n.driver_id, n.icon, n.audience ?? 'all', n.default_route_id, n.default_driver_id, n.branch_id ?? null, n.type_id ?? null, n.vendor_id ?? null, n.km_per_l ?? null, n.service_due ?? null, Number(n.blocked), cur.id);
+    const wrong = await newPlate(req.user.orgId, cur, n.plate, () => run('UPDATE buses SET name=?, plate=?, route_id=?, driver_id=?, icon=?, audience=?, default_route_id=?, default_driver_id=?, branch_id=?, type_id=?, vendor_id=?, km_per_l=?, service_due=?, blocked=? WHERE id=?', n.name, n.plate, n.route_id, n.driver_id, n.icon, n.audience ?? 'all', n.default_route_id, n.default_driver_id, n.branch_id ?? null, n.type_id ?? null, n.vendor_id ?? null, n.km_per_l ?? null, n.service_due ?? null, Number(n.blocked), cur.id));
+    if (wrong) return res.status(wrong.status).json({ error: wrong.error, code: wrong.code });
+    if (d.status !== undefined) await setStatus(cur.id, d.status);
   } catch (e) {
     if (isDuplicate(e)) return res.status(409).json({ error: 'Plate already exists' });
     throw e;
@@ -821,7 +856,8 @@ api.post('/driver/resume', requireAuth(['driver']), async (req, res) => {
   const d = await lastEnded(req.user.id);
   if (!d) return res.status(404).json({ error: 'There is no unfinished trip to go on with' });
   const bus = snapshot(req.user.orgId).find((b) => b.busId === d.bus_id);
-  if (bus?.status === 'broken') return res.status(409).json({ error: 'This bus is marked as broken' });
+  if (!bus) return res.status(409).json({ error: 'This bus is deactivated' });
+  if (bus.status === 'broken') return res.status(409).json({ error: 'This bus is marked as broken' });
   try {
     if (bus?.trip || (bus?.online && bus.driverId !== req.user.id)) throw Object.assign(new Error('busy'), { code: '23505' });
     await reopen(d);

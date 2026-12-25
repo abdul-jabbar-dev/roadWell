@@ -335,14 +335,13 @@ describe('plan and billing', () => {
     await given();
     const plans = { daily: { minDays: 1, maxDays: 29, maxBuses: 15, rates: [{ upTo: 7, price: 18 }, { upTo: 29, price: 17 }], oneBranchUnder: 7 }, monthly: { minDays: 30, maxDays: 30, maxBuses: 50, rates: [{ upTo: 30, price: 16 }] }, enterprise: { minDays: 1, maxDays: 366, minBuses: 51, maxBuses: null, contact: true } };
     on('GET', '/admin/billing', { ...BILL, state: 'paid', plan: 'monthly', days: 30, daysLeft: 20, remindDays: 2, plans });
-    on('GET', '/admin/billing/quote', () => ({ plan: 'monthly', amount: 2464, lines: [{ kind: 'buses', buses: 5, days: 30, price: 16, amount: 2400 }, { kind: 'extra', vehicles: 4, amount: 64 }] }));
+    on('GET', '/admin/billing/quote', () => ({ plan: 'monthly', amount: 2400, lines: [{ kind: 'buses', buses: 5, days: 30, price: 16, amount: 2400 }] }));
     on('GET', '/files', []);
     await show(Billing);
     await sees('Monthly, 30 days');
     await sees(/30 days at once. Up to 50 buses/);
     await sees('5 buses × 30 days × ৳16');
-    await sees('Vehicles above the plan: 4');
-    await sees('৳2,464');
+    expect(screen.getAllByText('৳2,400').length).toBe(2);
     expect(screen.queryByText(/ends in 20 days/)).toBeNull();
   });
   test('no payments yet', async () => {

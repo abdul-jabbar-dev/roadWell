@@ -247,3 +247,18 @@ test('the page of a day: trips and plans together, the week, and what a driver d
   await no(403, 'GET', '/driver/next', T.boss);
   await drop(p, q);
 });
+
+test('a deactivated vehicle leaves its schedules open and drives no trip', async () => {
+  const p = await plan({ name: 'Left behind', bus_id: bus.three, departure: at(20 * HOUR).time });
+  await ok('PUT', `/admin/buses/${bus.three}/active`, T.boss, { active: false });
+  const of = async () => (await planning()).plans.find((x) => x.id === p);
+  assert.equal((await of()).busId, null);
+  await no(400, 'PATCH', `/admin/plans/${p}`, T.boss, { bus_id: bus.three });
+  await no(400, 'POST', '/admin/trips', T.boss, { route_id: S.route, bus_id: bus.three, driver_id: U.driver3 });
+  await ok('PUT', `/admin/buses/${bus.three}/active`, T.boss, { active: true });
+  await ok('PATCH', `/admin/plans/${p}`, T.boss, { bus_id: bus.three });
+  const trip = (await ok('POST', '/admin/trips', T.boss, { route_id: S.route, bus_id: bus.three, driver_id: U.driver3 })).id;
+  await no(409, 'PUT', `/admin/buses/${bus.three}/active`, T.boss, { active: false });
+  await ok('POST', `/admin/trips/${trip}/end`, T.boss);
+  await drop(p);
+});

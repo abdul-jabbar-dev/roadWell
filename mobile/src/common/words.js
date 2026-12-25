@@ -14,6 +14,8 @@ const W = {
   offline: ['ইন্টারনেট নেই। আবার চাপুন।', 'No internet. Press again.', 'इंटरनेट नहीं है। फिर दबाएँ।'],
   slow: ['সার্ভার উত্তর দেয়নি। দেখে নিন সেভ হয়েছে কি না, তারপর আবার চাপুন।', 'The server did not answer. Look if it was saved, then press again.', 'सर्वर ने जवाब नहीं दिया। देख लें सेव हुआ या नहीं, फिर दबाएँ।'],
   failed: ['হলো না। আবার চাপুন, না হলে অফিসে ফোন করুন।', 'It did not work. Press again, or call the office.', 'नहीं हुआ। फिर दबाएँ, नहीं तो ऑफ़िस को फ़ोन करें।'],
+  busLimit: ['প্ল্যানের সব জায়গা ভরা। আগে একটা গাড়ি নিষ্ক্রিয় করুন, বা প্ল্যানে বাস বাড়ান।', 'Your plan is full. Deactivate a vehicle first, or add buses to the plan.', 'प्लान में जगह नहीं। पहले एक गाड़ी निष्क्रिय करें, या प्लान में बसें बढ़ाएँ।'],
+  swapUsed: ['দিনে একবারই এক গাড়ির বদলে আরেকটা দেওয়া যায়, আজ তা হয়ে গেছে। কাল করুন, বা প্ল্যানে বাস বাড়ান।', 'One vehicle a day can take the place of another, and today that was done. Try tomorrow, or add buses to the plan.', 'दिन में एक ही बार गाड़ी बदली जा सकती है, आज हो चुकी। कल करें, या प्लान में बसें बढ़ाएँ।'],
   expired: ['লগইনের মেয়াদ শেষ। আবার লগইন করুন।', 'Your login has ended. Log in again.', 'लॉगिन की मियाद ख़त्म। फिर से लॉगिन करें।'],
   version: ['ভার্সন', 'Version', 'वर्शन'],
   newVersion: ['নতুন ভার্সন এসেছে', 'A new version is here', 'नया वर्शन आ गया है'],
@@ -260,7 +262,7 @@ export function delayIn(lang, seconds) {
   return Math.abs(m) <= 2 ? t.onTime : `${spanIn(lang, Math.abs(m) * 60_000)} ${m > 0 ? t.late : t.early}`;
 }
 
-const CODES = { wrong_code: 'wrongCode', locked: 'locked', full: 'noSeat', count: 'countFirst', duty_trip: 'dutyTrip', phone_taken: 'phoneTaken', phone_fixed: 'phoneFixed' };
+const CODES = { wrong_code: 'wrongCode', locked: 'locked', full: 'noSeat', count: 'countFirst', duty_trip: 'dutyTrip', phone_taken: 'phoneTaken', phone_fixed: 'phoneFixed', bus_limit: 'busLimit', swap_used: 'swapUsed' };
 /** What to remember of an error: the key of our own words where there are some, or else the text of the server. */
 export const troubleOf = (e) => CODES[e.code] ?? e.key ?? (e.status === 0 ? (e.late ? 'slow' : 'offline') : e.status === 401 ? 'expired' : e.message);
 /** The server speaks English; to others only the next step helps. */

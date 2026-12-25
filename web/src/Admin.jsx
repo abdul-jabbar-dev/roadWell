@@ -10,6 +10,8 @@ import Table, { Cell } from './Table.jsx';
 import { routeColumns, routePhone } from './Timetable.jsx';
 import { BUS_ICONS, BUS_TYPES, iconOf } from './busIcons.js';
 import ConfirmModal from './ConfirmModal.jsx';
+import VehiclePlaces, { setActive } from './VehiclePlaces.jsx';
+import { PLACES } from './billingWords.js';
 import { useOrg } from './brand.js';
 import { usePlace, homeBranch, BranchSelect } from './place.jsx';
 import { endOfDay, lastDayOf } from './DayPicker.jsx';
@@ -58,7 +60,7 @@ export default function Admin({ tab, sub, go, focus, formKey, prefill }) {
   };
   const [started, setStarted] = useState(null); // what the last new trip said, until another page or form is opened
   useEffect(() => { if (tab !== 'trips' || sub === 'new') setStarted(null); }, [tab, sub]);
-  /** `about`: { kind, id } of what is deleted, to show what goes with it. */
+  /** `about`: { kind, id } of what is deleted, to show what goes with it, or { text }. */
   const run = (fn, confirmMsg, about) => async (...a) => {
     if (confirmMsg) return setAsk({ about, title: confirmMsg, onConfirm: async () => { await exec(fn, a); setAsk(null); } });
     await exec(fn, a);
@@ -71,7 +73,7 @@ export default function Admin({ tab, sub, go, focus, formKey, prefill }) {
       {tab === 'routes' && <Routes d={d} run={run} building={building} setBuilding={setBuilding} />}
       {tab === 'transport' && (sub === 'types' ? <Types types={d.types} buses={d.buses} reload={d.load} go={go} /> : <Buses d={d} run={run} go={go} />)}
       {tab === 'people' && <People d={d} run={run} />}
-      <ConfirmModal open={!!ask} title={ask?.title} confirmText={/^Delete/.test(ask?.title) ? 'Delete' : 'Yes'} onConfirm={ask?.onConfirm} onCancel={() => setAsk(null)}>{ask?.about && <Consequences {...ask.about} />}</ConfirmModal>
+      <ConfirmModal open={!!ask} title={ask?.title} confirmText={/^(Delete|Deactivate)/.exec(ask?.title)?.[0] ?? 'Yes'} onConfirm={ask?.onConfirm} onCancel={() => setAsk(null)}>{ask?.about && (ask.about.text ? <p className="muted">{ask.about.text}</p> : <Consequences {...ask.about} />)}</ConfirmModal>
     </div>
   );
 }
@@ -134,6 +136,7 @@ function Buses({ d, run, go }) {
   const kindOptions = (now) => <><option value="">No type</option>{(d.types ?? []).filter((t) => t.status === 'active' || t.id === now).map((t) => <option key={t.id} value={t.id}>{t.name}, {capacityOf(t)}</option>)}</>;
   const [f, setF] = useState(blank);
   const photos = useFiles('bus');
+  const [turn, setTurn] = useState(0); // asks for the deactivated ones again
   const facts = (b) => d.fleet.find((f) => f.id === b.busId) ?? {};
   const soon = d.buses.filter((b) => facts(b).serviceDue != null && facts(b).serviceDue <= Date.now() + 7 * 86_400_000);
   const [media, setMedia] = useState(null); // the bus whose picture and papers are open
@@ -172,8 +175,9 @@ function Buses({ d, run, go }) {
               {Object.entries(BUS_STATUS).map(([k, [, text]]) => <option key={k} value={k}>{text}</option>)}
             </select>) },
           ...((place.company ? place.branches.length : place.branches.length > 1) ? [{ key: 'branch', label: 'Branch', value: (b) => branchName(place, b.branchId), cell: (b) => <BranchSelect bare label={`Branch of ${b.name}`} value={b.branchId} onChange={(id) => patch(b.busId, { branch_id: id })} /> }] : []),
-          { key: 'x', label: '', cell: (b) => <button className="ghost small" aria-label={`Delete ${b.name}`} onClick={run(() => api(`/admin/buses/${b.busId}`, { method: 'DELETE' }), `Delete ${b.name}?`, { kind: 'bus', id: b.busId })}>✕</button> },
+          { key: 'x', label: '', cell: (b) => <span className="row"><button className="ghost small" aria-label={`${PLACES.deactivate} ${b.name}`} onClick={run(async () => { await setActive(b.busId, false); setTurn((n) => n + 1); }, `${PLACES.deactivate} ${b.name}?`, { text: PLACES.sure })}>{PLACES.deactivate}</button><button className="ghost small" aria-label={`Delete ${b.name}`} onClick={run(() => api(`/admin/buses/${b.busId}`, { method: 'DELETE' }), `Delete ${b.name}?`, { kind: 'bus', id: b.busId })}>✕</button></span> },
         ]} />
+      <VehiclePlaces key={turn} off inPlace={place.inPlace} onDone={d.load} />
       {media && <MediaModal title={media.name} kind="bus" paper="bus_paper" owner={media.busId} id={photos.of(media.busId)} onChange={photos.reload} onClose={() => setMedia(null)} />}
       {open && <Modal title="Add a bus" onClose={() => setOpen(false)}><Form submit="Add bus" saving="Adding…" onSave={async () => {
         await api('/admin/buses', { method: 'POST', body: { ...f, branch_id: branch, type_id: num(f.type_id), default_route_id: num(f.default_route_id), default_driver_id: num(f.default_driver_id) } });

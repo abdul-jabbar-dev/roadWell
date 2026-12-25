@@ -59,7 +59,7 @@ const groupByRoute = (rows) => rows.reduce((m, r) => m.set(r.route_id, [...(m.ge
 /** (Re)read the data an admin can change. Call at start-up and after every admin edit. */
 export async function reload() {
   const [b, stops, schedules, history30, last, users, routes, open, types, loads] = await Promise.all([
-    all('SELECT * FROM buses WHERE guest = FALSE OR id IN (SELECT bus_id FROM dispatches WHERE ended_at IS NULL) ORDER BY id'), // one from outside is there only for its trip
+    all('SELECT * FROM buses WHERE (guest = FALSE AND off_at IS NULL) OR id IN (SELECT bus_id FROM dispatches WHERE ended_at IS NULL) ORDER BY id'), // one from outside is there only for its trip
     all('SELECT * FROM stops ORDER BY route_id, seq'),
     all('SELECT route_id, departure FROM schedules'),
     all('SELECT bus_id, route_id, stop_id, trip, ts FROM stop_passes WHERE ts > ?', Date.now() - 30 * 86_400_000),

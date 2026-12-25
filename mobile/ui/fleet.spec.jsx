@@ -39,6 +39,8 @@ function server() {
   on('GET', '/files', []);
   on('GET', /^\/admin\/links\//, { onDelete: ['3 trips of the past'], onKeep: ['Route A'], facts: [], groups: [] });
   on('POST', '/admin/buses', { id: 20 }, 201);
+  on('GET', '/admin/vehicles', [{ id: 5, name: 'Bus 5', plate: 'DHA-1', branchId: 1, off: false }, { id: 7, name: 'Old bus', plate: 'OLD-7', branchId: 1, off: true }]);
+  on('PUT', /^\/admin\/buses\/\d+\/active$/, { ok: true });
   on('PATCH', /^\/admin\/buses\/\d+$/, { ok: true });
   on('DELETE', /^\/admin\/buses\/\d+$/, undefined, 204);
   on('PATCH', /^\/admin\/users\/\d+$/, { ok: true });
@@ -131,6 +133,24 @@ test('on the page of a vehicle each change is sent at once, and delete asks firs
   expect(sent('DELETE', '/admin/buses/5')).toHaveLength(0);
   await pressLast('Delete');
   await waitFor(() => expect(sent('DELETE', '/admin/buses/5')).toHaveLength(1));
+});
+
+test('a vehicle is deactivated after a question, and activated again from the list', async () => {
+  await given(); server();
+  await show(FleetBus, { id: 5 });
+  await sees('Bus 5 · DHA-1');
+  await pressAll('Deactivate');
+  await sees(/Its schedules need another vehicle/);
+  expect(sent('PUT', '/admin/buses/5/active')).toHaveLength(0);
+  await pressLast('Deactivate');
+  await waitFor(() => expect(sent('PUT', '/admin/buses/5/active')[0]?.body).toEqual({ active: false }));
+  await show(Transport);
+  await sees('Deactivated vehicles');
+  await pressAll('Old bus');
+  on('PUT', '/admin/buses/7/active', { error: 'x', code: 'swap_used' }, 409);
+  await pressLast('Activate');
+  await sees(/One vehicle a day can take the place/);
+  expect(sent('PUT', '/admin/buses/7/active')[0].body).toEqual({ active: true });
 });
 
 test('the next service and km per litre are checked before they are sent', async () => {

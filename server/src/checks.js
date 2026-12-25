@@ -65,7 +65,7 @@ function judgeDriver(driver, facts, at) {
   return out;
 }
 
-const own = async (table, id, user) => { const row = id == null ? null : await get(`SELECT * FROM ${table} WHERE id = ? AND org_id = ?`, id, user.orgId); return row && !row.guest && inScope(user, row.branch_id) ? row : null; };
+const own = async (table, id, user) => { const row = id == null ? null : await get(`SELECT * FROM ${table} WHERE id = ? AND org_id = ?`, id, user.orgId); return row && !row.guest && row.off_at == null && inScope(user, row.branch_id) ? row : null; };
 /**
  * Everything about this trip that has been chosen so far. `d`: { route_id, direction, bus_id, driver_id, type, seats, start_at, expected_end or stops }; what is undefined is not judged.
  * `branch`: of a trip that exists already; `running`: it is on the road; `byPlan`: its schedule starts it. Returns the rows, what the vehicle carries, and `checks`: [{ rule, level, status, text }].
@@ -86,7 +86,7 @@ export async function examine(user, d, { branch: known, ...how } = {}) {
 }
 /** Every vehicle and driver this person may choose, each with the reasons for and against. */
 export async function choices(user, { facts, at }) {
-  const [buses, drivers] = await Promise.all([all('SELECT * FROM buses WHERE org_id = ? AND guest = FALSE ORDER BY id', user.orgId), all("SELECT * FROM users WHERE org_id = ? AND role = 'driver' AND status = 'active' AND guest = FALSE ORDER BY name", user.orgId)]);
+  const [buses, drivers] = await Promise.all([all('SELECT * FROM buses WHERE org_id = ? AND guest = FALSE AND off_at IS NULL ORDER BY id', user.orgId), all("SELECT * FROM users WHERE org_id = ? AND role = 'driver' AND status = 'active' AND guest = FALSE ORDER BY name", user.orgId)]);
   const show = (judge) => (x) => { const found = judge(x, facts, at); return { id: x.id, level: found.some((c) => c.level === 'stop') ? 'stop' : found.length ? 'warn' : 'ok', why: found.map((c) => c.text) }; };
   const near = (x) => inScope(user, x.branch_id);
   return { buses: buses.filter(near).map(show(judgeBus)), drivers: drivers.filter(near).map(show(judgeDriver)) };

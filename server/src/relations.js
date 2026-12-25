@@ -273,7 +273,7 @@ async function plansOf(column, value) {
 const LINKS = {
   async route(r, user) {
     const own2 = routeRules(r), [buses, riders, parcels, trips, plans, notices, stops] = await Promise.all([
-      all('SELECT id, name, plate FROM buses WHERE default_route_id = ? ORDER BY id', r.id), regulars(r.id),
+      all('SELECT id, name, plate FROM buses WHERE default_route_id = ? AND off_at IS NULL ORDER BY id', r.id), regulars(r.id),
       all("SELECT * FROM parcels WHERE route_id = ? AND status <> 'delivered' ORDER BY id DESC", r.id), tripsOf('route_id', r.id, user), plansOf('route_id', r.id), count('notices WHERE route_id = ?', r.id), count('stops WHERE route_id = ?', r.id),
     ]);
     const past = trips[1].total;
@@ -297,7 +297,7 @@ const LINKS = {
   },
   async person(u, user) {
     if (u.role === 'driver') {
-      const [trips, plans, buses, routes] = await Promise.all([tripsOf('driver_id', u.id, user), plansOf('driver_id', u.id), all('SELECT id, name, plate FROM buses WHERE default_driver_id = ? ORDER BY id', u.id), all('SELECT * FROM routes WHERE org_id = ? ORDER BY name', u.org_id)]);
+      const [trips, plans, buses, routes] = await Promise.all([tripsOf('driver_id', u.id, user), plansOf('driver_id', u.id), all('SELECT id, name, plate FROM buses WHERE default_driver_id = ? AND off_at IS NULL ORDER BY id', u.id), all('SELECT * FROM routes WHERE org_id = ? ORDER BY name', u.org_id)]);
       const past = trips[1].total;
       return {
         name: u.name, facts: [['Role', 'Driver'], ['Contract', u.driver_type]],
@@ -340,7 +340,7 @@ const LINKS = {
   },
   async type(t, user) {
     const [scope, ...args] = scopeSql(user, 'branch_id');
-    const [buses, routes] = await Promise.all([all(`SELECT id, name, plate FROM buses WHERE type_id = ? AND guest = FALSE${scope} ORDER BY id`, t.id, ...args), all(`SELECT * FROM routes WHERE org_id = ?${scope} ORDER BY name`, t.org_id, ...args)]);
+    const [buses, routes] = await Promise.all([all(`SELECT id, name, plate FROM buses WHERE type_id = ? AND guest = FALSE AND off_at IS NULL${scope} ORDER BY id`, t.id, ...args), all(`SELECT * FROM routes WHERE org_id = ?${scope} ORDER BY name`, t.org_id, ...args)]);
     return { name: t.name, facts: [['Made for', t.category], t.seats && ['Seats', String(t.seats)], t.load_kg && ['Carries', `${t.load_kg} kg`]], groups: [group('Vehicles', buses.map((b) => thing('bus', b, b.plate))), group('Routes that name this type', routes.filter((r) => routeRules(r).types?.includes(t.id)).map((r) => thing('route', r)))], onDelete: [], onKeep: [] };
   },
 };

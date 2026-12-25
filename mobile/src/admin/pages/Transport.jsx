@@ -12,6 +12,7 @@ import { branchOptions, showsBranches, useCapacity, useFleet } from './FleetData
 import { Thumb, usePictures } from './FleetMedia.jsx';
 import FleetBus, { BUS_ICONS, nowOf } from './FleetBus.jsx';
 import FleetTypes from './FleetTypes.jsx';
+import VehiclePlaces from './VehiclePlaces.jsx';
 import VendorList from './VendorList.jsx';
 import FleetPapers from './FleetPapers.jsx';
 import { FuelPage, CostPage } from './FleetMoney.jsx';
@@ -40,6 +41,7 @@ export default function Transport() {
         {d.list.length > 6 && <SearchBox value={q} onChange={setQ} label={t.flFindBus} />}
         <List items={shown} max={60} empty={q ? t.notFound : t.flNoBuses} row={(b, first) => <BusRow key={b.busId} b={b} first={first} pic={pics.of(b.busId)} d={d} onPress={() => nav.push(FleetBus, { id: b.busId })} />} />
       </Loading>
+      {edit && <VehiclePlaces off onDone={d.reload} />}
       {adding && <AddBus d={d} onClose={() => setAdding(false)} onDone={d.reload} />}
     </Screen>
   );

@@ -4,8 +4,8 @@ import { api } from './api.js';
 import { taka } from './money.js';
 import { PLAN, BILLING as W } from './billingWords.js';
 
-/** `b`: the billing of the customer. `path`: where to ask. onPick hears { wish, quote } each time, with quote null while there is none. */
-export default function PlanPicker({ b, plans, path, onPick }) {
+/** `b`: the billing of the customer. `path`: where to ask. onPick hears { wish, quote, code } each time: quote is null while there is none, `code` says why not. Another `turn` asks again. */
+export default function PlanPicker({ b, plans, path, onPick, turn = 0 }) {
   const [kind, setKind] = useState('monthly'), [days, setDays] = useState(7), [buses, setBuses] = useState(b.maxBuses), [more, setMore] = useState(1);
   const [quote, setQuote] = useState(null), [err, setErr] = useState('');
   const adding = kind === 'add', wish = adding ? { kind, buses: Number(more) } : { plan: kind, buses: Number(buses), ...(kind !== 'monthly' && { days: Number(days) }) };
@@ -15,9 +15,9 @@ export default function PlanPicker({ b, plans, path, onPick }) {
     let gone = false;
     setQuote(null); setErr(''); onPick?.({ wish, quote: null });
     if (!priced || [wish.buses, wish.days ?? 1].some((n) => !Number.isInteger(n) || n < 1)) return undefined;
-    const clock = setTimeout(() => api(`${path}?${ask}`).then((q) => { if (!gone) { setQuote(q); onPick?.({ wish, quote: q }); } }, (e) => !gone && setErr(e.message)), 300); // not for each key
+    const clock = setTimeout(() => api(`${path}?${ask}`).then((q) => { if (!gone) { setQuote(q); onPick?.({ wish, quote: q }); } }, (e) => { if (!gone) { setErr(e.message); onPick?.({ wish, quote: null, code: e.code }); } }), 300); // not for each key
     return () => { gone = true; clearTimeout(clock); };
-  }, [ask, path, priced]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ask, path, priced, turn]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const number = (label, value, set, max) => <label>{label}<input type="number" inputMode="numeric" min={1} max={max} value={value} onChange={(e) => set(e.target.value)} required /></label>;
   return (

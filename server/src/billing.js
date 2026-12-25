@@ -67,19 +67,10 @@ export function nextPeriod(org, days, now = Date.now()) {
 
 // ---------- what it costs ----------
 const no = (code, error) => ({ error, code });
-/** The other vehicles: `driven` is [{ day, n }], how many different ones drove on a day. Above what was paid for, each costs that day's price. */
-export function extraOf(list, driven) {
-  let vehicles = 0, amount = 0;
-  for (const { day, n } of driven) {
-    const p = periodAt(list, endOfDay(day) - 1), over = p && p.from_at <= endOfDay(day) - 1 && p.plan !== 'enterprise' ? Number(n) - p.buses : 0;
-    if (over > 0) { vehicles += over; amount += (over * p.price_per_bus) / MONTH_DAYS; }
-  }
-  return { vehicles, amount: Math.round(amount) };
-}
 const total = (lines) => lines.reduce((n, l) => n + l.amount, 0);
 
-/** What a new period costs, as the lines of a bill, or { error, code }. A fee of a payment service will be one more line. */
-export function quote(org, { plan, days, buses }, { now = Date.now(), extra = null, branches = 0 } = {}) {
+/** What a new period costs, as the lines of a bill, or { error, code }. `branches`, `vehicles`: how many are active. A fee of a payment service will be one more line. */
+export function quote(org, { plan, days, buses }, { now = Date.now(), branches = 0, vehicles = 0 } = {}) {
   const p = PLANS[plan];
   if (!p) return no('plan', 'Choose a plan');
   days = plan === 'monthly' ? MONTH_DAYS : days;
@@ -89,12 +80,12 @@ export function quote(org, { plan, days, buses }, { now = Date.now(), extra = nu
   if (p.minBuses && buses < p.minBuses) return no('buses', `The enterprise plan starts at ${p.minBuses} buses`);
   if (p.contact && !org.price_per_day) return no('contact', 'The price of the enterprise plan is agreed with Routewell. Contact us.');
   if (plan === 'daily' && days < p.oneBranchUnder && branches > 1) return no('branches', `Under ${p.oneBranchUnder} days there is one branch. Take ${p.oneBranchUnder} days or more, or pause the other branches.`);
+  if (!p.contact && buses < vehicles) return no('too_few_buses', `You have ${vehicles} active vehicles. Deactivate ${vehicles - buses} first, or choose ${vehicles} buses.`);
   const { from, until } = nextPeriod(org, days, now);
   if (until <= now) return no('days', `Choose more than ${daysTo(now, from) - 1} days: the days since the last plan ended count too`);
   const price = p.contact ? org.price_per_day : p.rates.find((r) => days <= r.upTo).price, offer = plan === 'monthly' ? MONTHLY_OFFER : 0;
   const lines = [{ kind: 'buses', buses, days, price, amount: buses * days * price }];
   if (offer) lines.push({ kind: 'offer', amount: -offer * buses });
-  if (extra?.vehicles) lines.push({ kind: 'extra', vehicles: extra.vehicles, amount: extra.amount });
   return { kind: 'period', plan, days, buses, pricePerBus: price * MONTH_DAYS - offer, from, until, lines, amount: total(lines) };
 }
 

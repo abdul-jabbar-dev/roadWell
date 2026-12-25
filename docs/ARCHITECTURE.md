@@ -197,7 +197,7 @@ parcels 1--* parcel_items           what is in it, if the office wrote a list
 
 `payments`: amount in BDT, method, transaction id, plan, days, buses, the period it buys and the lines of its bill.
 
-`organizations`: name, join code, base position, status (`active`, `suspended`), bus limit, agreed price of an enterprise plan, end of the trial, phone number that started the trial, trade licence. Number plates and member ids are unique within an organization, not across all.
+`organizations`: name, join code, base position, status (`active`, `suspended`), bus limit, most places used for vehicles and the last swap, agreed price of an enterprise plan, end of the trial, phone number that started the trial, trade licence. Number plates and member ids are unique within an organization, not across all.
 
 **What a trip carries.** A trip is `passenger`, `parcel`, `mixed` or `charter`, and the type of the vehicle must suit it (`kindOf` in `transport.js`). The trip copies its seats and weight limit when it starts, so editing a type does not change a running trip. Free seats are not stored: they are the seats offered, minus those booked or boarded, minus the people the driver counted without a booking. Booking a seat and loading a parcel wait in a queue per trip (`inTurn`), so two people cannot take the last seat or go over the limit together. For seats a unique index guards this too; the weight limit relies on there being one server.
 
@@ -268,9 +268,10 @@ A customer pays per bus per day, in advance. No base fee, nothing renews by itse
 | Enterprise | agreed | agreed (`price_per_day` of the customer) | from 51, no upper limit | any number |
 
 - **The server works out every sum** (`quote`). `GET /config` gives the price list, `GET /admin/billing/quote` the bill for a wish: plan, days, buses. When a payment is recorded the same sum is made again; a price that somebody sends is ignored.
-- The bill is a list of `lines`: buses, offer, vehicles above the plan. The fee of a payment service can become one more line.
+- The bill is a list of `lines`: buses, offer. The fee of a payment service can become one more line.
 - **More buses in a running period** cost the days that are left, today included (`kind: 'add'`).
-- **Different vehicles on one day** are counted from `trip_log` by number plate, so a bus that was renamed, deleted or hired for an instant trip counts. Above the number that was paid for, each costs that day's price, as a line on the next bill. No trip is ever refused for it.
+- **As many active vehicles as buses that were paid for** (`busplaces.js`). Above that, `402 bus_limit`. A vehicle can be deactivated (`PUT /admin/buses/:id/active`): it keeps its history, but is in no list, on no map and drives no trip; its schedules stay and need another one. When every place has been used, another vehicle can only come in for one that was deactivated or deleted, once a day (`409 swap_used`). At the limit, a new number plate on a vehicle that has driven is such a swap too. The enterprise plan has no limit.
+- **A new plan has room for every active vehicle** (`too_few_buses`). `GET /admin/vehicles` lists all of them, and with the active switch it also works for a company admin whose plan has ended, so that a smaller plan can be bought.
 - **One company, one account**: phone number and trade licence are unique in the database. The licence may be left out.
 - Settings of the server: `TRIAL_DAYS` (30) and `MONTHLY_OFFER` (0; BDT off one bus for the month, at most 30).
 - Two days before the end the page shows it, and company admins who allowed notifications get one.

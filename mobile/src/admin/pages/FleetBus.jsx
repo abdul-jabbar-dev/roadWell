@@ -12,6 +12,7 @@ import { endOfDay, endState, firstFault, lastDayOf, numberFault } from './fleet.
 import { branchOptions, EndPill, showsBranches, useCapacity, useFleet } from './FleetData.jsx';
 import { Papers, PictureBox } from './FleetMedia.jsx';
 import BusSeats from './BusSeats.jsx';
+import { setActive } from './VehiclePlaces.jsx';
 import '../words/fleet.js';
 
 /** The pictures a vehicle can have on the map, with their words. */
@@ -70,11 +71,13 @@ export default function FleetBus({ id }) {
       {type?.seats ? (b.trip?.seats ? <Rows><Row first icon="seat-passenger" title={t.flSeatsOut} sub={t.flSeatsOutSub} onPress={() => nav.push(BusSeats, { busId: id, tripId: b.trip.id, name: b.name })} /></Rows> : <Hint size={14}>{t.flSeatsWhenTrip}</Hint>) : null}
 
       {edit && <Papers kind="bus_paper" owner={id} />}
+      {edit && <Btn kind="plain" icon="minus" label={t.flTurnOff} onPress={() => setOpen('off')} />}
       {edit && <Btn kind="bad" icon="delete-outline" label={t.flRemoveBus} onPress={() => setOpen('delete')} />}
 
       {open === 'name' && <NameForm b={b} onClose={() => setOpen(null)} onDone={d.reload} />}
       {open === 'km' && <KmForm id={id} now={f.kmPerL} onClose={() => setOpen(null)} onDone={d.reload} />}
       {open === 'service' && <ServiceForm id={id} now={f.serviceDue} onClose={() => setOpen(null)} onDone={d.reload} />}
+      {open === 'off' && <Confirm title={`${t.flTurnOff}: ${b.name}`} text={t.flTurnOffSure} label={t.flTurnOff} work={() => setActive(id, false)} onClose={() => setOpen(null)} onDone={() => { d.reload(); nav.back(); }} />}
       {open === 'delete' && <DeleteAsk kind="bus" id={id} title={`${t.flRemoveBus}: ${b.name}`} path={`/admin/buses/${id}`} onClose={() => setOpen(null)} onDone={() => { d.reload(); nav.back(); }} />}
     </Screen>
   );

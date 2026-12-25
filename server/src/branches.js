@@ -104,7 +104,7 @@ branchApi.patch('/branches/:id', need('branch'), async (req, res) => {
 branchApi.delete('/branches/:id', need('company'), async (req, res) => {
   const b = await own(req);
   if (!b) return missing(res);
-  const { n } = await get('SELECT (SELECT COUNT(*) FROM buses WHERE branch_id = ? AND guest = FALSE) + (SELECT COUNT(*) FROM routes WHERE branch_id = ?) + (SELECT COUNT(*) FROM users WHERE branch_id = ? AND guest = FALSE) AS n', b.id, b.id, b.id);
+  const { n } = await get('SELECT (SELECT COUNT(*) FROM buses WHERE branch_id = ? AND guest = FALSE AND off_at IS NULL) + (SELECT COUNT(*) FROM routes WHERE branch_id = ?) + (SELECT COUNT(*) FROM users WHERE branch_id = ? AND guest = FALSE) AS n', b.id, b.id, b.id);
   if (n > 0) return res.status(409).json({ error: 'Move or delete the buses, routes and people of this branch first' });
   const staff = await all('SELECT user_id FROM user_branches WHERE branch_id = ?', b.id);
   await run('DELETE FROM branches WHERE id = ?', b.id);

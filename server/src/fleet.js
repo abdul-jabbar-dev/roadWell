@@ -130,7 +130,7 @@ fleetApi.patch('/admin/vendors/:id', need('company'), async (req, res) => {
 fleetApi.delete('/admin/vendors/:id', need('company'), async (req, res) => {
   const v = await ownVendor(req);
   if (!v) return missing(res);
-  const { n } = await get('SELECT (SELECT COUNT(*) FROM buses WHERE vendor_id = ?) + (SELECT COUNT(*) FROM users WHERE vendor_id = ?) AS n', v.id, v.id);
+  const { n } = await get('SELECT (SELECT COUNT(*) FROM buses WHERE vendor_id = ? AND off_at IS NULL) + (SELECT COUNT(*) FROM users WHERE vendor_id = ?) AS n', v.id, v.id);
   if (Number(n) > 0) return res.status(409).json({ error: 'This vendor still has vehicles, drivers or logins here. Move or delete them first.' });
   await run('DELETE FROM vendors WHERE id = ?', v.id);
   toOrg(req.user.orgId, 'config:changed');
@@ -140,7 +140,7 @@ fleetApi.delete('/admin/vendors/:id', need('company'), async (req, res) => {
 /** What only the office knows about its vehicles. Not in the live messages: riders get those. */
 fleetApi.get('/admin/fleet', need('view'), async (req, res) => {
   const [scope, ...args] = scopeSql(req.user, 'b.branch_id');
-  const rows = await all(`SELECT b.id, b.vendor_id, v.name AS vendor_name, b.km_per_l, b.service_due, b.blocked FROM buses b LEFT JOIN vendors v ON v.id = b.vendor_id WHERE b.org_id = ? AND b.guest = FALSE${scope}`, req.user.orgId, ...args);
+  const rows = await all(`SELECT b.id, b.vendor_id, v.name AS vendor_name, b.km_per_l, b.service_due, b.blocked FROM buses b LEFT JOIN vendors v ON v.id = b.vendor_id WHERE b.org_id = ? AND b.guest = FALSE AND b.off_at IS NULL${scope}`, req.user.orgId, ...args);
   res.json(rows.map((b) => ({ id: b.id, vendorId: b.vendor_id ?? null, vendor: b.vendor_name ?? null, kmPerL: b.km_per_l ?? null, serviceDue: b.service_due ?? null, blocked: !!b.blocked })));
 });
 
@@ -168,7 +168,7 @@ fleetApi.get('/admin/reports/fuel', need('buses'), async (req, res) => {
   const org = req.user.orgId, from = Date.now() - d.days * DAY, [where, ...args] = scope;
   await fillKm(org);
   const [buses, trips, logs] = await Promise.all([
-    all(`SELECT b.id, b.name, b.km_per_l FROM buses b WHERE b.org_id = ? AND b.guest = FALSE${where} ORDER BY b.id`, org, ...args),
+    all(`SELECT b.id, b.name, b.km_per_l FROM buses b WHERE b.org_id = ? AND b.guest = FALSE AND b.off_at IS NULL${where} ORDER BY b.id`, org, ...args),
     all('SELECT bus_id, SUM(km) AS km FROM dispatches WHERE org_id = ? AND ended_at >= ? GROUP BY bus_id', org, from),
     all(`SELECT f.*, b.name AS bus_name, u.name AS by_name FROM fuel_logs f JOIN buses b ON b.id = f.bus_id LEFT JOIN users u ON u.id = f.created_by WHERE f.org_id = ? AND f.at >= ?${where} ORDER BY f.at DESC, f.id DESC`, org, from, ...args),
   ]);
@@ -282,7 +282,7 @@ for (const [path, table] of [['fuel', 'fuel_logs'], ['costs', 'trip_costs']]) {
 fleetApi.get('/admin/compliance', need('buses'), async (req, res) => {
   const org = req.user.orgId, [scope, ...args] = scopeSql(req.user, 'branch_id');
   const [buses, people, busPapers, personPapers] = await Promise.all([
-    all(`SELECT id, name, branch_id, blocked, service_due FROM buses WHERE org_id = ? AND guest = FALSE${scope}`, org, ...args),
+    all(`SELECT id, name, branch_id, blocked, service_due FROM buses WHERE org_id = ? AND guest = FALSE AND off_at IS NULL${scope}`, org, ...args),
     all(`SELECT id, name, branch_id, phone, access_until, driver_type FROM users WHERE org_id = ? AND role = 'driver' AND guest = FALSE${scope}`, org, ...args),
     papers('bus_paper', 'bus_id', org), papers('person_paper', 'user_id', org),
   ]);
@@ -302,7 +302,7 @@ fleetApi.get('/vendor', asVendor, async (req, res) => {
   const v = await get('SELECT * FROM vendors WHERE id = ? AND org_id = ?', me, org);
   if (!v) return missing(res);
   const [buses, drivers, licences, [card]] = await Promise.all([
-    all('SELECT b.id, b.name, b.plate, b.status, b.service_due, b.blocked, b.default_driver_id, r.name AS usual_route FROM buses b LEFT JOIN routes r ON r.id = b.default_route_id WHERE b.org_id = ? AND b.vendor_id = ? ORDER BY b.id', org, me),
+    all('SELECT b.id, b.name, b.plate, b.status, b.service_due, b.blocked, b.default_driver_id, r.name AS usual_route FROM buses b LEFT JOIN routes r ON r.id = b.default_route_id WHERE b.org_id = ? AND b.vendor_id = ? AND b.off_at IS NULL ORDER BY b.id', org, me),
     all("SELECT id, name, phone, status, access_until FROM users WHERE org_id = ? AND vendor_id = ? AND role = 'driver' ORDER BY name", org, me),
     papers('person_paper', 'user_id', org),
     scorecards(org, [v], dateOf(now).slice(0, 7), [''], [''], me),
@@ -332,7 +332,7 @@ fleetApi.put('/vendor/buses/:id/driver', asVendor, async (req, res) => {
   const d = parse(z.object({ driver_id: z.number().int().positive().nullable() }), req.body, res);
   if (!d) return;
   const { orgId: org, vendorId: me } = req.user;
-  const bus = await get('SELECT id FROM buses WHERE id = ? AND org_id = ? AND vendor_id = ?', idOf(req.params.id), org, me);
+  const bus = await get('SELECT id FROM buses WHERE id = ? AND org_id = ? AND vendor_id = ? AND off_at IS NULL', idOf(req.params.id), org, me);
   if (!bus) return missing(res);
   if (d.driver_id && !(await get("SELECT 1 AS x FROM users WHERE id = ? AND org_id = ? AND vendor_id = ? AND role = 'driver' AND status = 'active'", d.driver_id, org, me))) return res.status(400).json({ error: 'No such driver' });
   await run('UPDATE buses SET default_driver_id = ? WHERE id = ?', d.driver_id, bus.id);

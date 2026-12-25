@@ -717,4 +717,7 @@ ALTER TABLE payments ADD COLUMN IF NOT EXISTS plan TEXT;                  -- dai
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS days BIGINT;
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'period'; -- or 'add': more buses in a period that runs
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS lines TEXT;                 -- the bill: JSON [{kind, amount, ...}]
-ALTER TABLE payments ADD COLUMN IF NOT EXISTS counted_until BIGINT;       -- vehicles above the plan are charged up to here
+-- Dec 2026: no more vehicles than were paid for (busplaces.js).
+ALTER TABLE buses ADD COLUMN IF NOT EXISTS off_at BIGINT;                 -- deactivated: only its history is left
+ALTER TABLE organizations ADD COLUMN IF NOT EXISTS slots_used BIGINT NOT NULL DEFAULT 0; -- the most places for vehicles that were ever taken
+ALTER TABLE organizations ADD COLUMN IF NOT EXISTS swapped_at BIGINT;     -- when a vehicle last took the place of another

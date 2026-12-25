@@ -92,6 +92,7 @@ test('an admin cannot change, delete or use anything of another organization', a
     ['PATCH', `/admin/buses/${B.bus}`, { name: 'taken' }],
     ['PATCH', `/admin/buses/${B.bus}`, { status: 'broken' }],
     ['DELETE', `/admin/buses/${B.bus}`],
+    ['PUT', `/admin/buses/${B.bus}/active`, { active: false }],
     ['DELETE', `/admin/notices/${B.notice}`],
     ['PATCH', `/admin/users/${B.driver}`, { role: 'admin' }],
     ['DELETE', `/admin/users/${B.driver}`],
@@ -114,6 +115,7 @@ test('an admin cannot change, delete or use anything of another organization', a
     assert.notEqual(data?.error, 'Invalid input', `${method} ${p}: the test itself must send a valid request`);
   }
   assert.equal(await state(), was, 'B is exactly as before');
+  assert.ok(!(await call('GET', '/admin/vehicles', T.adminA)).data.some((b) => b.id === B.bus));
 });
 
 test('live positions, waiting riders and riders are heard only inside the organization', async () => {

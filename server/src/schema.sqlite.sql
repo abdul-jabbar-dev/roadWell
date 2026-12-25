@@ -12,6 +12,8 @@ CREATE TABLE IF NOT EXISTS organizations (
   trial_until INTEGER NOT NULL DEFAULT 0,
   trial_phone TEXT,                          -- 01XXXXXXXXX, of the person who started the trial
   trade_license TEXT,                        -- one company, one account
+  slots_used INTEGER NOT NULL DEFAULT 0,     -- the most places for vehicles that were ever taken, see busplaces.js
+  swapped_at INTEGER,                        -- when a vehicle last took the place of another
   price_per_day INTEGER,                     -- agreed for the enterprise plan, BDT for a bus for a day
   rules TEXT,                                -- JSON {"rest": {"level": "warn", "value": 30}}; NULL: as in rules.js
   costs INTEGER NOT NULL DEFAULT 0,          -- show costs, prices and cash on delivery
@@ -104,7 +106,6 @@ CREATE TABLE IF NOT EXISTS payments (
   days INTEGER,
   kind TEXT NOT NULL DEFAULT 'period',       -- or 'add': more buses in a period that runs
   lines TEXT,                                -- the bill: JSON [{kind, amount, ...}]
-  counted_until INTEGER,                     -- vehicles above the plan are charged up to here
   UNIQUE (org_id, from_at)                   -- the same month is never sold twice
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_payments_reference ON payments(method, reference) WHERE reference IS NOT NULL;
@@ -175,6 +176,7 @@ CREATE TABLE IF NOT EXISTS buses (
   service_due INTEGER,                     -- when the next service is
   blocked INTEGER NOT NULL DEFAULT 0,      -- no trips, for example because a paper has ended
   guest INTEGER NOT NULL DEFAULT 0,        -- a vehicle from outside, see instant.js
+  off_at INTEGER,                          -- deactivated: only its history is left
   UNIQUE (org_id, plate)
 );
 

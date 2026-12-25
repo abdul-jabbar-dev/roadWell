@@ -11,6 +11,7 @@ import { usePlace } from '../place.js';
 import { Line_, List, Loading, NumberField, Picker, Screen, Stats, useAct, TextField } from '../kit.jsx';
 import { BILL_LINE, BILL_STATE, METHOD, NO_PRICE, PLAN_WORD, fill, reminderOf, wishOf } from './company.sums.js';
 import { NotHere, keyed } from './OrgParts.jsx';
+import VehiclePlaces from './VehiclePlaces.jsx';
 import '../words/company.js';
 
 export default function Billing() {
@@ -54,7 +55,9 @@ function Cost({ b }) {
   const rates = plan.rates?.map((r, i, all) => (all.length > 1 ? fill(t.coRateRange, { price: t.taka(r.price), from: t.n(i ? all[i - 1].upTo + 1 : plan.minDays), to: t.n(r.upTo) }) : t.taka(r.price))).join(', ');
   const rule = adding ? t.coRateAdd : fill(t[{ daily: 'coRateDaily', monthly: 'coRateMonthly', enterprise: 'coRateBig' }[kind]], { rates, max: t.n(plan.maxBuses ?? 0), n: t.n(plan.oneBranchUnder ?? (big ? plan.minBuses : plan.maxDays)) });
   const kinds = [...Object.keys(b.plans), ...(b.state === 'paid' && b.plan ? ['add'] : [])];
+  const tooFew = !!wish && asked === wish && got.error?.code === 'too_few_buses';
   return (
+    <>
     <Card>
       <Head>{t.coCost}</Head>
       <Picker label={t.coPlan} value={kind} onChange={setKind} options={kinds.map((k) => ({ value: k, label: t[PLAN_WORD[k]] }))} />
@@ -62,9 +65,11 @@ function Cost({ b }) {
       {kind === 'daily' && <NumberField label={t.coCostDays} value={days} onChangeText={setDays} maxLength={3} />}
       {!big && <NumberField label={adding ? t.coCostMore : t.coCostBuses} value={adding ? more : buses} onChangeText={adding ? setMore : setBuses} maxLength={4} />}
       {wish && asked === wish && <Trouble text={got.error && (t[NO_PRICE[got.error.code]] ?? t.say(troubleOf(got.error)))} />}
-      {q?.lines?.map((l, i) => <Line_ key={l.kind} first={!i} label={fill(t[BILL_LINE[l.kind]] ?? l.kind, { buses: t.n(l.buses ?? 0), days: t.n(l.days ?? 0), price: t.taka(l.price ?? 0), vehicles: t.n(l.vehicles ?? 0) })} value={t.taka(l.amount)} />)}
+      {q?.lines?.map((l, i) => <Line_ key={l.kind} first={!i} label={fill(t[BILL_LINE[l.kind]] ?? l.kind, { buses: t.n(l.buses ?? 0), days: t.n(l.days ?? 0), price: t.taka(l.price ?? 0) })} value={t.taka(l.amount)} />)}
       {q?.amount != null && <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><T w={700}>{t.coToPay}</T><T w={700}>{t.taka(q.amount)}</T></View>}
     </Card>
+    {tooFew && <VehiclePlaces onDone={got.reload} />}
+    </>
   );
 }
 

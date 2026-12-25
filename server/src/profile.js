@@ -17,7 +17,7 @@ profileApi.get('/me/profile', own, async (req, res) => {
   const { id, orgId, role } = req.user, now = new Date(), month = new Date(now.getFullYear(), now.getMonth(), 1).getTime(), drives = role === 'driver';
   const [u, usual, papers, work] = await Promise.all([
     get('SELECT u.email, u.phone, u.trip_phone, u.member_id, u.driver_type, u.access_until, b.name AS branch, v.name AS vendor FROM users u LEFT JOIN branches b ON b.id = u.branch_id LEFT JOIN vendors v ON v.id = u.vendor_id WHERE u.id = ?', id),
-    drives ? get('SELECT name, plate FROM buses WHERE org_id = ? AND (driver_id = ? OR default_driver_id = ?) ORDER BY CASE WHEN driver_id = ? THEN 0 ELSE 1 END, id LIMIT 1', orgId, id, id, id) : null,
+    drives ? get('SELECT name, plate FROM buses WHERE org_id = ? AND off_at IS NULL AND (driver_id = ? OR default_driver_id = ?) ORDER BY CASE WHEN driver_id = ? THEN 0 ELSE 1 END, id LIMIT 1', orgId, id, id, id) : null,
     drives ? all("SELECT title, until_at FROM files WHERE org_id = ? AND kind = 'person_paper' AND user_id = ? AND until_at IS NOT NULL ORDER BY until_at", orgId, id) : [],
     // A trip that never began is no work
     drives ? get("SELECT COUNT(*) AS trips, SUM(ended_at - start_at) AS ms, SUM(km) AS km FROM dispatches WHERE org_id = ? AND driver_id = ? AND start_at >= ? AND ended_at > start_at AND COALESCE(end_reason, '') <> 'idle'", orgId, id, month) : null,

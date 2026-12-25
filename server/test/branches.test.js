@@ -100,6 +100,7 @@ test('nothing of another branch, or of no branch, can be changed', async () => {
     ['PATCH', `/admin/buses/${X.bus}`, { default_route_id: Y.route }],
     ['PATCH', `/admin/buses/${X.bus}`, { default_driver_id: Y.driver }],
     ['DELETE', `/admin/buses/${Y.bus}`],
+    ['PUT', `/admin/buses/${Y.bus}/active`, { active: false }],
     ['POST', '/admin/buses', { name: 'x', plate: 'N-9', branch_id: Y.id }],
     ['POST', '/admin/routes', { name: 'x', branch_id: Y.id }],
     ['POST', '/admin/users', { name: 'xx', email: 'q@q.test', password: 'password123', role: 'driver', branch_id: Y.id }],

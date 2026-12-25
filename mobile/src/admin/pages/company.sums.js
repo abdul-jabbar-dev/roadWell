@@ -138,7 +138,7 @@ export function wishOf(kind, days, buses) {
 }
 export const PLAN_WORD = { daily: 'coPlDaily', monthly: 'coPlMonthly', enterprise: 'coPlBig', add: 'coPlAdd' };
 /** Why the server gives no price: its code, in the words of the app. */
-export const NO_PRICE = { days: 'coNoDays', too_many_buses: 'coNoBuses', branches: 'coOneBranch', no_plan: 'coNoRunning', not_begun: 'coNoRunning' };
-export const BILL_LINE = { buses: 'coLnBuses', more: 'coLnBuses', offer: 'coLnOffer', extra: 'coLnExtra' };
+export const NO_PRICE = { days: 'coNoDays', too_many_buses: 'coNoBuses', too_few_buses: 'coTooFew', branches: 'coOneBranch', no_plan: 'coNoRunning', not_begun: 'coNoRunning' };
+export const BILL_LINE = { buses: 'coLnBuses', more: 'coLnBuses', offer: 'coLnOffer' };
 export const BILL_STATE = { trial: ['plan', 'coBsTrial'], paid: ['ok', 'coBsPaid'], grace: ['warn', 'coBsDue'], expired: ['bad', 'coBsStopped'] };
 export const METHOD = { bkash: 'bKash', nagad: 'Nagad', bank: 'coPayBank', cash: 'coPayCash', free: 'coPayFree' };
