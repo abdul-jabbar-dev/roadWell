@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { APP_URL, NAME, START_LABEL, START_LABEL_BN, START_URL } from '@/lib/site';
+import { LOGIN_URL, NAME, START_LABEL, START_LABEL_BN, START_URL } from '@/lib/site';
 import { Mark } from './Mark';
 import { Menu } from './Menu';
 
@@ -19,6 +19,7 @@ const BN = [
 
 export function Header({ bn = false }: { bn?: boolean }) {
   const links = bn ? BN : EN;
+  const login = { href: LOGIN_URL, text: bn ? 'লগ ইন' : 'Log in' };
   const other = bn ? { href: '/', text: 'English', lang: 'en' } : { href: '/bn', text: 'বাংলা', lang: 'bn' };
   return (
     <header className="top">
@@ -29,9 +30,9 @@ export function Header({ bn = false }: { bn?: boolean }) {
         </nav>
         {/* Another <html lang>, so a full page load: a plain link. */}
         <a className="lang" href={other.href} lang={other.lang} hrefLang={other.lang}>{other.text}</a>
-        {APP_URL && <a className="login" href={APP_URL}>{bn ? 'লগ ইন' : 'Log in'}</a>}
+        <a className="login" href={login.href}>{login.text}</a>
         <a className="button small" href={START_URL}>{bn ? START_LABEL_BN : START_LABEL}</a>
-        <Menu label={bn ? 'মেনু' : 'Menu'} links={bn ? links : [...links, { href: '/contact', text: 'Contact' }]} />
+        <Menu label={bn ? 'মেনু' : 'Menu'} links={[...links, ...(bn ? [] : [{ href: '/contact', text: 'Contact' }]), login]} />
       </div>
     </header>
   );

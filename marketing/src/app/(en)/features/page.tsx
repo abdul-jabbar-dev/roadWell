@@ -1,6 +1,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { Answers, Closing, PageHead } from '@/components/parts';
+import { LOGIN_URL } from '@/lib/site';
 import { APPS } from '@/content/apps';
 import adminTrips from '@/images/admin-rail-desktop.webp';
 import adminPhone from '@/images/admin-trips-phone.webp';
@@ -92,7 +93,7 @@ export default function Features() {
       <section className="section tint" id="apps">
         <div className="wrap">
           <h2>The three apps</h2>
-          <p className="intro">For Android. On an iPhone or a computer, open Routewell in the browser.</p>
+          <p className="intro">For Android. On an iPhone or a computer, <a href={LOGIN_URL}>open Routewell in the browser</a>.</p>
           {APPS.map((a) => (
             <article className={`app-show ${a.image.wide ? 'wide' : ''}`} id={a.id} key={a.id}>
               <figure className={a.image.wide ? 'shot' : 'phone'}>

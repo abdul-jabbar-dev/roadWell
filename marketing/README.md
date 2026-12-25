@@ -29,7 +29,7 @@ Pages and pictures are free without a limit. The function shares the 100,000 req
 ## Before it goes live
 
 1. Set `NEXT_PUBLIC_SITE_URL` to the real domain. Canonical links, the sitemap and share pictures use it.
-2. Set `NEXT_PUBLIC_APP_URL` when the web app has an address. Until then "Ask for a free trial" leads to the contact page.
+2. Set `NEXT_PUBLIC_APP_URL` when the web app gets its own domain. "Log in" opens it at `/#login` and "Start free trial" at `/#start` (`web/src/App.jsx` reads both). Release the web app first: an older one shows its own first page instead.
 3. Set at least one contact: `NEXT_PUBLIC_FORMS=on` together with `LEAD_WEBHOOK_URL` (the forms), `NEXT_PUBLIC_WHATSAPP` or `NEXT_PUBLIC_EMAIL`.
 4. Build again after each change of these: the pages are made while building.
 5. Add the site to Google Search Console and send it `/sitemap.xml`.

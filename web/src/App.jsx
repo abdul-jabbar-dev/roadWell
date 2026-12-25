@@ -33,14 +33,17 @@ const MENU = {
   driver: [['map', 'transport', 'My trip'], ['home', 'schedules', 'Bus schedule'], ['history', 'reports', 'My history'], ['timetable', 'routes', 'Routes'], ['me', 'people', 'My profile']],
 };
 
+// The marketing site leads here with /#login and /#start. Whoever is logged in already sees their own first page.
+const ASKED = { '#login': 'login', '#start': 'register' }[window.location.hash] ?? null;
+
 export default function App() {
   const [user, setUser] = useState(() => session.get()?.user || null);
   useLayoutEffect(() => wear(user?.role), [user?.role]);
   const [page, setPage] = useState(null);
   const [focus, setFocus] = useState(null); // trip to show on the map, from the schedule
-  const [door, setDoor] = useState(isApp || linkedCode() ? 'login' : null); // the installed app has no use for the public page
+  const [door, setDoor] = useState(ASKED ?? (isApp || linkedCode() ? 'login' : null)); // the installed app has no use for the public page
   const [link, setLink] = useState(!!auth.link); // opened from an email
-  const [trial, setTrial] = useState(false); // came to start an organization, not to join one
+  const [trial, setTrial] = useState(ASKED === 'register'); // came to start an organization, not to join one
   const [open, setOpen] = useState(() => !isPhone());
   const [lang, otherLang] = useLang(), words = user?.role === 'driver' ? DRIVER_WORDS[lang] : null; // only drivers read Bangla here
 

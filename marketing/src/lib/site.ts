@@ -11,13 +11,14 @@ export const SITE_URL =
 export const NAME = 'Routewell';
 export const MOTTO = 'No hardware. No hassle. Low cost.';
 
-const app = origin(process.env.NEXT_PUBLIC_APP_URL);
-/** Until the app has a public address, people who want to start talk to us instead of meeting a dead link. */
-export const APP_URL = app;
-export const START_URL = app ?? '/contact?for=trial';
+/** The Routewell web app. Every "Log in" and "Start free trial" leads there; web/src/App.jsx reads the part after #. */
+const APP_URL = origin(process.env.NEXT_PUBLIC_APP_URL) ?? 'https://routewell-7h8z.onrender.com';
+/** Whoever is logged in already lands on their dashboard. */
+export const LOGIN_URL = `${APP_URL}/#login`;
+export const START_URL = `${APP_URL}/#start`;
 export const DEMO_URL = '/contact?for=demo';
-export const START_LABEL = app ? 'Start free trial' : 'Ask for a free trial';
-export const START_LABEL_BN = app ? 'ফ্রি ট্রায়াল শুরু করুন' : 'ফ্রি ট্রায়াল নিন';
+export const START_LABEL = 'Start free trial';
+export const START_LABEL_BN = 'ফ্রি ট্রায়াল শুরু করুন';
 
 export const WHATSAPP = process.env.NEXT_PUBLIC_WHATSAPP?.replace(/\D/g, '') || undefined;
 export const EMAIL = process.env.NEXT_PUBLIC_EMAIL || undefined;

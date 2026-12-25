@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { SOLUTIONS } from '@/content/solutions';
-import { MOTTO, NAME, whatsappUrl } from '@/lib/site';
+import { LOGIN_URL, MOTTO, NAME, whatsappUrl } from '@/lib/site';
 import { Mark } from './Mark';
 
 export function Footer({ bn = false }: { bn?: boolean }) {
@@ -19,6 +19,7 @@ export function Footer({ bn = false }: { bn?: boolean }) {
           <Link href="/features#security">Security</Link>
           <Link href="/pricing">Pricing</Link>
           <Link href="/blog">Blog</Link>
+          <a href={LOGIN_URL}>Log in to your dashboard</a>
         </nav>
         <nav aria-label="Who it’s for" lang="en">
           <h2>Who it’s for</h2>

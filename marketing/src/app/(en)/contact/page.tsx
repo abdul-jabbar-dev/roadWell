@@ -3,7 +3,7 @@ import { Suspense } from 'react';
 import { PageHead } from '@/components/parts';
 import { pageMeta } from '@/lib/meta';
 import { BASE_BUSES, TRIAL_DAYS } from '@/lib/pricing';
-import { APP_URL, EMAIL, FORMS, WHATSAPP, whatsappUrl } from '@/lib/site';
+import { EMAIL, FORMS, LOGIN_URL, START_URL, WHATSAPP, whatsappUrl } from '@/lib/site';
 import { LeadForm, LeadFormFromUrl } from './LeadForm';
 
 const PATH = '/contact';
@@ -23,7 +23,7 @@ export default function Contact() {
         <div className="narrow">
           {chat && <><h2>WhatsApp</h2><p><a className="button" href={chat}>Message us on WhatsApp</a></p></>}
           {EMAIL && <p>Write to <a href={`mailto:${EMAIL}`}>{EMAIL}</a></p>}
-          {APP_URL && <p>Ready already? <a href={APP_URL}>Start the free trial yourself</a></p>}
+          <p>Ready already? <a href={START_URL}>Start the free trial yourself</a></p>
           {!FORMS && !WHATSAPP && !EMAIL && <p className="error">No contact details are set up yet. If this is your site, fill in .env (see README.md) and build it again.</p>}
           <h2>For a demo, tell us</h2>
           <ul className="plain">
@@ -32,6 +32,7 @@ export default function Contact() {
             <li>whether your drivers have Android phones</li>
           </ul>
           <h2>If you already use the apps</h2>
+          <p><a href={LOGIN_URL}>Log in to your dashboard</a></p>
           <p>Riders and drivers: your own transport office approves you, changes your details and knows your timetable, so ask there first. Write to us when the app itself does not work, and say which phone you have.</p>
           <p>To close your account, use <Link href="/policies/delete-account">Delete your account</Link>.</p>
         </div>
