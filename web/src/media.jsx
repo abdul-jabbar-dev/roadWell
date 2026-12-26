@@ -108,7 +108,7 @@ export const FileList = ({ files, onDelete }) => files.map((f) => {
 });
 
 /** A photo is made small, a PDF goes as it is. */
-export function SendPaper({ kind, owner, label, hint, button, dated, onDone }) {
+export function SendPaper({ kind, owner, label, hint, button, dated, extra, onDone }) {
   const [title, setTitle] = useState('');
   const [until, setUntil] = useState('');
   const [file, setFile] = useState(null);
@@ -117,7 +117,7 @@ export function SendPaper({ kind, owner, label, hint, button, dated, onDone }) {
     const pdf = file.type === 'application/pdf';
     if (pdf && file.size > 3_000_000) throw new Error('The PDF is bigger than 3 MB. Send a photo of it.');
     const [y, m, d] = until.split('-').map(Number);
-    await post(kind, owner, pdf ? file : await shrink(file, { longest: 1600 }), { title, ...(until && { until: new Date(y, m - 1, d + 1).getTime() }) }); // valid to the end of that day
+    await post(kind, owner, pdf ? file : await shrink(file, { longest: 1600 }), { title, ...extra, ...(until && { until: new Date(y, m - 1, d + 1).getTime() }) }); // valid to the end of that day
     setTitle(''); setUntil(''); setFile(null); setSent(sent + 1);
     await onDone();
   }

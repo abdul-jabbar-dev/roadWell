@@ -51,6 +51,7 @@ function Panel({ token, leave }) {
           <div className="request" key={r.id}>
             <div><strong>{r.name}</strong><span className="muted small">{day(r.at)}</span></div>
             <p>{W.reference}: <strong>{r.transaction}</strong></p>
+            {r.wish && <p className="small">{W.paidFor(r.wish)}</p>}
             <div className="row">
               <button className="ghost small" onClick={() => ask(`/requests/${r.id}/file`, { token }).then((b) => window.location.assign(URL.createObjectURL(b))).catch((e) => setError(e.message))}>{W.see}</button>
               <button className="small" onClick={() => setOpen({ org: data.customers.find((c) => c.id === r.orgId), request: r })}>{W.approve}</button>
@@ -98,21 +99,25 @@ function EndTrial({ token, org, onDone, onClose }) {
 }
 
 function Activate({ token, org, request, plans, onDone, onClose }) {
-  const [f, setF] = useState({ plan: org.plan ?? 'monthly', buses: org.maxBuses, days: 7, method: 'bkash', reference: request?.transaction ?? '' }), [q, setQ] = useState(null), [error, setError] = useState('');
+  const asked = request?.wish, adding = asked?.kind === 'add';
+  // What they paid for stands fixed; changing it takes a tap on Edit.
+  const [fixed, setFixed] = useState(!!asked);
+  const [f, setF] = useState({ plan: asked?.plan ?? org.plan ?? 'monthly', buses: asked?.buses ?? org.maxBuses, days: asked?.days ?? 7, method: 'bkash', reference: request?.transaction ?? '' }), [q, setQ] = useState(null), [error, setError] = useState('');
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
-  const wish = `plan=${f.plan}&buses=${f.buses}${f.plan === 'monthly' ? '' : `&days=${f.days}`}`;
+  const wish = adding ? `kind=add&buses=${f.buses}` : `plan=${f.plan}&buses=${f.buses}${f.plan === 'monthly' ? '' : `&days=${f.days}`}`;
   useEffect(() => { let mine = true; setQ(null); ask(`/orgs/${org.id}/quote?${wish}`, { token }).then((d) => mine && (setQ(d), setError(''))).catch((e) => mine && setError(e.message)); return () => { mine = false; }; }, [org.id, token, wish]);
   const save = async () => {
     if (!q) throw new Error(error || 'Wait for the price');
-    await ask(`/orgs/${org.id}/activate`, { token, method: 'POST', body: { plan: f.plan, buses: Number(f.buses), ...(f.plan !== 'monthly' && { days: Number(f.days) }), method: f.method, reference: f.reference || undefined, after: q.after, have: q.have, request: request?.id } });
+    await ask(`/orgs/${org.id}/activate`, { token, method: 'POST', body: { ...(adding ? { kind: 'add' } : { plan: f.plan, ...(f.plan !== 'monthly' && { days: Number(f.days) }) }), buses: Number(f.buses), method: f.method, reference: f.reference || undefined, after: q.after, have: q.have, request: request?.id } });
     onDone();
   };
   return (
     <Modal title={org.name} lead={W.activate} onClose={onClose}>
       <Form onSave={save} submit={W.approve}>
-        <Field label={W.plan}><select value={f.plan} onChange={set('plan')}>{plans.map((p) => <option key={p} value={p}>{W.plans[p]}</option>)}</select></Field>
-        <Field label={W.vehicles}><input type="number" min="1" value={f.buses} onChange={set('buses')} required /></Field>
-        {f.plan !== 'monthly' && <Field label={W.days}><input type="number" min="1" max="366" value={f.days} onChange={set('days')} required /></Field>}
+        {request && <p className="muted small">{asked ? W.filled : W.notSaid}{fixed && <button type="button" className="ghost small" onClick={() => setFixed(false)}>{W.edit}</button>}</p>}
+        {!adding && <Field label={W.plan}><select value={f.plan} onChange={set('plan')} disabled={fixed}>{plans.map((p) => <option key={p} value={p}>{W.plans[p]}</option>)}</select></Field>}
+        <Field label={adding ? W.more : W.vehicles}><input type="number" min="1" value={f.buses} onChange={set('buses')} readOnly={fixed} required /></Field>
+        {!adding && f.plan !== 'monthly' && <Field label={W.days}><input type="number" min="1" max="366" value={f.days} onChange={set('days')} readOnly={fixed} required /></Field>}
         <Field label={W.method}><select value={f.method} onChange={set('method')}>{['bkash', 'nagad', 'bank', 'cash', 'free'].map((m) => <option key={m} value={m}>{m}</option>)}</select></Field>
         <Field label={W.reference} optional><input value={f.reference} onChange={set('reference')} maxLength={80} /></Field>
         {q && <p className="summary">{W.amount(f.method === 'free' ? 0 : q.amount)}</p>}

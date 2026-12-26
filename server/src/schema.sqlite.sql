@@ -354,6 +354,7 @@ CREATE TABLE IF NOT EXISTS files (
   type TEXT NOT NULL,
   size INTEGER NOT NULL,
   title TEXT NOT NULL DEFAULT '',          -- "Fitness certificate", or the transaction id of a receipt
+  wish TEXT,                               -- of a receipt: what they say they paid for
   until_at INTEGER,                         -- when a paper stops being valid
   created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
   created_at INTEGER NOT NULL

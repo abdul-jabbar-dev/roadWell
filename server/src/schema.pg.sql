@@ -325,6 +325,7 @@ CREATE TABLE IF NOT EXISTS files (
   created_by BIGINT REFERENCES users(id) ON DELETE SET NULL,
   created_at BIGINT NOT NULL
 );
+ALTER TABLE files ADD COLUMN IF NOT EXISTS wish TEXT; -- of a receipt: what they say they paid for
 CREATE INDEX IF NOT EXISTS idx_files_org ON files(org_id, kind);
 
 -- Where a trip went: one point per 150 m or 5 minutes, deleted after 30 days.

@@ -69,3 +69,17 @@ test('the owner can cancel free time: then only a bought plan opens the service'
   assert.equal((await call('GET', '/buses', admin)).status, 200);
   assert.equal((await call('POST', `/owner/orgs/${c.id}/end-trial`, owner)).status, 409, 'what was bought is not cancelled this way');
 });
+
+test('a receipt says what was paid for, and the owner sees it', async () => {
+  const call = await server(3264, { OWNER_EMAIL: 'me@example.test', OWNER_PASSWORD: 'a long test password' });
+  const admin = (await call('POST', '/auth/login', null, { email: 'admin@demo.test', password: 'password123' })).data.token;
+  const owner = (await call('POST', '/owner/login', null, { email: 'me@example.test', password: 'a long test password' })).data.token;
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  const send = (query) => fetch(`http://localhost:3264/api/files/receipt/org?${query}`, { method: 'POST', headers: { authorization: `Bearer ${admin}`, 'content-type': 'image/png' }, body: png });
+  assert.equal((await send('title=BAD&plan=weekly&buses=2')).status, 400);
+  assert.equal((await send('title=OLD1')).status, 201, 'older apps say nothing about the plan');
+  assert.equal((await send('title=NEW1&plan=daily&buses=2&days=1')).status, 201);
+  const [newest, older] = (await call('GET', '/owner/overview', owner)).data.requests;
+  assert.deepEqual([newest.wish.plan, newest.wish.buses, newest.wish.days], ['daily', 2, 1]);
+  assert.equal(older.wish, null);
+});

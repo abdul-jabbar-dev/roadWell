@@ -23,7 +23,7 @@ export const paymentPhone = { title: 'amount', end: 'at', line: ['method', 'from
 export default function Billing() {
   const [b, setB] = useState(null);
   const [err, setErr] = useState('');
-  const [few, setFew] = useState(false), [turn, setTurn] = useState(0); // the wished plan is too small for the active vehicles
+  const [few, setFew] = useState(false), [wish, setWish] = useState(null), [turn, setTurn] = useState(0); // the wished plan is too small for the active vehicles
   const receipts = useFiles('receipt');
   useEffect(() => { api('/admin/billing').then(setB).catch((e) => setErr(e.message)); }, []);
   if (err) return <div className="error">{err}</div>;
@@ -38,7 +38,7 @@ export default function Billing() {
         <div><span>{b.state === 'trial' || b.state === 'paid' ? 'Runs until' : 'Ended on'}</span><strong>{lastDay(b.until)}</strong></div>
         <div><span>Buses in the plan</span><strong>{b.maxBuses}</strong>{W.upTo(b) && <small>{W.upTo(b)}</small>}</div>
       </div>
-      <section className="box builder"><h2>{W.title}</h2><PlanPicker b={b} plans={b.plans} path="/admin/billing/quote" turn={turn} onPick={({ quote, code }) => (quote || code) && setFew(code === 'too_few_buses')} /></section>
+      <section className="box builder"><h2>{W.title}</h2><PlanPicker b={b} plans={b.plans} path="/admin/billing/quote" turn={turn} onPick={({ wish: w, quote, code }) => { setWish(w); if (quote || code) setFew(code === 'too_few_buses'); }} /></section>
       <section className="box"><h2>Day plan rules</h2><ul>{dayRules(b.tripOverrunHours).map((r) => <li key={r}>{r}</li>)}</ul></section>
       {few && <VehiclePlaces onDone={() => setTurn((n) => n + 1)} />}
       <section className="box"><h2>{W.perDay}</h2>
@@ -48,7 +48,8 @@ export default function Billing() {
       </section>
       <div className="summary"><strong>How to pay</strong><span className="pay-to">{b.payTo ?? 'Contact Bahonix for the payment details.'}</span><span className="muted small">Send us the receipt below afterwards.</span></div>
       <section className="box"><h2>Send a receipt</h2><p className="muted">A screenshot of the payment. We look at it and extend your plan.</p>
-        <SendPaper kind="receipt" label="Transaction ID" hint={b.payTo && W.confirm(b.payTo)} button="Send receipt" onDone={receipts.reload} />
+        {wish && <p className="summary">{W.payingFor(wish)}</p>}
+        <SendPaper kind="receipt" extra={wish} label="Transaction ID" hint={b.payTo && W.confirm(b.payTo)} button="Send receipt" onDone={receipts.reload} />
         {receipts.error && <div className="error" role="alert">{receipts.error}</div>}
         <FileList files={receipts.list} />
       </section>

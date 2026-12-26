@@ -2,6 +2,8 @@
 // the apps ask for it (GET /config, /admin/billing), and what is charged is always worked out here, never sent by them.
 // Nothing stores "paid until" by itself: it is the end of the latest payment, or of the trial when there is none. So the
 // list of payments and the access of a customer cannot disagree.
+import { z } from 'zod';
+
 const DAY = 86_400_000;
 const setting = (name, usual) => { const n = Number(process.env[name]); return process.env[name]?.trim() && Number.isInteger(n) && n >= 0 ? n : usual; };
 
@@ -74,6 +76,11 @@ export function nextPeriod(org, days, now = Date.now(), plan = null) {
 }
 
 // ---------- what it costs ----------
+/** What somebody wants to buy. There is no price in it: that is worked out here. */
+export const wish = z.object({
+  kind: z.enum(['period', 'add']).default('period'), plan: z.enum(Object.keys(PLANS)).optional(),
+  days: z.coerce.number().int().min(1).max(366).optional(), buses: z.coerce.number().int().min(1).max(10_000),
+});
 const no = (code, error) => ({ error, code });
 const total = (lines) => lines.reduce((n, l) => n + l.amount, 0);
 

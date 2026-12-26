@@ -317,6 +317,7 @@ addWords({
   coSentBefore: ['আগে পাঠানো রসিদ', 'Receipts sent before', 'पहले भेजी रसीदें'],
   coPayments: ['টাকা দেওয়া হয়েছে', 'Payments', 'भुगतान'],
   coNoPayments: ['এখনো কোনো টাকা দেওয়া হয়নি।', 'No payments yet.', 'अभी कोई भुगतान नहीं।'],
+  coPayingFor: ['যে জন্য টাকা দিচ্ছেন: {what}। পাঠানোর আগে উপরে সেটা বেছে নিন।', 'You are paying for: {what}. Choose it above before you send.', 'आप इसके लिए भुगतान कर रहे हैं: {what}। भेजने से पहले ऊपर चुनें।'],
   coForBuses: ['{n}টি বাস', '{n} buses', '{n} बसें'],
   coPayBank: ['ব্যাংক', 'Bank', 'बैंक'],
   coPayCash: ['নগদ', 'Cash', 'नकद'],

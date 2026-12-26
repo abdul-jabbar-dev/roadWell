@@ -45,7 +45,7 @@ ownerApi.get('/owner/overview', async (_req, res) => {
     all("SELECT org_id, role, COUNT(*) AS n FROM users WHERE status = 'active' AND guest = FALSE AND org_id IS NOT NULL GROUP BY org_id, role"),
     all('SELECT org_id, COUNT(*) AS n, MAX(created_at) AS last FROM dispatches WHERE created_at > ? GROUP BY org_id', since),
     all('SELECT org_id, COUNT(*) AS n FROM parcels WHERE created_at > ? GROUP BY org_id', since),
-    all("SELECT id, org_id, title, created_at FROM files WHERE kind = 'receipt' ORDER BY id DESC LIMIT 200"),
+    all("SELECT id, org_id, title, wish, created_at FROM files WHERE kind = 'receipt' ORDER BY id DESC LIMIT 200"),
     all('SELECT file_id, state, note FROM owner_requests ORDER BY at DESC LIMIT 1000'),
     all('SELECT at, what, org_id, detail FROM owner_log ORDER BY id DESC LIMIT 30'),
   ]);
@@ -63,7 +63,7 @@ ownerApi.get('/owner/overview', async (_req, res) => {
   res.json({
     totals: { customers: customers.length, states: count('state'), plans: count('plan'), buses: customers.reduce((n, c) => n + c.buses, 0) },
     customers,
-    requests: receipts.map((r) => ({ id: r.id, orgId: r.org_id, name: orgOf(r.org_id)?.name ?? '', transaction: r.title, at: Number(r.created_at), state: answer.get(r.id)?.state ?? 'new', note: answer.get(r.id)?.note ?? '' })),
+    requests: receipts.map((r) => ({ id: r.id, orgId: r.org_id, name: orgOf(r.org_id)?.name ?? '', transaction: r.title, wish: r.wish ? JSON.parse(r.wish) : null, at: Number(r.created_at), state: answer.get(r.id)?.state ?? 'new', note: answer.get(r.id)?.note ?? '' })),
     log: entries.map((e) => ({ at: Number(e.at), what: e.what, name: e.org_id ? orgOf(Number(e.org_id))?.name ?? '' : '', detail: e.detail })),
     plans: Object.keys(PLANS),
   });

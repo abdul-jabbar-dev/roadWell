@@ -15,7 +15,7 @@ import VehiclePlaces from './VehiclePlaces.jsx';
 import '../words/company.js';
 
 export default function Billing() {
-  const t = useWords(), place = usePlace(), company = place.can('company');
+  const t = useWords(), place = usePlace(), company = place.can('company'), [picked, setPicked] = useState(null);
   const got = useGet(company ? '/admin/billing' : null), b = got.data;
   if (!company) return <NotHere title={t.pgBilling} />;
   const [tone, word] = BILL_STATE[b?.state] ?? ['done', null], note = reminderOf(b);
@@ -30,7 +30,7 @@ export default function Billing() {
           [b?.state === 'trial' || b?.state === 'paid' ? t.coRunsUntil : t.coEndedOn, b?.until && (b.until + 6 * 3_600_000) % 86_400_000 !== 0 ? /* not a midnight of Dhaka: say the hour */ t.at(b.until) : day(b?.until ? b.until - 1 : null)],
           [t.coBusesInPlan, b?.plan === 'enterprise' ? t.coNoLimit : t.n(b?.maxBuses ?? 0)],
         ]} />
-        {b?.plans && <Cost b={b} />}
+        {b?.plans && <Cost b={b} onPick={setPicked} />}
         {b?.tripOverrunHours && <Card>
           <Head>{t.coDayRules}</Head>
           {[t.coDayRule1, t.coDayRule2, t.coDayRule3].map((r) => <Hint key={r}>{fill(r, { n: t.n(b.tripOverrunHours) })}</Hint>)}
@@ -40,7 +40,7 @@ export default function Billing() {
           <T selectable>{b?.payTo ?? t.coPayContact}</T>
           <Hint>{t.coHowToPayMore}</Hint>
         </Card>
-        <Receipt payTo={b?.payTo} />
+        <Receipt payTo={b?.payTo} picked={picked} />
         <Head>{t.coPayments}</Head>
         <List items={b?.payments ?? []} max={24} empty={t.coNoPayments} row={(p, first) => (
           <Row key={p.id} first={first} icon="cash" title={t.taka(p.amount ?? 0)} chevron={false} right={day(p.at)}
@@ -52,11 +52,16 @@ export default function Billing() {
 }
 
 /** Choose a plan and see its price. The server works it out, so nothing here can be wrong or old. */
-function Cost({ b }) {
+function Cost({ b, onPick }) {
   const t = useWords(), [kind, setKind] = useState('monthly'), [days, setDays] = useState('7'), [buses, setBuses] = useState(String(b.maxBuses)), [more, setMore] = useState('1');
   const big = kind === 'enterprise', adding = kind === 'add', plan = b.plans[adding ? b.plan : kind], wish = big ? null : wishOf(kind, days, adding ? more : buses);
   const [asked, setAsked] = useState(wish), got = useGet(asked && `/admin/billing/quote?${asked}`, { lasting: false }), q = wish && asked === wish && !got.error ? got.data : null;
   useEffect(() => { const clock = setTimeout(() => setAsked(wish), 400); return () => clearTimeout(clock); }, [wish]); // not for each key
+  // What is chosen goes along with the receipt.
+  useEffect(() => {
+    const n = Number(adding ? more : buses);
+    onPick(Number.isInteger(n) && n > 0 ? (adding ? { kind, buses: n } : { plan: kind, buses: n, ...(kind !== 'monthly' && Number(days) > 0 && { days: Number(days) }) }) : null);
+  }, [kind, days, buses, more]); // eslint-disable-line react-hooks/exhaustive-deps
   const rates = plan.rates?.map((r, i, all) => (all.length > 1 ? fill(t.coRateRange, { price: t.taka(r.price), from: t.n(i ? all[i - 1].upTo + 1 : plan.minDays), to: t.n(r.upTo) }) : t.taka(r.price))).join(', ');
   const rule = adding ? t.coRateAdd : fill(t[{ daily: 'coRateDaily', monthly: 'coRateMonthly', enterprise: 'coRateBig' }[kind]], { rates, max: t.n(plan.maxBuses ?? 0), n: t.n(plan.oneBranchUnder ?? (big ? plan.minBuses : plan.maxDays)) });
   const kinds = [...Object.keys(b.plans), ...(b.state === 'paid' && b.plan ? ['add'] : [])];
@@ -79,7 +84,7 @@ function Cost({ b }) {
 }
 
 /** A picture of the payment, with its transaction ID, and the receipts sent before. */
-function Receipt({ payTo }) {
+function Receipt({ payTo, picked }) {
   const t = useWords(), act = useAct(), photo = usePhoto(act.setError), [ref, setRef] = useState(''), [sent, setSent] = useState(false), [look, setLook] = useState(null);
   const got = useGet('/files?kind=receipt'), list = Array.isArray(got.data) ? got.data : [];
   const send = () => act.run(async () => {
@@ -87,13 +92,14 @@ function Receipt({ payTo }) {
     const title = ref.trim();
     if (!title) throw keyed('coNeedRef');
     if (!photo.uri) throw keyed('coNeedPicture');
-    await sendPicture(`/files/receipt/org?title=${encodeURIComponent(title.slice(0, 80))}`, photo.uri);
+    await sendPicture(`/files/receipt/org?${new URLSearchParams({ title: title.slice(0, 80), ...picked })}`, photo.uri);
     setRef(''); setSent(true); got.reload();
   });
   return (
     <Card>
       <Head>{t.coSendReceipt}</Head>
       <Hint>{t.coSendReceiptMore}</Hint>
+      {picked && <T w={600}>{fill(t.coPayingFor, { what: [picked.kind === 'add' ? t.coPlAdd : t[PLAN_WORD[picked.plan]], fill(t.coForBuses, { n: t.n(picked.buses) }), picked.days && fill(t.coPlDays, { plan: '', n: t.n(picked.days) }).replace(/^, /, '')].filter(Boolean).join(' · ') })}</T>}
       <TextField label={t.coTransaction} value={ref} maxLength={80} autoCapitalize="characters" autoCorrect={false} onChangeText={(v) => { setSent(false); setRef(v); }} />
       {!!payTo && <Hint>{fill(t.coPayConfirm, { to: payTo })}</Hint>}
       {photo.uri && <Image source={{ uri: photo.uri }} resizeMode="contain" accessibilityLabel={t.coReceipt} style={{ height: 170, borderRadius: 10 }} />}

@@ -11,6 +11,7 @@ import { toOrg } from './realtime.js';
 import { filesOn, saveFile, sendFile, room, removeFiles, typeOf, MAX_PICTURE, MAX_PAPER } from './files.js';
 import { orgOf } from './orgs.js';
 import { mailReceipt } from './paymail.js';
+import { wish } from './billing.js';
 
 export const mediaApi = express.Router();
 const ORG_LIMIT = (Number(process.env.ORG_FILES_MB) || 100) * 1_000_000; // one customer must not fill the storage of all
@@ -109,7 +110,7 @@ const raw = (limit) => {
 export const rawPicture = raw(MAX_PICTURE);
 const rawPaper = raw(MAX_PAPER);
 /** Keeps the bytes for the organization of `user`: { id }, or an error to answer. */
-export async function addFile(user, kind, { bus = null, person = null, bytes, title = '', until = null }) {
+export async function addFile(user, kind, { bus = null, person = null, bytes, title = '', until = null, paidFor = null }) {
   const k = KINDS[kind], org = user.orgId, type = typeOf(bytes), owner = bus ?? person;
   if (!filesOn) return { status: 503, error: 'File storage is not set up yet' };
   if (!type || (!k.paper && !type.startsWith('image/'))) return { status: 400, error: k.paper ? 'Send a JPEG or PNG picture, or a PDF' : 'Send a JPEG or PNG picture' };
@@ -117,8 +118,8 @@ export async function addFile(user, kind, { bus = null, person = null, bytes, ti
   if (Number(used) + bytes.length > ORG_LIMIT) return { status: 409, error: 'Your organization has used all its room for files. Delete old papers first.' };
   const name = await saveFile(`${org}/${kind}${owner ? `/${owner}` : ''}`, kind, { bytes, type });
   try {
-    return await get('INSERT INTO files (org_id,kind,bus_id,user_id,name,type,size,title,until_at,created_by,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?) RETURNING id',
-      org, kind, bus, person, name, type, bytes.length, title, until, user.id, Date.now());
+    return await get('INSERT INTO files (org_id,kind,bus_id,user_id,name,type,size,title,wish,until_at,created_by,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id',
+      org, kind, bus, person, name, type, bytes.length, title, paidFor && JSON.stringify(paidFor), until, user.id, Date.now());
   } catch (e) { await removeFiles([name]).catch(() => {}); throw e; }
 }
 /** Files by their ids; null and undefined are none. */
@@ -128,8 +129,11 @@ export async function dropFiles(ids) {
 mediaApi.post('/files/:kind/:owner', login, uploads, mayAdd, (req, res, next) => (KINDS[req.params.kind].paper ? rawPaper : rawPicture)(req, res, next), async (req, res) => {
   const { kind } = req.params, k = KINDS[kind], org = req.user.orgId, d = about.safeParse(req.query);
   if (!d.success || (k.paper && !d.data.title)) return res.status(400).json({ error: kind === 'receipt' ? 'Write the transaction ID' : 'Say what it is' });
+  // What they paid for, so the owner does not have to guess. Older apps do not say.
+  const paidFor = kind === 'receipt' && req.query.buses != null ? wish.safeParse(req.query) : null;
+  if (paidFor && !paidFor.success) return res.status(400).json({ error: 'Choose a plan' });
   const bus = k.of === 'bus' ? req.owner : null, person = k.of === 'user' ? req.owner : null;
-  const { id, error, status } = await addFile(req.user, kind, { bus, person, bytes: req.body, title: d.data.title, until: d.data.until });
+  const { id, error, status } = await addFile(req.user, kind, { bus, person, bytes: req.body, title: d.data.title, until: d.data.until, paidFor: paidFor?.data });
   if (error) return res.status(status).json({ error });
   if (k.one) await drop(await all(`SELECT id, name FROM files WHERE org_id = ? AND kind = ? AND id < ?${bus ? ' AND bus_id = ?' : person ? ' AND user_id = ?' : ''}`, org, kind, id, ...(req.owner ? [req.owner] : [])));
   if (kind === 'logo') toOrg(org, 'config:changed');

@@ -4,13 +4,8 @@ import { get, run, isDuplicate } from './db.js';
 import { loadOrgs, orgOf } from './orgs.js';
 import { inTurn } from './transport.js';
 import { activeBuses } from './busplaces.js';
-import { billingOf, quote, quoteMore, METHODS, PLANS } from './billing.js';
+import { billingOf, quote, quoteMore, wish, METHODS, PLANS } from './billing.js';
 
-/** What somebody wants to buy. There is no price in it: that is worked out here. */
-export const wish = z.object({
-  kind: z.enum(['period', 'add']).default('period'), plan: z.enum(Object.keys(PLANS)).optional(),
-  days: z.coerce.number().int().min(1).max(366).optional(), buses: z.coerce.number().int().min(1).max(10_000),
-});
 export const paid = wish.extend({ after: z.number().int(), have: z.number().int().optional(), method: z.enum(METHODS), reference: z.string().trim().toUpperCase().max(80).optional() });
 
 /** { lines, amount, ... } or { error, code }. */
@@ -39,3 +34,5 @@ export const record = (orgId, d, by) => inTurn(`pay-org${orgId}`, async () => {
   await loadOrgs();
   return { status: 201, data: billingOf(orgOf(orgId)) };
 });
+
+export { wish };

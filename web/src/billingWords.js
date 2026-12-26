@@ -8,6 +8,7 @@ export const BILLING = {
   rule: { daily: (p) => `Up to ${p.maxBuses} buses, ${p.minDays} to ${p.maxDays} days. Under ${p.oneBranchUnder} days: one branch.`, monthly: (p) => `Up to ${p.maxBuses} buses, ${p.maxDays} days.`, enterprise: (p) => `From ${p.minBuses} buses, no upper limit. Contact us for the price.`, add: () => 'You pay for the days that are left.' },
   rates: (p) => (p.rates ? p.rates.map((r, i) => `${taka(r.price)}${p.rates.length > 1 ? ` (${i ? p.rates[i - 1].upTo + 1 : p.minDays}–${r.upTo} days)` : ''}`).join(', ') : 'Contact us'),
   perDay: 'Price for one bus for one day', all: 'All features and all three apps are in every plan. No base fee, and nothing renews by itself.',
+  payingFor: (w) => `You are paying for: ${w.kind === 'add' ? `${buses(w.buses)} more` : `${PLAN[w.plan]} plan, ${buses(w.buses)}${w.days ? `, ${days(w.days)}` : ''}`}. Choose it above before you send.`,
   line: (l) => ({ buses: `${buses(l.buses)} × ${days(l.days)} × ${taka(l.price)}`, more: `${buses(l.buses)} more × ${days(l.days)} × ${taka(l.price)}`, offer: 'Offer' })[l.kind] ?? l.kind,
   runs: (b) => (b.plan ? `${PLAN[b.plan]}, ${days(b.days)}` : null), upTo: (b) => (b.plan === 'enterprise' ? 'no limit' : null),
   landing: (p) => `From ${taka(p.monthly.rates[0].price)} per bus a day`, landingMore: (p) => `Daily: ${BILLING.rates(p.daily)}. Monthly: ${BILLING.rates(p.monthly)}. More than ${p.monthly.maxBuses} buses: contact us. Riders are not counted, and there is no base fee. Pay by bKash, Nagad or bank.`,
