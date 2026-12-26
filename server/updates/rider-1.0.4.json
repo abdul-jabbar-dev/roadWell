@@ -1,5 +1,293 @@
 {
  "native": "711c91ef521b1af8d37ea68e566ea375c184a895",
- "manifest": null,
- "development": null
+ "manifest": {
+  "id": "34b1f2d6-3ba1-4be8-8649-e46d2e69cab8",
+  "createdAt": "2026-12-26T04:47:19.912Z",
+  "runtimeVersion": "1.0.4",
+  "launchAsset": {
+   "hash": "YS9CnHdTV2k6lpHn6sRfKmmh59W5ghFq8Xl7DrL5eDc",
+   "key": "db60204a579f2a1cfb24c34d85f7f9a8",
+   "contentType": "application/javascript",
+   "url": "/api/app/js/612f429c775357693a9691e7eac45f2a69a1e7d5b982116af1797b0eb2f97837"
+  },
+  "assets": [
+   {
+    "hash": "NA2xBZhaAmZm0dDcVXMn3pqdhsJOEk6_UfW7CVpiUcI",
+    "key": "6f2de294aef65b2911257d6bee235a35",
+    "contentType": "image/png",
+    "fileExtension": ".png",
+    "url": "/api/app/js/340db105985a026666d1d0dc557327de9a9d86c24e124ebf51f5bb095a6251c2"
+   },
+   {
+    "hash": "ncVFG0oVuRCcpA3Y9igDNmXRXj_ioAc4XDf2BGijyPc",
+    "key": "8ff3cff48567582b059717832767bb08",
+    "contentType": "image/png",
+    "fileExtension": ".png",
+    "url": "/api/app/js/9dc5451b4a15b9109ca40dd8f628033665d15e3fe2a007385c37f60468a3c8f7"
+   },
+   {
+    "hash": "I_fmE4VZVLNP15WfUlVE80SuH-RpmYj2CTLro-vLqIw",
+    "key": "7b43dbcacb8cbe975e8cb4ee0bdd7e68",
+    "contentType": "image/png",
+    "fileExtension": ".png",
+    "url": "/api/app/js/23f7e613855954b34fd7959f525544f344ae1fe4699988f60932eba3ebcba88c"
+   },
+   {
+    "hash": "ViwQdwN1bhL-S1DzezADd8EilcHqKv4EloyHkG0-z_I",
+    "key": "29481218ae1841c467ece11fa5bc9aac",
+    "contentType": "image/png",
+    "fileExtension": ".png",
+    "url": "/api/app/js/562c107703756e12fe4b50f37b300377c12295c1ea2afe04968c87906d3ecff2"
+   }
+  ],
+  "metadata": {
+   "number": "1",
+   "code": "index-1c7a43ecc0f4f8393f470a7a92030d5c"
+  },
+  "extra": {
+   "expoClient": {
+    "name": "Bahonix",
+    "slug": "bahonix",
+    "version": "1.0.4",
+    "runtimeVersion": "1.0.4",
+    "updates": {
+     "url": "https://routewell-7h8z.onrender.com/api/app/rider/js",
+     "checkAutomatically": "ON_ERROR_RECOVERY",
+     "fallbackToCacheTimeout": 0
+    },
+    "platforms": [
+     "android"
+    ],
+    "orientation": "portrait",
+    "icon": "./assets/rider/icon.png",
+    "userInterfaceStyle": "automatic",
+    "android": {
+     "package": "app.bahonix.rider",
+     "versionCode": 5,
+     "allowBackup": false,
+     "adaptiveIcon": {
+      "foregroundImage": "./assets/rider/adaptive.png",
+      "monochromeImage": "./assets/rider/mono.png",
+      "backgroundColor": "#f5b31b"
+     },
+     "permissions": [
+      "android.permission.REQUEST_INSTALL_PACKAGES",
+      "android.permission.SCHEDULE_EXACT_ALARM",
+      "android.permission.USE_EXACT_ALARM",
+      "android.permission.ACCESS_COARSE_LOCATION",
+      "android.permission.ACCESS_FINE_LOCATION"
+     ],
+     "blockedPermissions": [
+      "android.permission.SYSTEM_ALERT_WINDOW",
+      "android.permission.READ_EXTERNAL_STORAGE",
+      "android.permission.WRITE_EXTERNAL_STORAGE",
+      "android.permission.RECORD_AUDIO",
+      "android.permission.ACCESS_BACKGROUND_LOCATION",
+      "android.permission.FOREGROUND_SERVICE",
+      "android.permission.FOREGROUND_SERVICE_LOCATION"
+     ]
+    },
+    "plugins": [
+     [
+      "expo-location",
+      {}
+     ],
+     [
+      "expo-font",
+      {
+       "fonts": [
+        "./assets/common/Overpass-Regular.ttf",
+        "./assets/common/Overpass-SemiBold.ttf",
+        "./assets/common/Overpass-ExtraBold.ttf",
+        "./assets/common/rwicons.ttf"
+       ]
+      }
+     ],
+     [
+      "expo-notifications",
+      {
+       "icon": "./assets/rider/notification.png",
+       "color": "#f5b31b"
+      }
+     ],
+     [
+      "expo-image-picker",
+      {
+       "microphonePermission": false
+      }
+     ],
+     "./plugins/release.js",
+     "./plugins/bars.js",
+     [
+      "expo-secure-store",
+      {
+       "configureAndroidBackup": false
+      }
+     ],
+     "@maplibre/maplibre-react-native",
+     [
+      "expo-build-properties",
+      {
+       "android": {
+        "usesCleartextTraffic": false,
+        "buildArchs": [
+         "arm64-v8a",
+         "armeabi-v7a"
+        ],
+        "enableMinifyInReleaseBuilds": true,
+        "enableShrinkResourcesInReleaseBuilds": true,
+        "useLegacyPackaging": true
+       }
+      }
+     ]
+    ],
+    "sdkVersion": "58.0.0"
+   }
+  }
+ },
+ "development": {
+  "id": "34b1f2d6-3ba1-4be8-8649-e46d2e69cab8",
+  "createdAt": "2026-12-26T04:47:19.912Z",
+  "runtimeVersion": "1.0.4",
+  "launchAsset": {
+   "hash": "YS9CnHdTV2k6lpHn6sRfKmmh59W5ghFq8Xl7DrL5eDc",
+   "key": "db60204a579f2a1cfb24c34d85f7f9a8",
+   "contentType": "application/javascript",
+   "url": "/api/app/js/612f429c775357693a9691e7eac45f2a69a1e7d5b982116af1797b0eb2f97837"
+  },
+  "assets": [
+   {
+    "hash": "NA2xBZhaAmZm0dDcVXMn3pqdhsJOEk6_UfW7CVpiUcI",
+    "key": "6f2de294aef65b2911257d6bee235a35",
+    "contentType": "image/png",
+    "fileExtension": ".png",
+    "url": "/api/app/js/340db105985a026666d1d0dc557327de9a9d86c24e124ebf51f5bb095a6251c2"
+   },
+   {
+    "hash": "ncVFG0oVuRCcpA3Y9igDNmXRXj_ioAc4XDf2BGijyPc",
+    "key": "8ff3cff48567582b059717832767bb08",
+    "contentType": "image/png",
+    "fileExtension": ".png",
+    "url": "/api/app/js/9dc5451b4a15b9109ca40dd8f628033665d15e3fe2a007385c37f60468a3c8f7"
+   },
+   {
+    "hash": "I_fmE4VZVLNP15WfUlVE80SuH-RpmYj2CTLro-vLqIw",
+    "key": "7b43dbcacb8cbe975e8cb4ee0bdd7e68",
+    "contentType": "image/png",
+    "fileExtension": ".png",
+    "url": "/api/app/js/23f7e613855954b34fd7959f525544f344ae1fe4699988f60932eba3ebcba88c"
+   },
+   {
+    "hash": "ViwQdwN1bhL-S1DzezADd8EilcHqKv4EloyHkG0-z_I",
+    "key": "29481218ae1841c467ece11fa5bc9aac",
+    "contentType": "image/png",
+    "fileExtension": ".png",
+    "url": "/api/app/js/562c107703756e12fe4b50f37b300377c12295c1ea2afe04968c87906d3ecff2"
+   }
+  ],
+  "metadata": {
+   "number": "1",
+   "code": "index-1c7a43ecc0f4f8393f470a7a92030d5c"
+  },
+  "extra": {
+   "expoClient": {
+    "name": "Bahonix",
+    "slug": "bahonix",
+    "version": "1.0.4",
+    "runtimeVersion": "1.0.4",
+    "updates": {
+     "url": "https://routewell-7h8z.onrender.com/api/app/rider/js",
+     "checkAutomatically": "ON_ERROR_RECOVERY",
+     "fallbackToCacheTimeout": 0
+    },
+    "platforms": [
+     "android"
+    ],
+    "orientation": "portrait",
+    "icon": "./assets/rider/icon.png",
+    "userInterfaceStyle": "automatic",
+    "android": {
+     "package": "app.bahonix.rider",
+     "versionCode": 5,
+     "allowBackup": false,
+     "adaptiveIcon": {
+      "foregroundImage": "./assets/rider/adaptive.png",
+      "monochromeImage": "./assets/rider/mono.png",
+      "backgroundColor": "#f5b31b"
+     },
+     "permissions": [
+      "android.permission.REQUEST_INSTALL_PACKAGES",
+      "android.permission.SCHEDULE_EXACT_ALARM",
+      "android.permission.USE_EXACT_ALARM",
+      "android.permission.ACCESS_COARSE_LOCATION",
+      "android.permission.ACCESS_FINE_LOCATION"
+     ],
+     "blockedPermissions": [
+      "android.permission.SYSTEM_ALERT_WINDOW",
+      "android.permission.READ_EXTERNAL_STORAGE",
+      "android.permission.WRITE_EXTERNAL_STORAGE",
+      "android.permission.RECORD_AUDIO",
+      "android.permission.ACCESS_BACKGROUND_LOCATION",
+      "android.permission.FOREGROUND_SERVICE",
+      "android.permission.FOREGROUND_SERVICE_LOCATION"
+     ]
+    },
+    "plugins": [
+     [
+      "expo-location",
+      {}
+     ],
+     [
+      "expo-font",
+      {
+       "fonts": [
+        "./assets/common/Overpass-Regular.ttf",
+        "./assets/common/Overpass-SemiBold.ttf",
+        "./assets/common/Overpass-ExtraBold.ttf",
+        "./assets/common/rwicons.ttf"
+       ]
+      }
+     ],
+     [
+      "expo-notifications",
+      {
+       "icon": "./assets/rider/notification.png",
+       "color": "#f5b31b"
+      }
+     ],
+     [
+      "expo-image-picker",
+      {
+       "microphonePermission": false
+      }
+     ],
+     "./plugins/release.js",
+     "./plugins/bars.js",
+     [
+      "expo-secure-store",
+      {
+       "configureAndroidBackup": false
+      }
+     ],
+     "@maplibre/maplibre-react-native",
+     [
+      "expo-build-properties",
+      {
+       "android": {
+        "usesCleartextTraffic": false,
+        "buildArchs": [
+         "arm64-v8a",
+         "armeabi-v7a"
+        ],
+        "enableMinifyInReleaseBuilds": true,
+        "enableShrinkResourcesInReleaseBuilds": true,
+        "useLegacyPackaging": true
+       }
+      }
+     ]
+    ],
+    "sdkVersion": "58.0.0"
+   }
+  }
+ }
 }

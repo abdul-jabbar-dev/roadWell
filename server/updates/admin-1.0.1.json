@@ -1,5 +1,289 @@
 {
  "native": "313003d71a03f8f6801f03693321406282ba6ce3",
- "manifest": null,
- "development": null
+ "manifest": {
+  "id": "c3c74f3d-d7f4-489c-880f-86e9c6671678",
+  "createdAt": "2026-12-26T04:47:51.644Z",
+  "runtimeVersion": "1.0.1",
+  "launchAsset": {
+   "hash": "SptfxlwUviOtgR14DuG6Ee2Cc5lYpRW3062wTNWE-9o",
+   "key": "a87edab76895b620d9f2d5f2203c3158",
+   "contentType": "application/javascript",
+   "url": "/api/app/js/4a9b5fc65c14be23ad811d780ee1ba11ed82739958a515b7d3adb04cd584fbda"
+  },
+  "assets": [
+   {
+    "hash": "NA2xBZhaAmZm0dDcVXMn3pqdhsJOEk6_UfW7CVpiUcI",
+    "key": "6f2de294aef65b2911257d6bee235a35",
+    "contentType": "image/png",
+    "fileExtension": ".png",
+    "url": "/api/app/js/340db105985a026666d1d0dc557327de9a9d86c24e124ebf51f5bb095a6251c2"
+   },
+   {
+    "hash": "ncVFG0oVuRCcpA3Y9igDNmXRXj_ioAc4XDf2BGijyPc",
+    "key": "8ff3cff48567582b059717832767bb08",
+    "contentType": "image/png",
+    "fileExtension": ".png",
+    "url": "/api/app/js/9dc5451b4a15b9109ca40dd8f628033665d15e3fe2a007385c37f60468a3c8f7"
+   },
+   {
+    "hash": "I_fmE4VZVLNP15WfUlVE80SuH-RpmYj2CTLro-vLqIw",
+    "key": "7b43dbcacb8cbe975e8cb4ee0bdd7e68",
+    "contentType": "image/png",
+    "fileExtension": ".png",
+    "url": "/api/app/js/23f7e613855954b34fd7959f525544f344ae1fe4699988f60932eba3ebcba88c"
+   },
+   {
+    "hash": "zCFC_-IooOhy1i5vxocmAkuYxL6Zc3Y67o-IzfCFGYg",
+    "key": "5cf6cb1e28f366aedc8fb98b7c6caebf",
+    "contentType": "image/png",
+    "fileExtension": ".png",
+    "url": "/api/app/js/cc2142ffe228a0e872d62e6fc68726024b98c4be9973763aee8f88cdf0851988"
+   }
+  ],
+  "metadata": {
+   "number": "1",
+   "code": "index-43f94eea67e62815402a4d649e6a8829"
+  },
+  "extra": {
+   "expoClient": {
+    "name": "Bahonix Admin",
+    "slug": "bahonix-admin",
+    "version": "1.0.1",
+    "runtimeVersion": "1.0.1",
+    "updates": {
+     "url": "https://routewell-7h8z.onrender.com/api/app/admin/js",
+     "checkAutomatically": "ON_ERROR_RECOVERY",
+     "fallbackToCacheTimeout": 0
+    },
+    "platforms": [
+     "android"
+    ],
+    "orientation": "portrait",
+    "icon": "./assets/admin/icon.png",
+    "userInterfaceStyle": "automatic",
+    "android": {
+     "package": "app.bahonix.admin",
+     "versionCode": 2,
+     "allowBackup": false,
+     "adaptiveIcon": {
+      "foregroundImage": "./assets/admin/adaptive.png",
+      "monochromeImage": "./assets/admin/mono.png",
+      "backgroundColor": "#1f7a6d"
+     },
+     "permissions": [
+      "android.permission.REQUEST_INSTALL_PACKAGES",
+      "android.permission.ACCESS_COARSE_LOCATION",
+      "android.permission.ACCESS_FINE_LOCATION"
+     ],
+     "blockedPermissions": [
+      "android.permission.SYSTEM_ALERT_WINDOW",
+      "android.permission.READ_EXTERNAL_STORAGE",
+      "android.permission.WRITE_EXTERNAL_STORAGE",
+      "android.permission.RECORD_AUDIO",
+      "android.permission.ACCESS_BACKGROUND_LOCATION",
+      "android.permission.FOREGROUND_SERVICE",
+      "android.permission.FOREGROUND_SERVICE_LOCATION"
+     ]
+    },
+    "plugins": [
+     [
+      "expo-location",
+      {}
+     ],
+     [
+      "expo-font",
+      {
+       "fonts": [
+        "./assets/common/Overpass-Regular.ttf",
+        "./assets/common/Overpass-SemiBold.ttf",
+        "./assets/common/Overpass-ExtraBold.ttf",
+        "./assets/common/rwicons.ttf"
+       ]
+      }
+     ],
+     [
+      "expo-notifications",
+      {
+       "icon": "./assets/admin/notification.png",
+       "color": "#1f7a6d"
+      }
+     ],
+     [
+      "expo-image-picker",
+      {
+       "microphonePermission": false
+      }
+     ],
+     "./plugins/release.js",
+     "./plugins/bars.js",
+     [
+      "expo-secure-store",
+      {
+       "configureAndroidBackup": false
+      }
+     ],
+     "@maplibre/maplibre-react-native",
+     [
+      "expo-build-properties",
+      {
+       "android": {
+        "usesCleartextTraffic": false,
+        "buildArchs": [
+         "arm64-v8a",
+         "armeabi-v7a"
+        ],
+        "enableMinifyInReleaseBuilds": true,
+        "enableShrinkResourcesInReleaseBuilds": true,
+        "useLegacyPackaging": true
+       }
+      }
+     ]
+    ],
+    "sdkVersion": "58.0.0"
+   }
+  }
+ },
+ "development": {
+  "id": "c3c74f3d-d7f4-489c-880f-86e9c6671678",
+  "createdAt": "2026-12-26T04:47:51.644Z",
+  "runtimeVersion": "1.0.1",
+  "launchAsset": {
+   "hash": "SptfxlwUviOtgR14DuG6Ee2Cc5lYpRW3062wTNWE-9o",
+   "key": "a87edab76895b620d9f2d5f2203c3158",
+   "contentType": "application/javascript",
+   "url": "/api/app/js/4a9b5fc65c14be23ad811d780ee1ba11ed82739958a515b7d3adb04cd584fbda"
+  },
+  "assets": [
+   {
+    "hash": "NA2xBZhaAmZm0dDcVXMn3pqdhsJOEk6_UfW7CVpiUcI",
+    "key": "6f2de294aef65b2911257d6bee235a35",
+    "contentType": "image/png",
+    "fileExtension": ".png",
+    "url": "/api/app/js/340db105985a026666d1d0dc557327de9a9d86c24e124ebf51f5bb095a6251c2"
+   },
+   {
+    "hash": "ncVFG0oVuRCcpA3Y9igDNmXRXj_ioAc4XDf2BGijyPc",
+    "key": "8ff3cff48567582b059717832767bb08",
+    "contentType": "image/png",
+    "fileExtension": ".png",
+    "url": "/api/app/js/9dc5451b4a15b9109ca40dd8f628033665d15e3fe2a007385c37f60468a3c8f7"
+   },
+   {
+    "hash": "I_fmE4VZVLNP15WfUlVE80SuH-RpmYj2CTLro-vLqIw",
+    "key": "7b43dbcacb8cbe975e8cb4ee0bdd7e68",
+    "contentType": "image/png",
+    "fileExtension": ".png",
+    "url": "/api/app/js/23f7e613855954b34fd7959f525544f344ae1fe4699988f60932eba3ebcba88c"
+   },
+   {
+    "hash": "zCFC_-IooOhy1i5vxocmAkuYxL6Zc3Y67o-IzfCFGYg",
+    "key": "5cf6cb1e28f366aedc8fb98b7c6caebf",
+    "contentType": "image/png",
+    "fileExtension": ".png",
+    "url": "/api/app/js/cc2142ffe228a0e872d62e6fc68726024b98c4be9973763aee8f88cdf0851988"
+   }
+  ],
+  "metadata": {
+   "number": "1",
+   "code": "index-43f94eea67e62815402a4d649e6a8829"
+  },
+  "extra": {
+   "expoClient": {
+    "name": "Bahonix Admin",
+    "slug": "bahonix-admin",
+    "version": "1.0.1",
+    "runtimeVersion": "1.0.1",
+    "updates": {
+     "url": "https://routewell-7h8z.onrender.com/api/app/admin/js",
+     "checkAutomatically": "ON_ERROR_RECOVERY",
+     "fallbackToCacheTimeout": 0
+    },
+    "platforms": [
+     "android"
+    ],
+    "orientation": "portrait",
+    "icon": "./assets/admin/icon.png",
+    "userInterfaceStyle": "automatic",
+    "android": {
+     "package": "app.bahonix.admin",
+     "versionCode": 2,
+     "allowBackup": false,
+     "adaptiveIcon": {
+      "foregroundImage": "./assets/admin/adaptive.png",
+      "monochromeImage": "./assets/admin/mono.png",
+      "backgroundColor": "#1f7a6d"
+     },
+     "permissions": [
+      "android.permission.REQUEST_INSTALL_PACKAGES",
+      "android.permission.ACCESS_COARSE_LOCATION",
+      "android.permission.ACCESS_FINE_LOCATION"
+     ],
+     "blockedPermissions": [
+      "android.permission.SYSTEM_ALERT_WINDOW",
+      "android.permission.READ_EXTERNAL_STORAGE",
+      "android.permission.WRITE_EXTERNAL_STORAGE",
+      "android.permission.RECORD_AUDIO",
+      "android.permission.ACCESS_BACKGROUND_LOCATION",
+      "android.permission.FOREGROUND_SERVICE",
+      "android.permission.FOREGROUND_SERVICE_LOCATION"
+     ]
+    },
+    "plugins": [
+     [
+      "expo-location",
+      {}
+     ],
+     [
+      "expo-font",
+      {
+       "fonts": [
+        "./assets/common/Overpass-Regular.ttf",
+        "./assets/common/Overpass-SemiBold.ttf",
+        "./assets/common/Overpass-ExtraBold.ttf",
+        "./assets/common/rwicons.ttf"
+       ]
+      }
+     ],
+     [
+      "expo-notifications",
+      {
+       "icon": "./assets/admin/notification.png",
+       "color": "#1f7a6d"
+      }
+     ],
+     [
+      "expo-image-picker",
+      {
+       "microphonePermission": false
+      }
+     ],
+     "./plugins/release.js",
+     "./plugins/bars.js",
+     [
+      "expo-secure-store",
+      {
+       "configureAndroidBackup": false
+      }
+     ],
+     "@maplibre/maplibre-react-native",
+     [
+      "expo-build-properties",
+      {
+       "android": {
+        "usesCleartextTraffic": false,
+        "buildArchs": [
+         "arm64-v8a",
+         "armeabi-v7a"
+        ],
+        "enableMinifyInReleaseBuilds": true,
+        "enableShrinkResourcesInReleaseBuilds": true,
+        "useLegacyPackaging": true
+       }
+      }
+     ]
+    ],
+    "sdkVersion": "58.0.0"
+   }
+  }
+ }
 }
