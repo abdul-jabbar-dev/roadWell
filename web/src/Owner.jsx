@@ -116,8 +116,8 @@ function Activate({ token, org, request, plans, onDone, onClose }) {
       <Form onSave={save} submit={W.approve}>
         {request && <p className="muted small">{asked ? W.filled : W.notSaid}{fixed && <button type="button" className="ghost small" onClick={() => setFixed(false)}>{W.edit}</button>}</p>}
         {!adding && <Field label={W.plan}><select value={f.plan} onChange={set('plan')} disabled={fixed}>{plans.map((p) => <option key={p} value={p}>{W.plans[p]}</option>)}</select></Field>}
-        <Field label={adding ? W.more : W.vehicles}><input type="number" min="1" value={f.buses} onChange={set('buses')} readOnly={fixed} required /></Field>
-        {!adding && f.plan !== 'monthly' && <Field label={W.days}><input type="number" min="1" max="366" value={f.days} onChange={set('days')} readOnly={fixed} required /></Field>}
+        <Field label={adding ? W.more : W.vehicles}><input type="number" min="1" value={f.buses} onChange={set('buses')} disabled={fixed} required /></Field>
+        {!adding && f.plan !== 'monthly' && <Field label={W.days}><input type="number" min="1" max="366" value={f.days} onChange={set('days')} disabled={fixed} required /></Field>}
         <Field label={W.method}><select value={f.method} onChange={set('method')}>{['bkash', 'nagad', 'bank', 'cash', 'free'].map((m) => <option key={m} value={m}>{m}</option>)}</select></Field>
         <Field label={W.reference} optional><input value={f.reference} onChange={set('reference')} maxLength={80} /></Field>
         {q && <p className="summary">{W.amount(f.method === 'free' ? 0 : q.amount)}</p>}
