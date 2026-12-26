@@ -23,6 +23,13 @@ export const PLACES = {
   sure: 'Its history stays. Its schedules need another vehicle. You can activate it again later.',
 };
 
+/** The window that opens when every place of the plan is taken. */
+export const LIMIT = {
+  title: 'Your plan is full', lead: 'Choose the vehicles you want to run.', more: 'New vehicles to add', swap: 'Change one for another', swapMore: 'Free, once a day.', out: 'Which one to deactivate', swapGo: 'Swap them',
+  pay: 'Or pay for more places', price: (n, days, amount) => `${n} more for the ${days} days left: ${amount}`, to: (payTo) => (payTo ? `Send it by bKash to ${payTo}, then tell us here.` : 'Contact Bahonix for the payment details.'),
+  reference: 'bKash TrxID', send: 'Send receipt', sent: 'Sent. The vehicles are turned on when we have approved the payment.', ask: 'To buy more places, ask your company admin.', billing: 'Open Plan and billing',
+};
+
 /** The rules of a day plan: shown where it is bought. `h`: hours, from the server. */
 export const dayRules = (h) => [
   'A day plan gives 24 hours for each day, from the moment it is switched on. If a trial or a plan is still running, it starts when that ends.',

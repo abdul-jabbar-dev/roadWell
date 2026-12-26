@@ -16,11 +16,11 @@ export async function offerFor(orgId, d, now = Date.now()) {
   return quote(org, d, { now, branches: Number(n), vehicles });
 }
 
-/** Money that arrived, written down by `by`. `after` and `have` are the end date and the buses on the screen where it was typed: pressed twice, they no longer fit. */
-export const record = (orgId, d, by) => inTurn(`pay-org${orgId}`, async () => {
+/** Money that arrived, written down by `by`. `at`: when it was sent, so that what is added to a running plan costs what it cost then. `after` and `have` are the end date and the buses on the screen where it was typed: pressed twice, they no longer fit. */
+export const record = (orgId, d, by, at = null) => inTurn(`pay-org${orgId}`, async () => {
   const org = orgOf(orgId), now = Date.now(), b = billingOf(org, now), free = d.method === 'free';
   if (d.after !== b.until || (d.kind === 'add' && d.have !== b.maxBuses)) return { status: 409, error: 'The plan changed meanwhile. Look at the payments again.', code: 'changed' };
-  const q = await offerFor(orgId, d, now);
+  const q = await offerFor(orgId, d, d.kind === 'add' && at && b.periodEnds > now ? at : now);
   if (q.error) return { status: 400, ...q };
   try {
     await run('INSERT INTO payments (org_id,amount,method,reference,months,buses,price_per_bus,from_at,until_at,recorded_by,created_at,plan,days,kind,lines) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',

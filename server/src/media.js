@@ -11,7 +11,7 @@ import { toOrg } from './realtime.js';
 import { filesOn, saveFile, sendFile, room, removeFiles, typeOf, MAX_PICTURE, MAX_PAPER } from './files.js';
 import { orgOf } from './orgs.js';
 import { mailReceipt } from './paymail.js';
-import { wish } from './billing.js';
+import { wish, quoteMore } from './billing.js';
 
 export const mediaApi = express.Router();
 const ORG_LIMIT = (Number(process.env.ORG_FILES_MB) || 100) * 1_000_000; // one customer must not fill the storage of all
@@ -132,8 +132,18 @@ mediaApi.post('/files/:kind/:owner', login, uploads, mayAdd, (req, res, next) =>
   // What they paid for, so the owner does not have to guess. Older apps do not say.
   const paidFor = kind === 'receipt' && req.query.buses != null ? wish.safeParse(req.query) : null;
   if (paidFor && !paidFor.success) return res.status(400).json({ error: 'Choose a plan' });
+  // Which deactivated vehicles this pays for: they are turned on when the owner approves. The price is worked out here.
+  let asked = paidFor?.data;
+  if (kind === 'receipt' && req.query.vehicles != null) {
+    const ids = /^\d{1,9}(,\d{1,9}){0,199}$/.test(req.query.vehicles) ? [...new Set(req.query.vehicles.split(',').map(Number))] : [];
+    if (asked?.kind !== 'add' || !ids.length || ids.length > asked.buses) return res.status(400).json({ error: 'Choose the vehicles' });
+    for (const id of ids) if (!(await get('SELECT 1 AS x FROM buses WHERE id = ? AND org_id = ? AND guest = FALSE AND off_at IS NOT NULL', id, org))) return res.status(404).json({ error: 'No such bus' });
+    const q = quoteMore(orgOf(org), asked);
+    if (q.error) return res.status(400).json({ error: q.error, code: q.code });
+    asked = { ...asked, vehicles: ids, amount: q.amount };
+  }
   const bus = k.of === 'bus' ? req.owner : null, person = k.of === 'user' ? req.owner : null;
-  const { id, error, status } = await addFile(req.user, kind, { bus, person, bytes: req.body, title: d.data.title, until: d.data.until, paidFor: paidFor?.data });
+  const { id, error, status } = await addFile(req.user, kind, { bus, person, bytes: req.body, title: d.data.title, until: d.data.until, paidFor: asked });
   if (error) return res.status(status).json({ error });
   if (k.one) await drop(await all(`SELECT id, name FROM files WHERE org_id = ? AND kind = ? AND id < ?${bus ? ' AND bus_id = ?' : person ? ' AND user_id = ?' : ''}`, org, kind, id, ...(req.owner ? [req.owner] : [])));
   if (kind === 'logo') toOrg(org, 'config:changed');

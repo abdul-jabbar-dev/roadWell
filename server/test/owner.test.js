@@ -84,3 +84,42 @@ test('a receipt says what was paid for, and the owner sees it', async () => {
   assert.equal(newest.amount, 36, 'two vehicles, one day');
   assert.equal(older.wish, null);
 });
+
+test('vehicles paid for go on when the owner approves, and a full plan swaps in one step', async () => {
+  const call = await server(3265, { OWNER_EMAIL: 'me@example.test', OWNER_PASSWORD: 'a long test password' });
+  const admin = (await call('POST', '/auth/login', null, { email: 'admin@demo.test', password: 'password123' })).data.token;
+  const owner = (await call('POST', '/owner/login', null, { email: 'me@example.test', password: 'a long test password' })).data.token;
+  const org = (await call('GET', '/owner/overview', owner)).data.customers[0];
+  const vehicles = async () => (await call('GET', '/admin/vehicles', admin)).data;
+  const on = async () => (await vehicles()).filter((v) => !v.off).map((v) => v.id);
+  const active = (id, body) => call('PUT', `/admin/buses/${id}/active`, admin, body);
+
+  for (const n of [11, 12, 13]) assert.equal((await call('POST', '/admin/buses', admin, { name: `Bus ${n}`, plate: `TEST-${n}` })).status, 201);
+  // Make room for one vehicle less than there are: deactivate two, buy a plan for the rest.
+  const [a, b, c] = await on(), left = (await on()).length - 2;
+  for (const id of [a, b]) assert.equal((await active(id, { active: false })).status, 200);
+  assert.equal((await call('POST', `/owner/orgs/${org.id}/end-trial`, owner)).status, 200); // so that the plan begins today
+  const q = (await call('GET', `/owner/orgs/${org.id}/quote?plan=monthly&buses=${left}`, owner)).data;
+  assert.equal((await call('POST', `/owner/orgs/${org.id}/activate`, owner, { plan: 'monthly', buses: left, method: 'free', after: q.after, have: q.have })).status, 201);
+  assert.equal((await active(a, { active: true })).data.code, 'bus_limit');
+
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  const send = async (query) => (await fetch(`http://localhost:3265/api/files/receipt/org?${query}`, { method: 'POST', headers: { authorization: `Bearer ${admin}`, 'content-type': 'image/png' }, body: png })).status;
+  assert.equal(await send(`title=A2&kind=add&buses=1&vehicles=${a},${b}`), 400, 'more vehicles than places paid for');
+  assert.equal(await send(`title=A3&kind=add&buses=1&vehicles=${c}`), 404, 'an active one is not bought again');
+
+  assert.equal((await active(a, { active: true, instead_of: c })).status, 200);
+  assert.ok((await on()).includes(a) && !(await on()).includes(c));
+  assert.equal((await active(b, { active: true, instead_of: a })).data.code, 'swap_used');
+  assert.ok((await on()).includes(a), 'a refused swap changes nothing');
+
+  // Pay for one of the two that are off: it stays off until the owner approves, and then exactly it goes on.
+  assert.equal(await send(`title=PAY1&kind=add&buses=1&vehicles=${b}`), 201);
+  assert.ok(!(await on()).includes(b));
+  const req = (await call('GET', '/owner/overview', owner)).data.requests[0];
+  assert.ok(req.amount > 0 && req.vehicles[0].startsWith('Bus'));
+  const now = (await call('GET', `/owner/orgs/${org.id}/quote?kind=add&buses=1`, owner)).data;
+  const done = await call('POST', `/owner/orgs/${org.id}/activate`, owner, { kind: 'add', buses: 1, method: 'bkash', reference: 'PAY1', after: now.after, have: now.have, request: req.id });
+  assert.equal(done.status, 201, JSON.stringify(done.data));
+  assert.ok((await on()).includes(b) && !(await on()).includes(c));
+});

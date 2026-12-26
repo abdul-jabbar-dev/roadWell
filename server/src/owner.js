@@ -9,6 +9,9 @@ import { all, get, run } from './db.js';
 import { allOrgs, orgOf, loadOrgs } from './orgs.js';
 import { billingOf, paymentView, PLANS } from './billing.js';
 import { wish, paid, offerFor, record } from './sales.js';
+import { paidPlace } from './busplaces.js';
+import { reload, snapshot } from './tracking.js';
+import { forgetSessions } from './auth.js';
 import { sendFile } from './files.js';
 import { parse, idOf, inTurn } from './transport.js';
 import { toOrg } from './realtime.js';
@@ -63,7 +66,7 @@ ownerApi.get('/owner/overview', async (_req, res) => {
   const requests = await Promise.all(receipts.map(async (r) => {
     const state = answer.get(r.id)?.state ?? 'new', asked = r.wish ? JSON.parse(r.wish) : null;
     const q = asked && state === 'new' && orgOf(r.org_id) ? await offerFor(r.org_id, asked) : null;
-    return { id: r.id, orgId: r.org_id, name: orgOf(r.org_id)?.name ?? '', transaction: r.title, wish: asked, amount: q?.amount ?? null, problem: q?.error ?? null, at: Number(r.created_at), state, note: answer.get(r.id)?.note ?? '' };
+    return { id: r.id, orgId: r.org_id, name: orgOf(r.org_id)?.name ?? '', transaction: r.title, wish: asked, amount: asked?.amount ?? q?.amount ?? null, vehicles: await namesOf(r.org_id, asked?.vehicles), problem: q?.error ?? null, at: Number(r.created_at), state, note: answer.get(r.id)?.note ?? '' };
   }));
   const count = (key) => customers.reduce((n, c) => ({ ...n, [c[key] ?? 'none']: (n[c[key] ?? 'none'] ?? 0) + 1 }), {});
   res.json({
@@ -74,6 +77,13 @@ ownerApi.get('/owner/overview', async (_req, res) => {
     plans: Object.keys(PLANS),
   });
 });
+
+/** The vehicles a receipt names, as words for the owner. */
+async function namesOf(orgId, ids) {
+  if (!ids?.length) return [];
+  const rows = await all('SELECT id, name, plate FROM buses WHERE org_id = ? AND guest = FALSE', orgId);
+  return rows.filter((b) => ids.includes(Number(b.id))).map((b) => `${b.name} (${b.plate})`);
+}
 
 const receipt = (req) => get("SELECT * FROM files WHERE id = ? AND kind = 'receipt'", idOf(req.params.id));
 const gone = (res) => res.status(404).json({ error: 'No such request' });
@@ -113,12 +123,20 @@ ownerApi.post('/owner/orgs/:id/activate', async (req, res) => {
   if (!orgOf(id)) return res.status(404).json({ error: 'No such organization' });
   const { request, ...payment } = d;
   await inTurn(`owner${id}`, async () => {
-    if (request && !(await get("SELECT 1 AS x FROM files WHERE id = ? AND org_id = ? AND kind = 'receipt'", request, id))) return gone(res);
+    const sent = request ? await get("SELECT wish, created_at FROM files WHERE id = ? AND org_id = ? AND kind = 'receipt'", request, id) : null;
+    if (request && !sent) return gone(res);
     if (request && (await all('SELECT 1 AS x FROM owner_requests WHERE file_id = ?', request)).length) return res.status(409).json({ error: 'This request is answered already' });
-    const { status, data, ...wrong } = await record(id, payment, null);
+    const { status, data, ...wrong } = await record(id, payment, null, sent ? Number(sent.created_at) : null);
     if (!data) return res.status(status).json(wrong);
     if (request) await run('INSERT INTO owner_requests (file_id, org_id, state, at) VALUES (?,?,?,?)', request, id, 'approved', Date.now());
     await log('activated', id, `${payment.plan ?? payment.kind}, ${payment.buses} buses${payment.days ? `, ${payment.days} days` : ''}, ${payment.method}`);
+    // The vehicles that were paid for go on now, as many as were approved.
+    const ids = payment.kind === 'add' && sent?.wish ? (JSON.parse(sent.wish).vehicles ?? []).slice(0, payment.buses) : [];
+    for (const bus of ids) {
+      if (!(await get('SELECT 1 AS x FROM buses WHERE id = ? AND org_id = ? AND off_at IS NOT NULL', bus, id))) continue;
+      await paidPlace(id, () => run('UPDATE buses SET off_at = NULL WHERE id = ? AND org_id = ?', bus, id));
+    }
+    if (ids.length) { await reload(); forgetSessions(); toOrg(id, 'buses:snapshot', snapshot(id)); }
     toOrg(id, 'config:changed');
     return res.status(201).json(data);
   });

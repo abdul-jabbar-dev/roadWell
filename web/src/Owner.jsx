@@ -52,6 +52,7 @@ function Panel({ token, leave }) {
             <div><strong>{r.name}</strong><span className="muted small">{day(r.at)}</span></div>
             <p>{W.reference}: <strong>{r.transaction}</strong></p>
             {r.wish && <p className="small">{W.paidFor(r.wish)}{r.amount != null && <> · <strong>{W.amount(r.amount)}</strong></>}</p>}
+            {r.vehicles?.length > 0 && <p className="small">{W.turnOn}: {r.vehicles.join(', ')}</p>}
             {r.problem && <p className="error">{r.problem}</p>}
             <div className="row">
               <button className="ghost small" onClick={() => ask(`/requests/${r.id}/file`, { token }).then((b) => window.location.assign(URL.createObjectURL(b))).catch((e) => setError(e.message))}>{W.see}</button>

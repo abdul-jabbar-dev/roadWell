@@ -27,6 +27,22 @@ export const takePlace = (orgId, work) => inTurn(`buses-org${orgId}`, async () =
   else await run('UPDATE organizations SET slots_used = ? WHERE id = ?', used + 1, orgId);
   return null;
 });
+/** A place that was just paid for: the once-a-day rule is not about it. */
+export const paidPlace = (orgId, work) => inTurn(`buses-org${orgId}`, async () => {
+  const { o, active, max } = await stateOf(orgId);
+  if (active >= max) return;
+  await work();
+  await run('UPDATE organizations SET slots_used = ? WHERE id = ?', Math.max(o.slots_used, active + 1), orgId);
+});
+/** `out` leaves and another comes in, as one step: refused before anything changes when today's swap is used up. */
+export const swapPlace = (orgId, work) => inTurn(`buses-org${orgId}`, async () => {
+  const { o, active, used, max } = await stateOf(orgId);
+  if (active > max) return no(402, 'bus_limit', `Your plan has ${max} buses, and you have ${active} active vehicles. Deactivate ${active - max} first.`);
+  if (used >= max && swapped(o)) return SWAPPED;
+  await work();
+  await run('UPDATE organizations SET slots_used = ?, swapped_at = ? WHERE id = ?', used, used >= max ? Date.now() : o.swapped_at, orgId);
+  return null;
+});
 /** One vehicle less: `work` deletes or deactivates it. Its place stays used. */
 export const leavePlace = (orgId, work) => inTurn(`buses-org${orgId}`, async () => {
   await run('UPDATE organizations SET slots_used = ? WHERE id = ?', (await stateOf(orgId)).used, orgId);

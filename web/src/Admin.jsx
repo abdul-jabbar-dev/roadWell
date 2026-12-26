@@ -10,7 +10,8 @@ import Table, { Cell } from './Table.jsx';
 import { routeColumns, routePhone } from './Timetable.jsx';
 import { BUS_ICONS, BUS_TYPES, iconOf } from './busIcons.js';
 import ConfirmModal from './ConfirmModal.jsx';
-import VehiclePlaces, { setActive } from './VehiclePlaces.jsx';
+import VehiclePlaces, { setActive, isFull } from './VehiclePlaces.jsx';
+import BusLimit from './BusLimit.jsx';
 import { PLACES } from './billingWords.js';
 import { useOrg } from './brand.js';
 import { usePlace, homeBranch, BranchSelect } from './place.jsx';
@@ -140,6 +141,7 @@ function Buses({ d, run, go }) {
   const facts = (b) => d.fleet.find((f) => f.id === b.busId) ?? {};
   const soon = d.buses.filter((b) => facts(b).serviceDue != null && facts(b).serviceDue <= Date.now() + 7 * 86_400_000);
   const [media, setMedia] = useState(null); // the bus whose picture and papers are open
+  const [full, setFull] = useState(false); // a new bus did not fit into the plan
   const drivers = d.users.filter((u) => u.role === 'driver');
   const patch = (id, body) => run(() => api(`/admin/buses/${id}`, { method: 'PATCH', body }))();
   const num = (v) => (v === '' ? null : Number(v));
@@ -178,9 +180,13 @@ function Buses({ d, run, go }) {
           { key: 'x', label: '', cell: (b) => <span className="row"><button className="ghost small" aria-label={`${PLACES.deactivate} ${b.name}`} onClick={run(async () => { await setActive(b.busId, false); setTurn((n) => n + 1); }, `${PLACES.deactivate} ${b.name}?`, { text: PLACES.sure })}>{PLACES.deactivate}</button><button className="ghost small" aria-label={`Delete ${b.name}`} onClick={run(() => api(`/admin/buses/${b.busId}`, { method: 'DELETE' }), `Delete ${b.name}?`, { kind: 'bus', id: b.busId })}>✕</button></span> },
         ]} />
       <VehiclePlaces key={turn} off inPlace={place.inPlace} onDone={d.load} />
+      {full && <BusLimit extra={1} onClose={() => setFull(false)} onDone={async () => { setTurn((n) => n + 1); await d.load(); }} />}
       {media && <MediaModal title={media.name} kind="bus" paper="bus_paper" owner={media.busId} id={photos.of(media.busId)} onChange={photos.reload} onClose={() => setMedia(null)} />}
       {open && <Modal title="Add a bus" onClose={() => setOpen(false)}><Form submit="Add bus" saving="Adding…" onSave={async () => {
-        await api('/admin/buses', { method: 'POST', body: { ...f, branch_id: branch, type_id: num(f.type_id), default_route_id: num(f.default_route_id), default_driver_id: num(f.default_driver_id) } });
+        try { await api('/admin/buses', { method: 'POST', body: { ...f, branch_id: branch, type_id: num(f.type_id), default_route_id: num(f.default_route_id), default_driver_id: num(f.default_driver_id) } }); } catch (e) {
+          if (!isFull(e)) throw e;
+          setOpen(false); setFull(true); return; // what was typed stays for the next try
+        }
         setF(blank); setOpen(false); await d.load();
       }}>
         <Field label="Name" hint="What people call it, on the map and in lists."><input placeholder="e.g. Bus 3" value={f.name} onChange={set('name')} required /></Field>

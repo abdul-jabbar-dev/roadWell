@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { rateLimit } from 'express-rate-limit';
 import { billingOf, paymentView, priceList, trialEnd, TRIAL_DAYS, TRIP_OVERRUN_HOURS } from './billing.js';
 import { wish, offerFor } from './sales.js';
-import { takePlace, leavePlace, newPlate } from './busplaces.js';
+import { takePlace, leavePlace, swapPlace, newPlate } from './busplaces.js';
 import { all, get, run, bool, isDuplicate, isPg } from './db.js';
 import { facesOf } from './media.js';
 import { signToken, requireAuth, noEntry, forgetSessions, createAccount, useSupabase, SUPABASE_URL, SUPABASE_KEY } from './auth.js';
@@ -610,22 +610,28 @@ api.get('/admin/vehicles', keeper, async (req, res) => {
 });
 /** Deactivated, a vehicle keeps its history but takes no place in the plan and drives no trips. */
 api.put('/admin/buses/:id/active', keeper, async (req, res) => {
-  const d = parse(z.object({ active: z.boolean() }), req.body, res);
+  // `instead_of`: an active vehicle that leaves in the same step, when every place of the plan is taken.
+  const d = parse(z.object({ active: z.boolean(), instead_of: z.number().int().positive().optional() }), req.body, res);
   if (!d) return;
   const bus = await ownRow('buses', req.params.id, req), org = req.user.orgId;
   if (!bus) return res.status(404).json({ error: 'No such bus' });
+  const out = d.instead_of && d.active ? await ownRow('buses', d.instead_of, req) : null;
+  if (d.instead_of && (!out || out.off_at != null || bus.off_at == null)) return res.status(404).json({ error: 'No such bus' });
+  if (out && activeTrip(out.id)) return res.status(409).json({ error: 'This bus is on a trip. End the trip first.' });
   if ((bus.off_at == null) === d.active) return res.json({ ok: true });
   if (!d.active && activeTrip(bus.id)) return res.status(409).json({ error: 'This bus is on a trip. End the trip first.' });
-  const wrong = await (d.active ? takePlace : leavePlace)(org, async () => {
-    await run('UPDATE buses SET off_at = ? WHERE id = ?', d.active ? null : Date.now(), bus.id);
-    if (d.active) return;
+  const turn = async (b, on) => {
+    await run('UPDATE buses SET off_at = ? WHERE id = ?', on ? null : Date.now(), b.id);
+    if (on) return;
     // As when it is deleted: its schedules stay and need another vehicle.
-    await run('UPDATE trip_plans SET bus_id = NULL WHERE bus_id = ? AND org_id = ?', bus.id, org);
-    await run("UPDATE planned_runs SET bus_id = NULL WHERE bus_id = ? AND org_id = ? AND state = 'waiting'", bus.id, org);
-  });
+    await run('UPDATE trip_plans SET bus_id = NULL WHERE bus_id = ? AND org_id = ?', b.id, org);
+    await run("UPDATE planned_runs SET bus_id = NULL WHERE bus_id = ? AND org_id = ? AND state = 'waiting'", b.id, org);
+  };
+  const wrong = out ? await swapPlace(org, async () => { await turn(out, false); await turn(bus, true); })
+    : await (d.active ? takePlace : leavePlace)(org, () => turn(bus, d.active));
   if (wrong) return res.status(wrong.status).json({ error: wrong.error, code: wrong.code });
   await changed(req);
-  await note(req.user, bus.branch_id, `${d.active ? 'Activated' : 'Deactivated'} the vehicle ${bus.name}, ${bus.plate}`, ['bus', bus.id, bus.name]);
+  await note(req.user, bus.branch_id, `${d.active ? 'Activated' : 'Deactivated'} the vehicle ${bus.name}, ${bus.plate}${out ? ` in place of ${out.name}, ${out.plate}` : ''}`, ['bus', bus.id, bus.name]);
   res.json({ ok: true });
 });
 api.delete('/admin/notices/:id', can('trips'), remove('notices'));
