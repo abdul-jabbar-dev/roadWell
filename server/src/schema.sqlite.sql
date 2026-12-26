@@ -110,6 +110,22 @@ CREATE TABLE IF NOT EXISTS payments (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_payments_reference ON payments(method, reference) WHERE reference IS NOT NULL;
 
+-- The owner's panel (owner.js): what the owner did. Only the panel reads these.
+CREATE TABLE IF NOT EXISTS owner_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  at INTEGER NOT NULL,
+  what TEXT NOT NULL,
+  org_id INTEGER,
+  detail TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS owner_requests (
+  file_id INTEGER PRIMARY KEY,
+  org_id INTEGER NOT NULL,
+  state TEXT NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  at INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS routes (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   org_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,

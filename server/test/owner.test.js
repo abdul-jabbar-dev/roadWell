@@ -10,7 +10,7 @@ const running = [], dirs = [];
 async function server(port, more = {}) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bahonix-owner-'));
   const env = { ...process.env, DB_FILE: path.join(tmp, 't.sqlite'), PORT: String(port), JWT_SECRET: 'test-secret', ROAD_URL: '', OWNER_EMAIL: '', OWNER_PASSWORD: '', ...more };
-  delete env.DATABASE_URL; delete env.SUPABASE_URL; delete env.ADMIN_DATABASE_URL;
+  delete env.DATABASE_URL; delete env.SUPABASE_URL;
   execFileSync('node', ['src/seed.js'], { env, stdio: 'ignore' });
   running.push(spawn('node', ['src/index.js'], { env, stdio: 'ignore' })); dirs.push(tmp);
   for (let i = 0; i < 80; i++) {

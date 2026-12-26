@@ -423,7 +423,7 @@ A cheap device sends its IMEI and no password, so anyone who knows an IMEI can s
 
 ## The owner's panel
 
-`<web address>/#owner` (`web/src/Owner.jsx`, `server/src/owner.js`) is for the owner of the product only. It is not a role: its one email and password are `OWNER_EMAIL` and `OWNER_PASSWORD` in the server's settings, and its own records (what was approved or rejected, and when) are in a database of its own, `ADMIN_DATABASE_URL`. It stays locked until all three are set. It shows subscribers, their plans and counts of use, and the payment screenshots that wait; approving one writes the payment down, which starts or extends the plan. It never shows a customer's passengers or positions.
+`<web address>/#owner` (`web/src/Owner.jsx`, `server/src/owner.js`) is for the owner of the product only. It is not a role: its one email and password are `OWNER_EMAIL` and `OWNER_PASSWORD` in the server's settings, and its own records (what was approved or rejected, and when) are in the tables `owner_log` and `owner_requests`. It stays locked until both are set. It shows subscribers, their plans and counts of use, and the payment screenshots that wait; approving one writes the payment down, which starts or extends the plan. It never shows a customer's passengers or positions.
 
 A plan bought during the trial begins when the trial ends; both are shown until then.
 

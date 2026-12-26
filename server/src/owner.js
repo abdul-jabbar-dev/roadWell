@@ -5,8 +5,7 @@ import express from 'express';
 import jwt from 'jsonwebtoken';
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
-import { all, get } from './db.js';
-import { ownerDbSet, ownerSql } from './ownerdb.js';
+import { all, get, run } from './db.js';
 import { allOrgs, orgOf } from './orgs.js';
 import { billingOf, paymentView, PLANS } from './billing.js';
 import { wish, paid, offerFor, record } from './sales.js';
@@ -15,11 +14,11 @@ import { parse, idOf, inTurn } from './transport.js';
 import { toOrg } from './realtime.js';
 
 const EMAIL = process.env.OWNER_EMAIL?.trim().toLowerCase(), PASSWORD = process.env.OWNER_PASSWORD ?? '';
-export const ownerOpen = !!EMAIL && PASSWORD.length >= 10 && ownerDbSet;
+export const ownerOpen = !!EMAIL && PASSWORD.length >= 10;
 // Its own key, so it never fits a customer's login; another password ends every session.
 const KEY = crypto.createHmac('sha256', process.env.JWT_SECRET || crypto.randomBytes(32)).update(`owner:${EMAIL}:${PASSWORD}`).digest();
 const same = (a, b) => crypto.timingSafeEqual(crypto.createHash('sha256').update(a).digest(), crypto.createHash('sha256').update(b).digest());
-const log = (what, org = null, detail = '') => ownerSql('INSERT INTO owner_log (at, what, org_id, detail) VALUES (?,?,?,?)', Date.now(), what, org, detail);
+const log = (what, org = null, detail = '') => run('INSERT INTO owner_log (at, what, org_id, detail) VALUES (?,?,?,?)', Date.now(), what, org, detail);
 
 export const ownerApi = express.Router();
 ownerApi.use('/owner', (_req, res, next) => (ownerOpen ? next() : res.status(503).json({ error: 'The owner panel is locked: its settings are not set on the server', code: 'locked' })));
@@ -47,8 +46,8 @@ ownerApi.get('/owner/overview', async (_req, res) => {
     all('SELECT org_id, COUNT(*) AS n, MAX(created_at) AS last FROM dispatches WHERE created_at > ? GROUP BY org_id', since),
     all('SELECT org_id, COUNT(*) AS n FROM parcels WHERE created_at > ? GROUP BY org_id', since),
     all("SELECT id, org_id, title, created_at FROM files WHERE kind = 'receipt' ORDER BY id DESC LIMIT 200"),
-    ownerSql('SELECT file_id, state, note FROM owner_requests ORDER BY at DESC LIMIT 1000'),
-    ownerSql('SELECT at, what, org_id, detail FROM owner_log ORDER BY id DESC LIMIT 30'),
+    all('SELECT file_id, state, note FROM owner_requests ORDER BY at DESC LIMIT 1000'),
+    all('SELECT at, what, org_id, detail FROM owner_log ORDER BY id DESC LIMIT 30'),
   ]);
   const of = (rows) => new Map(rows.map((r) => [r.org_id, r])), bus = of(buses), trip = of(trips), parcel = of(parcels);
   const answer = new Map(decided.map((r) => [Number(r.file_id), r]));
@@ -91,10 +90,10 @@ ownerApi.post('/owner/orgs/:id/activate', async (req, res) => {
   const { request, ...payment } = d;
   await inTurn(`owner${id}`, async () => {
     if (request && !(await get("SELECT 1 AS x FROM files WHERE id = ? AND org_id = ? AND kind = 'receipt'", request, id))) return gone(res);
-    if (request && (await ownerSql('SELECT 1 AS x FROM owner_requests WHERE file_id = ?', request)).length) return res.status(409).json({ error: 'This request is answered already' });
+    if (request && (await all('SELECT 1 AS x FROM owner_requests WHERE file_id = ?', request)).length) return res.status(409).json({ error: 'This request is answered already' });
     const { status, data, ...wrong } = await record(id, payment, null);
     if (!data) return res.status(status).json(wrong);
-    if (request) await ownerSql('INSERT INTO owner_requests (file_id, org_id, state, at) VALUES (?,?,?,?)', request, id, 'approved', Date.now());
+    if (request) await run('INSERT INTO owner_requests (file_id, org_id, state, at) VALUES (?,?,?,?)', request, id, 'approved', Date.now());
     await log('activated', id, `${payment.plan ?? payment.kind}, ${payment.buses} buses${payment.days ? `, ${payment.days} days` : ''}, ${payment.method}`);
     toOrg(id, 'config:changed');
     return res.status(201).json(data);
@@ -106,8 +105,8 @@ ownerApi.post('/owner/requests/:id/reject', async (req, res) => {
   if (!d) return;
   const f = await receipt(req);
   if (!f) return gone(res);
-  if ((await ownerSql('SELECT 1 AS x FROM owner_requests WHERE file_id = ?', f.id)).length) return res.status(409).json({ error: 'This request is answered already' });
-  await ownerSql('INSERT INTO owner_requests (file_id, org_id, state, note, at) VALUES (?,?,?,?,?)', f.id, f.org_id, 'rejected', d.note, Date.now());
+  if ((await all('SELECT 1 AS x FROM owner_requests WHERE file_id = ?', f.id)).length) return res.status(409).json({ error: 'This request is answered already' });
+  await run('INSERT INTO owner_requests (file_id, org_id, state, note, at) VALUES (?,?,?,?,?)', f.id, f.org_id, 'rejected', d.note, Date.now());
   await log('rejected', f.org_id, d.note);
   res.json({ ok: true });
 });
