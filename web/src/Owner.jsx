@@ -31,7 +31,7 @@ export default function Owner() {
 }
 
 function Panel({ token, leave }) {
-  const [data, setData] = useState(null), [error, setError] = useState(''), [open, setOpen] = useState(null); // { org, request, reject }
+  const [data, setData] = useState(null), [error, setError] = useState(''), [open, setOpen] = useState(null); // { org, request, reject, endTrial }
   const load = useCallback(() => ask('/overview', { token }).then((d) => { setData(d); setError(''); }).catch((e) => (e.status === 401 ? leave() : setError(e.message))), [token, leave]);
   useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   if (!data) return <main className="owner">{error ? <div className="error">{error}</div> : <p className="muted">Loading…</p>}</main>;
@@ -66,12 +66,14 @@ function Panel({ token, leave }) {
             <p className="muted small">{`${W.plans[c.plan ?? 'none']} · ${lastDay(c.until)}`}</p>
             <p className="muted small">{W.uses(c)}</p>
             <button className="ghost small" onClick={() => setOpen({ org: c })}>{W.activate}</button>
+            {c.freeLeft && <button className="ghost small" onClick={() => setOpen({ org: c, endTrial: true })}>{W.endTrial}</button>}
           </div>
         ))}
       </section>
       {!!data.log.length && <details className="box"><summary><strong>{W.activity}</strong></summary>{data.log.map((e) => <p className="muted small" key={e.at}>{[day(e.at), e.what, e.name, e.detail].filter(Boolean).join(' · ')}</p>)}</details>}
       {open?.reject && <Reject token={token} r={open.request} onDone={done} onClose={() => setOpen(null)} />}
-      {open && !open.reject && <Activate token={token} {...open} plans={data.plans} onDone={done} onClose={() => setOpen(null)} />}
+      {open?.endTrial && <EndTrial token={token} org={open.org} onDone={done} onClose={() => setOpen(null)} />}
+      {open && !open.reject && !open.endTrial && <Activate token={token} {...open} plans={data.plans} onDone={done} onClose={() => setOpen(null)} />}
     </main>
   );
 }
@@ -83,6 +85,14 @@ function Reject({ token, r, onDone, onClose }) {
       <Form onSave={async () => { await ask(`/requests/${r.id}/reject`, { token, method: 'POST', body: { note } }); onDone(); }} submit={W.reject}>
         <Field label={W.why} optional><input value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} /></Field>
       </Form>
+    </Modal>
+  );
+}
+
+function EndTrial({ token, org, onDone, onClose }) {
+  return (
+    <Modal title={org.name} lead={W.endTrialSure} onClose={onClose}>
+      <Form onSave={async () => { await ask(`/orgs/${org.id}/end-trial`, { token, method: 'POST' }); onDone(); }} submit={W.endTrial}><></></Form>
     </Modal>
   );
 }

@@ -40,6 +40,7 @@ test('only the owner gets in; an approval starts the plan and the trial stays wh
 
   const seen = (await call('GET', '/owner/overview', owner)).data, c = seen.customers[0];
   assert.equal(seen.totals.customers, 1);
+  assert.equal(c.freeLeft, true);
   assert.ok(c.buses > 0 && c.people.driver > 0 && c.state === 'trial');
   const q = (await call('GET', `/owner/orgs/${c.id}/quote?plan=monthly&buses=20`, owner)).data;
   const bought = await call('POST', `/owner/orgs/${c.id}/activate`, owner, { plan: 'monthly', buses: 20, method: 'bkash', reference: 'ABC123', after: q.after, have: q.have });
@@ -48,4 +49,23 @@ test('only the owner gets in; an approval starts the plan and the trial stays wh
   assert.equal((await call('GET', '/admin/billing', admin)).data.boughtDays, 30);
   assert.equal((await call('POST', '/owner/requests/999/reject', owner, {})).status, 404);
   assert.ok((await call('GET', '/owner/overview', owner)).data.log.some((e) => e.what === 'activated'));
+});
+
+test('the owner can cancel free time: then only a bought plan opens the service', async () => {
+  const call = await server(3263, { OWNER_EMAIL: 'me@example.test', OWNER_PASSWORD: 'a long test password' });
+  const admin = (await call('POST', '/auth/login', null, { email: 'admin@demo.test', password: 'password123' })).data.token;
+  const owner = (await call('POST', '/owner/login', null, { email: 'me@example.test', password: 'a long test password' })).data.token;
+  const c = (await call('GET', '/owner/overview', owner)).data.customers[0];
+  assert.equal((await call('POST', `/owner/orgs/${c.id}/end-trial`, admin)).status, 401, 'no customer can do this');
+
+  assert.equal((await call('POST', `/owner/orgs/${c.id}/end-trial`, owner)).status, 200);
+  assert.equal((await call('GET', '/buses', admin)).data.code, 'expired', 'at once, without days of grace');
+  const after = (await call('GET', '/owner/overview', owner)).data;
+  assert.deepEqual([after.customers[0].state, after.customers[0].freeLeft], ['expired', false]);
+  assert.equal((await call('POST', `/owner/orgs/${c.id}/end-trial`, owner)).status, 409);
+
+  const q = (await call('GET', `/owner/orgs/${c.id}/quote?plan=monthly&buses=20`, owner)).data;
+  assert.equal((await call('POST', `/owner/orgs/${c.id}/activate`, owner, { plan: 'monthly', buses: 20, method: 'bkash', reference: 'XYZ1', after: q.after, have: q.have })).status, 201);
+  assert.equal((await call('GET', '/buses', admin)).status, 200);
+  assert.equal((await call('POST', `/owner/orgs/${c.id}/end-trial`, owner)).status, 409, 'what was bought is not cancelled this way');
 });

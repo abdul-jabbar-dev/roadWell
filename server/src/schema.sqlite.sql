@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS organizations (
   status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','suspended')),
   max_buses INTEGER NOT NULL DEFAULT 5,       -- what they pay for
   price_per_bus INTEGER NOT NULL DEFAULT 400,  -- BDT a month
+  trial_stopped INTEGER, -- when the owner cancelled the free time
   trial_until INTEGER NOT NULL DEFAULT 0,
   trial_phone TEXT,                          -- 01XXXXXXXXX, of the person who started the trial
   trade_license TEXT,                        -- one company, one account

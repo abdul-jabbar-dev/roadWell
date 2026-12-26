@@ -6,7 +6,7 @@ import jwt from 'jsonwebtoken';
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import { all, get, run } from './db.js';
-import { allOrgs, orgOf } from './orgs.js';
+import { allOrgs, orgOf, loadOrgs } from './orgs.js';
 import { billingOf, paymentView, PLANS } from './billing.js';
 import { wish, paid, offerFor, record } from './sales.js';
 import { sendFile } from './files.js';
@@ -54,7 +54,7 @@ ownerApi.get('/owner/overview', async (_req, res) => {
   const customers = allOrgs().map((o) => {
     const b = billingOf(o);
     return {
-      id: o.id, name: o.name, status: o.status, state: b.state, plan: b.plan, until: b.until, maxBuses: b.maxBuses, createdAt: Number(o.created_at),
+      id: o.id, name: o.name, status: o.status, freeLeft: hasFree(o), state: b.state, plan: b.plan, until: b.until, maxBuses: b.maxBuses, createdAt: Number(o.created_at),
       buses: Number(bus.get(o.id)?.n ?? 0), trips30: Number(trip.get(o.id)?.n ?? 0), lastTrip: trip.get(o.id) ? Number(trip.get(o.id).last) : null, parcels30: Number(parcel.get(o.id)?.n ?? 0),
       people: Object.fromEntries(people.filter((p) => p.org_id === o.id).map((p) => [p.role, Number(p.n)])),
     };
@@ -80,6 +80,24 @@ ownerApi.get('/owner/orgs/:id/quote', async (req, res) => {
   if (!org) return res.status(404).json({ error: 'No such organization' });
   const q = await offerFor(org.id, d), b = billingOf(org);
   res.status(q.error ? 400 : 200).json({ ...q, after: b.until, have: b.maxBuses, payments: (await all('SELECT * FROM payments WHERE org_id = ? ORDER BY from_at DESC LIMIT 5', org.id)).map(paymentView) });
+});
+
+/** Free time that is left: the trial, or its days of grace, of who has not bought anything. */
+const hasFree = (org) => org.paid_until == null && billingOf(org).state !== 'expired';
+
+/** Ends that free time now: from here on only a bought plan opens the service. Trips on the road get their hours to finish. */
+ownerApi.post('/owner/orgs/:id/end-trial', async (req, res) => {
+  const id = idOf(req.params.id);
+  if (!orgOf(id)) return res.status(404).json({ error: 'No such organization' });
+  await inTurn(`owner${id}`, async () => {
+    if (!hasFree(orgOf(id))) return res.status(409).json({ error: 'There is no free time to cancel' });
+    const now = Date.now();
+    await run('UPDATE organizations SET trial_until = ?, trial_stopped = ? WHERE id = ?', now, now, id);
+    await loadOrgs();
+    await log('trial cancelled', id);
+    toOrg(id, 'config:changed');
+    return res.json({ ok: true });
+  });
 });
 
 /** The money arrived: write the payment down, which starts or extends the plan. With `request`, that screenshot is answered. */

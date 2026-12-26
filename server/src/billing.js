@@ -43,7 +43,7 @@ function periodAt(list, at) {
 /** `org` is a row of loadOrgs(). state: trial | paid | grace | expired. */
 export function billingOf(org, now = Date.now()) {
   const until = org.paid_until ?? org.trial_until, period = periodAt(org.periods ?? [], now);
-  const graceDays = PLANS[(org.periods ?? []).findLast((x) => x.kind !== 'add')?.plan]?.graceDays ?? GRACE_DAYS, cutoff = addDays(until, graceDays);
+  const graceDays = PLANS[(org.periods ?? []).findLast((x) => x.kind !== 'add')?.plan]?.graceDays ?? (org.trial_stopped ? 0 : GRACE_DAYS), cutoff = addDays(until, graceDays); // a cancelled trial has no grace
   const state = now < until ? (org.paid_until == null ? 'trial' : 'paid') : now < cutoff ? 'grace' : 'expired';
   const maxBuses = period?.buses ?? org.max_buses, pricePerBus = period?.price_per_bus ?? PRICE_PER_BUS;
   // Bought during the trial: the trial runs out first, the bought days follow it.
