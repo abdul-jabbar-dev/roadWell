@@ -20,7 +20,8 @@ export const DEMO_URL = '/contact?for=demo';
 export const START_LABEL = 'Start free trial';
 export const START_LABEL_BN = 'ফ্রি ট্রায়াল শুরু করুন';
 
-export const WHATSAPP = process.env.NEXT_PUBLIC_WHATSAPP?.replace(/\D/g, '') || undefined;
+/** The number for WhatsApp, with the country code. It is public: every visitor sees it. */
+export const WHATSAPP = (process.env.NEXT_PUBLIC_WHATSAPP || '8801733941913').replace(/\D/g, '') || undefined;
 export const EMAIL = process.env.NEXT_PUBLIC_EMAIL || undefined;
 /** The forms are shown only when they lead somewhere: see LEAD_WEBHOOK_URL in .env.example. */
 export const FORMS = process.env.NEXT_PUBLIC_FORMS === 'on';
