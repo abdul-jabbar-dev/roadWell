@@ -27,7 +27,7 @@ export default function Billing() {
         {word && <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}><Hint>{t.coPlan}</Hint><Pill tone={tone}>{t[word]}</Pill>{b.plan && <Hint>{fill(t.coPlDays, { plan: t[PLAN_WORD[b.plan]], n: t.n(b.days) })}</Hint>}</View>}
         {b?.trialDaysLeft > 0 && <Card><T w={600}>{fill(t.coTrialThen, { n: t.n(b.trialDaysLeft), d: t.n(b.boughtDays) })}</T></Card>}
         <Stats items={[
-          [b?.state === 'trial' || b?.state === 'paid' ? t.coRunsUntil : t.coEndedOn, b?.until && new Date(b.until).setHours(0, 0, 0, 0) !== b.until ? t.at(b.until) : day(b?.until ? b.until - 1 : null)],
+          [b?.state === 'trial' || b?.state === 'paid' ? t.coRunsUntil : t.coEndedOn, b?.until && (b.until + 6 * 3_600_000) % 86_400_000 !== 0 ? /* not a midnight of Dhaka: say the hour */ t.at(b.until) : day(b?.until ? b.until - 1 : null)],
           [t.coBusesInPlan, b?.plan === 'enterprise' ? t.coNoLimit : t.n(b?.maxBuses ?? 0)],
         ]} />
         {b?.plans && <Cost b={b} />}

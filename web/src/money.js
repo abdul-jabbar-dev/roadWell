@@ -2,8 +2,8 @@ export const taka = (n) => `৳${Number(n).toLocaleString('en-US')}`;
 export const METHODS = { bkash: 'bKash', nagad: 'Nagad', bank: 'Bank', cash: 'Cash', free: 'Free' };
 export const day = (ms) => new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 /** Trials and months end at midnight, so the last day that counts is the one before. A day plan can end at any hour: then say which. */
-const midnight = (ms) => new Date(ms).getHours() === 0 && new Date(ms).getMinutes() === 0;
-export const lastDay = (until) => (midnight(until) ? day(until - 1) : `${day(until)}, ${new Date(until).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`);
+const midnight = (ms) => (ms + 6 * 3_600_000) % 86_400_000 === 0; // of Dhaka, wherever the phone thinks it is
+export const lastDay = (until) => (midnight(until) ? day(until - 1) : `${day(until)}, ${new Date(until).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Dhaka' })}`);
 export const STATE = { trial: ['plan', 'Trial'], paid: ['ok', 'Paid'], grace: ['wait', 'Payment due'], expired: ['bad', 'Stopped'] };
 const days = (n) => `${n} day${n === 1 ? '' : 's'}`;
 
