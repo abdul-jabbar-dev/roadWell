@@ -16,7 +16,7 @@ const AUDIENCE = { all: null, regular: 'Regular riders', priority: 'Priority rid
 const stopsOf = (t) => (t.stops.length ? t.stops : [{ id: 0, name: 'Start, then the driver’s own way', at: t.startAt }]);
 
 function status(trip, bus) {
-  if (!trip.active) return trip.endReason === 'driver' ? ['wait', 'Ended early'] : trip.endReason === 'idle' ? ['wait', 'Did not begin'] : ['silent', 'parked'].includes(trip.endReason) ? ['done', 'Ended by itself'] : trip.endReason === 'admin' ? ['done', 'Ended by admin'] : ['done', '✓ Finished'];
+  if (!trip.active) return trip.endReason === 'driver' ? ['wait', 'Ended early'] : trip.endReason === 'idle' ? ['wait', 'Did not begin'] : ['silent', 'parked', 'expired'].includes(trip.endReason) ? ['done', 'Ended by itself'] : trip.endReason === 'admin' ? ['done', 'Ended by admin'] : ['done', '✓ Finished'];
   if (!bus || bus.waiting) return trip.startAt > Date.now() ? ['plan', 'Scheduled'] : ['wait', 'Waiting for driver'];
   if (bus.paused) return ['wait', 'Paused'];
   return [tripTone(bus), tripStatus(bus)];

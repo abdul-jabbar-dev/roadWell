@@ -1,6 +1,6 @@
 import { Policy, Reach } from '@/components/Policy';
 import { pageMeta } from '@/lib/meta';
-import { DAILY_BUSES, DAY_RATE, GRACE_DAYS, LONG_RATE, MONTHLY_BUSES, ONE_BRANCH_UNDER, SHORT_RATE, taka, TRIAL_BUSES, TRIAL_DAYS } from '@/lib/pricing';
+import { DAILY_BUSES, DAY_RATE, GRACE_DAYS, LONG_RATE, MONTHLY_BUSES, ONE_BRANCH_UNDER, SHORT_RATE, TRIP_OVERRUN_HOURS, taka, TRIAL_BUSES, TRIAL_DAYS } from '@/lib/pricing';
 import { LEGAL_NAME, POLICY_DATE } from '@/lib/site';
 
 const PATH = '/policies/terms';
@@ -30,7 +30,8 @@ export default function Terms() {
         <li>Daily plan, up to {DAILY_BUSES} buses: {taka(SHORT_RATE)} a bus a day for 1 to 7 days, {taka(LONG_RATE)} for 8 to 29 days. Under {ONE_BRANCH_UNDER} days it covers one branch.</li>
         <li>Above {MONTHLY_BUSES} buses the price is agreed with you in writing.</li>
         <li>You pay in advance by bKash, or another way we agree on, and send the transaction number and a screenshot. A plan starts once we have confirmed the payment.</li>
-        <li>After the trial or a monthly plan, everything works for {GRACE_DAYS} more days if you pay late. A daily plan ends on its last day. Then the service pauses until you pay. Your data is not deleted because of a late payment.</li>
+        <li>After the trial or a monthly plan, everything works for {GRACE_DAYS} more days if you pay late. A daily plan has no extra days. Then the service pauses until you pay. Your data is not deleted because of a late payment.</li>
+        <li>A daily plan gives 24 hours for each day, from the moment it is switched on; if a trial or a plan is still running, it starts when that ends. A trip started while a plan runs can be finished for up to {TRIP_OVERRUN_HOURS} hours after it ends. After that the trip ends by itself.</li>
         <li>A new price counts only after we have told you 30 days before.</li>
         <li>A period that has begun is not paid back, unless Bahonix did not work for a large part of it through our fault.</li>
       </ul>

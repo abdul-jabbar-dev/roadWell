@@ -9,6 +9,8 @@ export const TRIAL_DAYS = setting('TRIAL_DAYS', 10);
 export const GRACE_DAYS = 7;       // after a trial or a month everything still works, and the admin is told to pay
 export const REMIND_DAYS = 2;      // the admin hears of the end this long before
 export const MONTH_DAYS = 30;
+/** A trip that was started while the plan ran may go on this long after it ended. Then it ends by itself. */
+export const TRIP_OVERRUN_HOURS = 12;
 const LOWEST = 15;                 // BDT a day: no offer goes below it
 export const METHODS = ['bkash', 'nagad', 'bank', 'cash', 'free'];
 
@@ -22,7 +24,7 @@ export const PLANS = {
 export const MONTHLY_OFFER = Math.min(setting('MONTHLY_OFFER', 0), (PLANS.monthly.rates[0].price - LOWEST) * MONTH_DAYS);
 export const PRICE_PER_BUS = PLANS.monthly.rates[0].price * MONTH_DAYS - MONTHLY_OFFER; // a month, as the older apps show it
 /** The price list as anybody may see it. */
-export const priceList = () => ({ plans: { ...PLANS, monthly: { ...PLANS.monthly, offer: MONTHLY_OFFER } }, trialDays: TRIAL_DAYS, pricePerBus: PRICE_PER_BUS });
+export const priceList = () => ({ plans: { ...PLANS, monthly: { ...PLANS.monthly, offer: MONTHLY_OFFER } }, trialDays: TRIAL_DAYS, pricePerBus: PRICE_PER_BUS, tripOverrunHours: TRIP_OVERRUN_HOURS });
 
 /** The midnight that ends the day of `ms`: nobody is cut off in the middle of a trip during the day. */
 export const endOfDay = (ms) => new Date(ms).setHours(24, 0, 0, 0);
@@ -52,6 +54,8 @@ export function billingOf(org, now = Date.now()) {
     plan: period?.plan ?? null, days: period?.days ?? null, periodFrom: period?.from_at ?? null, periodEnds: period?.until_at ?? null, agreedPrice: org.price_per_day ?? null,
   };
 }
+/** The plan is over, but only just: trips that are on the road may still be finished. */
+export const tripsMayFinish = (org, now = Date.now()) => { const b = billingOf(org, now); return b.state === 'expired' && now < b.cutoff + TRIP_OVERRUN_HOURS * 3_600_000; };
 /** How many buses may be registered. */
 export const busLimit = (org, now) => { const b = billingOf(org, now); return b.plan === 'enterprise' ? Infinity : b.maxBuses; };
 export const oneBranch = (org, now) => { const b = billingOf(org, now); return !b.trialDaysLeft && b.plan === 'daily' && b.days < PLANS.daily.oneBranchUnder; };
@@ -61,10 +65,11 @@ export function endsSoon(org, now = Date.now()) {
   return ['trial', 'paid'].includes(b.state) && b.daysLeft <= REMIND_DAYS && !(b.days && b.days <= REMIND_DAYS) ? b : null;
 }
 
-/** The time a new payment buys. It follows the last period, days of grace included; after a real stop it starts today. */
-export function nextPeriod(org, days, now = Date.now()) {
+/** The time a new payment buys. It follows the last period, days of grace included. After a real stop it starts today; a day plan starts
+ * at this moment, so that each day bought is 24 hours. */
+export function nextPeriod(org, days, now = Date.now(), plan = null) {
   const { state, until } = billingOf(org, now);
-  const from = state === 'expired' ? startOfDay(now) : until;
+  const from = state !== 'expired' ? until : plan === 'daily' ? now : startOfDay(now);
   return { from, until: addDays(from, days) };
 }
 
@@ -84,7 +89,7 @@ export function quote(org, { plan, days, buses }, { now = Date.now(), branches =
   if (p.contact && !org.price_per_day) return no('contact', 'The price of the enterprise plan is agreed with Bahonix. Contact us.');
   if (plan === 'daily' && days < p.oneBranchUnder && branches > 1) return no('branches', `Under ${p.oneBranchUnder} days there is one branch. Take ${p.oneBranchUnder} days or more, or pause the other branches.`);
   if (!p.contact && buses < vehicles) return no('too_few_buses', `You have ${vehicles} active vehicles. Deactivate ${vehicles - buses} first, or choose ${vehicles} buses.`);
-  const { from, until } = nextPeriod(org, days, now);
+  const { from, until } = nextPeriod(org, days, now, plan);
   if (until <= now) return no('days', `Choose more than ${daysTo(now, from) - 1} days: the days since the last plan ended count too`);
   const price = p.contact ? org.price_per_day : p.rates.find((r) => days <= r.upTo).price, offer = plan === 'monthly' ? MONTHLY_OFFER : 0;
   const lines = [{ kind: 'buses', buses, days, price, amount: buses * days * price }];

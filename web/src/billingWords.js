@@ -21,3 +21,11 @@ export const PLACES = {
   activate: 'Activate', deactivate: 'Deactivate', rule: 'You can have as many active vehicles as your plan has buses. When it is full, one vehicle a day can take the place of another.',
   sure: 'Its history stays. Its schedules need another vehicle. You can activate it again later.',
 };
+
+/** The rules of a day plan: shown where it is bought. `h`: hours, from the server. */
+export const dayRules = (h) => [
+  'A day plan gives 24 hours for each day, from the moment it is switched on. If a trial or a plan is still running, it starts when that ends.',
+  `A trip started while the plan runs can be finished, for up to ${h} hours after the plan ends.`,
+  `After those ${h} hours the trip ends by itself. No new trip can be started until you buy again.`,
+];
+export const dayNote = (h) => `Day plan: a trip still on the road when it ends has ${h} hours to finish.`;

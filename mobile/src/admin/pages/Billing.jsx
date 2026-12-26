@@ -27,10 +27,14 @@ export default function Billing() {
         {word && <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}><Hint>{t.coPlan}</Hint><Pill tone={tone}>{t[word]}</Pill>{b.plan && <Hint>{fill(t.coPlDays, { plan: t[PLAN_WORD[b.plan]], n: t.n(b.days) })}</Hint>}</View>}
         {b?.trialDaysLeft > 0 && <Card><T w={600}>{fill(t.coTrialThen, { n: t.n(b.trialDaysLeft), d: t.n(b.boughtDays) })}</T></Card>}
         <Stats items={[
-          [b?.state === 'trial' || b?.state === 'paid' ? t.coRunsUntil : t.coEndedOn, day(b?.until ? b.until - 1 : null)],
+          [b?.state === 'trial' || b?.state === 'paid' ? t.coRunsUntil : t.coEndedOn, b?.until && new Date(b.until).setHours(0, 0, 0, 0) !== b.until ? t.at(b.until) : day(b?.until ? b.until - 1 : null)],
           [t.coBusesInPlan, b?.plan === 'enterprise' ? t.coNoLimit : t.n(b?.maxBuses ?? 0)],
         ]} />
         {b?.plans && <Cost b={b} />}
+        {b?.tripOverrunHours && <Card>
+          <Head>{t.coDayRules}</Head>
+          {[t.coDayRule1, t.coDayRule2, t.coDayRule3].map((r) => <Hint key={r}>{fill(r, { n: t.n(b.tripOverrunHours) })}</Hint>)}
+        </Card>}
         <Card>
           <Head>{t.coHowToPay}</Head>
           <T selectable>{b?.payTo ?? t.coPayContact}</T>

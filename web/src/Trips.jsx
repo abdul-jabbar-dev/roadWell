@@ -22,6 +22,7 @@ import Requests from './Requests.jsx';
 import { InstantTrip, InstantList } from './Instant.jsx';
 import { useGet } from './useGet.js';
 import { ChangeTrip, MoveTrip, Checks, choice } from './TripChange.jsx';
+import { dayNote } from './billingWords.js';
 
 const toInput = (ms) => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 
@@ -138,6 +139,8 @@ export default function Trips({ types, onSeats, onNewRoute, focus, form, prefill
 const NO_ROUTE = 'none';
 /** `prefill`: { route, direction } of a trip that has to be driven by another bus. */
 function NewTrip({ prefill, routes, buses, drivers, base, onNewRoute, onEdit, onPreview, onClose, types, places, setPlaces }) {
+  const [dayPlan, setDayPlan] = useState(null);
+  useEffect(() => { api('/me').then((m) => setDayPlan(m.dayPlan ?? null)).catch(() => {}); }, []); // only a note: without it the form works
   const [f, setF] = useState({ type: 'passenger', seats: '', driver: '', direction: prefill?.direction ?? 'incoming', route: prefill?.route ? String(prefill.route) : '', bus: '', auto: {}, audience: 'all', note: '' });
   const [points, setPoints] = useState(null); // changed stops for this trip, depot first
   const [dirty, setDirty] = useState(false), [askLeave, setAskLeave] = useState(false); // something was typed or picked; Cancel asks first
@@ -346,6 +349,7 @@ function NewTrip({ prefill, routes, buses, drivers, base, onNewRoute, onEdit, on
       {!drivers.length && <p className="muted small">No drivers yet. Add one under People.</p>}
       {error && <div className="error">{error}</div>}
       {(f.bus || f.driver) && fit && <Checks checks={fit.checks} fine={f.bus && f.driver && f.route ? 'Nothing stands against this trip' : null} />}
+      {dayPlan && <p className="muted small">{dayNote(dayPlan.hours)}</p>}
       <button className="big" disabled={busy || !plan || stopped}>{busy ? 'Creating…' : plan && times[0] - Date.now() > 300_000 ? `Create trip for ${fmtTime(times[0])}` : '▶ Start trip now'}</button>
       <button type="button" className="ghost" onClick={() => (dirty ? setAskLeave(true) : onClose())}>Cancel</button>
     </form>

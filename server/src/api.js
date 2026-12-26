@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs';
 import { carriedBetween } from './carried.js';
 import { z } from 'zod';
 import { rateLimit } from 'express-rate-limit';
-import { billingOf, paymentView, priceList, trialEnd, TRIAL_DAYS } from './billing.js';
+import { billingOf, paymentView, priceList, trialEnd, TRIAL_DAYS, TRIP_OVERRUN_HOURS } from './billing.js';
 import { wish, offerFor } from './sales.js';
 import { takePlace, leavePlace, newPlate } from './busplaces.js';
 import { all, get, run, bool, isDuplicate, isPg } from './db.js';
@@ -199,6 +199,8 @@ api.get('/me', requireAuth(undefined, { outside: true }), async (req, res) => {
   Object.assign(out, faces);
   if (req.user.role === 'admin') out.can = permissions(req.user);
   if (org && may(req.user, 'company') && req.user.role === 'admin') out.billing = billingOf(org);
+  // For whoever makes trips: a day plan is running, so say what happens to a trip when it ends.
+  if (org && req.user.role === 'admin' && billingOf(org).plan === 'daily' && billingOf(org).state === 'paid') out.dayPlan = { hours: TRIP_OVERRUN_HOURS };
   out.priority = !!row?.priority;
   out.email = row?.email ?? null;
   out.phone = row?.phone ?? null;
@@ -1002,12 +1004,14 @@ api.post('/driver/status', requireAuth(['driver']), async (req, res) => {
 
 async function createTrip(req, res, d) {
   const r = await startTrip(req, d);
-  if (r.error) return res.status(r.status).json({ error: r.error });
+  if (r.error) return res.status(r.status).json({ error: r.error, code: r.code });
   res.status(201).json(r);
 }
 /** Starts a trip for a person of the office, a driver or the planner (`d.run`): only `req.user` is read. Returns {id} or {status, error}. */
 export async function startTrip(req, d) {
-  const now = Date.now();
+  const now = Date.now(), org = orgOf(req.user.orgId);
+  // Also for who is still finishing a trip after the plan ended.
+  if (billingOf(org, now).state === 'expired') return { status: 403, code: 'expired', error: `The service is paused for ${org.name}. Ask its admin.` };
   const x = await examine(req.user, d, { byPlan: !!d.run }), stop = x.checks.find((c) => c.level === 'stop');
   if (!stop && !x.route && !d.stops) return { status: 400, error: 'Without a route, say where the trip starts and ends' };
   if (stop) return { status: stop.status, error: stop.text };

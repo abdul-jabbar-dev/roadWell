@@ -8,6 +8,7 @@ export const LONG_RATE = 17;       // daily plan, 8 to 29 days
 export const MONTH_DAYS = 30;
 export const DAILY_BUSES = 15;     // the most vehicles of the daily plan
 export const MONTHLY_BUSES = 50;   // the most of the monthly plan; above it the price is agreed
+export const TRIP_OVERRUN_HOURS = 12; // the server's number (billing.js)
 export const ONE_BRANCH_UNDER = 7; // a daily plan of fewer days covers one branch
 export const TRIAL_DAYS = 10;
 export const TRIAL_BUSES = 5;

@@ -318,7 +318,7 @@ const LINKS = {
   async trip(d, user) {
     const plan = parsePlan(d.plan), [seats, parcels, planned] = await Promise.all([all("SELECT * FROM trip_seats WHERE trip_id = ? AND state <> 'absent' ORDER BY id", d.id), all('SELECT * FROM parcels WHERE trip_id = ? ORDER BY id', d.id), get('SELECT p.id, p.name FROM planned_runs r JOIN trip_plans p ON p.id = r.plan_id WHERE r.trip_id = ?', d.id)]);
     const who = plan?.instant && (await get('SELECT b.name AS bus, b.plate, u.name AS driver, u.phone FROM dispatches d JOIN buses b ON b.id = d.bus_id JOIN users u ON u.id = d.driver_id WHERE d.id = ?', d.id));
-    const ENDS = { arrived: 'arrived', driver: 'ended by the driver', admin: 'ended by the office', silent: 'by itself, the phone was silent', parked: 'by itself, the vehicle stood still long after its time', idle: 'by itself, it never began' };
+    const ENDS = { arrived: 'arrived', driver: 'ended by the driver', admin: 'ended by the office', silent: 'by itself, the phone was silent', parked: 'by itself, the vehicle stood still long after its time', idle: 'by itself, it never began', expired: 'by itself, the plan had ended' };
     return {
       name: `Trip ${d.id}`, active: runs(d), busId: d.bus_id, seats: d.seats != null, load: d.load_kg != null,
       instant: !!plan?.instant,

@@ -189,6 +189,7 @@ const look = (stops) => JSON.stringify(stops.map((s) => [s.id, s.name, s.lat, s.
 export const isCustom = (routeId, direction, stops) => look(stops) !== look(stopsFor(routeId, direction));
 
 export const activeTrip = (busId) => active.get(busId);
+export const tripsRunning = (orgId) => [...active.values()].filter((d) => d.org_id === orgId);
 export const activeById = (tripId) => [...active.values()].find((d) => d.id === tripId);
 export const hasStop = (id, orgId) => [...stopsByRoute].some(([routeId, list]) => orgOfRoute.get(routeId) === orgId && list.some((s) => s.id === id));
 const stopsOfTrip = (d) => d.plan?.stops ?? stopsFor(d.route_id, d.direction);

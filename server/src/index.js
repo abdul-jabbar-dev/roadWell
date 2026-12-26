@@ -38,9 +38,10 @@ import { contactApi, greet, tellOffice, lookForSilence, SWEEP_MS } from './conta
 import { keepLive, live, sync, MAX_ITEMS } from './sync.js';
 import { forgetActivity } from './activity.js';
 import { allOrgs } from './orgs.js';
-import { billingOf } from './billing.js';
+import { billingOf, tripsMayFinish } from './billing.js';
+import { endOverrun } from './overrun.js';
 import { all, get, run } from './db.js';
-import { ingest, closeTrip, activeTrip, everyBus, busForDriver, busFor, validFix, reload, snapshot } from './tracking.js';
+import { ingest, closeTrip, activeTrip, everyBus, busForDriver, busFor, validFix, reload, snapshot, tripsRunning } from './tracking.js';
 import { ensureDebugDriver } from './debug-driver.js';
 
 import { onWaiting, counts, spots } from './waiting.js';
@@ -170,7 +171,14 @@ riders.bringBack(ridden);
 for (const id of new Set(ridden.map((r) => r.trip_id))) phoneSeats.recount(id).catch((e) => console.error('[seats]', e.message));
 riders.onRiders((org) => toOrg(org, 'riders', riders.summary(org)));
 // Requests of a customer whose time is over are refused at once; this closes the connections that are still open.
-setInterval(() => { for (const o of allOrgs()) if (billingOf(o).state === 'expired') dropOrg(o.id); }, 60_000).unref();
+// Trips that were on the road then may be finished for some hours; after those they end here.
+setInterval(() => {
+  for (const o of allOrgs()) {
+    if (billingOf(o).state !== 'expired') continue;
+    endOverrun(o).forEach(busUpdate);
+    if (!tripsMayFinish(o) || !tripsRunning(o.id).length) dropOrg(o.id);
+  }
+}, Number(process.env.EXPIRY_SWEEP_MS) || 60_000).unref();
 const cleanUp = () => forgetOldProof().then(forgetOldPictures).then(forgetLostFiles).then(forgetActivity).catch((e) => console.error('[files] clean-up:', e.message));
 cleanUp();
 setInterval(cleanUp, 86_400_000).unref();

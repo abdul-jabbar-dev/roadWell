@@ -6,6 +6,7 @@ import PlanPicker from './PlanPicker.jsx';
 import VehiclePlaces from './VehiclePlaces.jsx';
 import { taka, METHODS, day, lastDay, STATE, reminder, trialThen } from './money.js';
 import { PLAN, PLACES, BILLING as W } from './billingWords.js';
+import { dayRules } from './billingWords.js';
 
 export const paymentColumns = [
   { key: 'at', label: 'Received', cell: (p) => day(p.at) },
@@ -38,6 +39,7 @@ export default function Billing() {
         <div><span>Buses in the plan</span><strong>{b.maxBuses}</strong>{W.upTo(b) && <small>{W.upTo(b)}</small>}</div>
       </div>
       <section className="box builder"><h2>{W.title}</h2><PlanPicker b={b} plans={b.plans} path="/admin/billing/quote" turn={turn} onPick={({ quote, code }) => (quote || code) && setFew(code === 'too_few_buses')} /></section>
+      <section className="box"><h2>Day plan rules</h2><ul>{dayRules(b.tripOverrunHours).map((r) => <li key={r}>{r}</li>)}</ul></section>
       {few && <VehiclePlaces onDone={() => setTurn((n) => n + 1)} />}
       <section className="box"><h2>{W.perDay}</h2>
         {Object.entries(b.plans).map(([k, p]) => <p key={k}><strong>{PLAN[k]}</strong> {W.rates(p)}{p.offer ? `, ${taka(p.offer)} off` : ''}<br /><span className="muted small">{W.rule[k](p)}</span></p>)}

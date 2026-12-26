@@ -430,3 +430,7 @@ A plan bought during the trial begins when the trial ends; both are shown until 
 ## The maps
 
 Web and apps draw the same streets (`mobile/src/common/streets*.json`, tiles from OpenFreeMap): roads, areas and places people find their way by (hospital, school, station and the like), and no shop or business. The web draws them with MapLibre inside its Leaflet maps (`web/src/streets.js`, loaded with the first map); a browser that cannot gets OpenStreetMap's picture tiles, which do name shops.
+
+## When a plan ends
+
+A day plan bought after a stop runs 24 hours for each day from that moment; bought during a trial or a plan, it follows it. A trip that is on the road when the service stops can be finished for `TRIP_OVERRUN_HOURS` (`billing.js`): its driver and the riders still get in, nothing new can be started, and then the server ends it (`overrun.js`, end reason `expired`).

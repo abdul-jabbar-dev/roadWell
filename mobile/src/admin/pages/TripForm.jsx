@@ -9,6 +9,8 @@ import { api } from '../../common/api.js';
 import { troubleOf } from '../../common/words.js';
 import { useColors } from '../../common/look.js';
 import { useGet, useLive } from '../live.js';
+import { fill } from './company.sums.js';
+import '../words/company.js';
 import { useNav } from '../nav.jsx';
 import { Confirm, NumberField, Picker, Screen, TextField, TimeField, useAct } from '../kit.jsx';
 import { usePlace } from '../place.js';
@@ -25,6 +27,7 @@ const kg = (n) => Math.round((n ?? 0) * 10) / 10;
 /** `prefill`: { route, direction, bus, driver, type } of a trip that another page wants started. */
 export default function TripForm({ prefill }) {
   const t = useWords(), c = useColors(), nav = useNav(), place = usePlace(), act = useAct(), buses = useLive((s) => s.buses);
+  const dayPlan = useGet('/me').data?.dayPlan;
   const types = useGet('/admin/types'), users = useGet('/admin/users'), routesGot = useGet('/routes'), base = useGet('/base').data, saved = useGet('/places');
   const [f, setF] = useState({ type: prefill?.type ?? 'passenger', bus: prefill?.bus ?? null, driver: prefill?.driver ?? null, direction: prefill?.direction ?? 'incoming', route: prefill?.route != null ? String(prefill.route) : null, seats: '', note: '', audience: 'all', auto: {}, missing: [] });
   const [spots, setSpots] = useState(null), [typed, setTyped] = useState({}), [plan, setPlan] = useState(null), [planError, setPlanError] = useState(''), [fit, setFit] = useState(null), [picked, setPicked] = useState([]), [leaving, setLeaving] = useState(false), dirty = useRef(false);
@@ -188,6 +191,7 @@ export default function TripForm({ prefill }) {
       )}
 
       {(f.bus || f.driver) && fit ? <Checks checks={fit.checks} fine={f.bus && f.driver && f.route ? t.trNothingAgainst : null} /> : null}
+      {dayPlan ? <Hint>{fill(t.coDayNote, { n: t.n(dayPlan.hours) })}</Hint> : null}
       <Foot error={act.error} busy={act.busy} onBack={back} back={t.cancel} label={later ? `${t.trStartAtTime} ${t.at(times[0])}` : t.trStartNow} onPress={start} />
       {leaving && <Confirm title={t.trLeaveSure} text={t.trLeaveMore} label={t.trLeave} work={async () => {}} onClose={() => setLeaving(false)} onDone={nav.back} />}
     </Screen>
