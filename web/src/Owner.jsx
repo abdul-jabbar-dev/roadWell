@@ -51,7 +51,8 @@ function Panel({ token, leave }) {
           <div className="request" key={r.id}>
             <div><strong>{r.name}</strong><span className="muted small">{day(r.at)}</span></div>
             <p>{W.reference}: <strong>{r.transaction}</strong></p>
-            {r.wish && <p className="small">{W.paidFor(r.wish)}</p>}
+            {r.wish && <p className="small">{W.paidFor(r.wish)}{r.amount != null && <> · <strong>{W.amount(r.amount)}</strong></>}</p>}
+            {r.problem && <p className="error">{r.problem}</p>}
             <div className="row">
               <button className="ghost small" onClick={() => ask(`/requests/${r.id}/file`, { token }).then((b) => window.location.assign(URL.createObjectURL(b))).catch((e) => setError(e.message))}>{W.see}</button>
               <button className="small" onClick={() => setOpen({ org: data.customers.find((c) => c.id === r.orgId), request: r })}>{W.approve}</button>

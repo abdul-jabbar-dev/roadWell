@@ -59,11 +59,17 @@ ownerApi.get('/owner/overview', async (_req, res) => {
       people: Object.fromEntries(people.filter((p) => p.org_id === o.id).map((p) => [p.role, Number(p.n)])),
     };
   }).sort((a, b) => a.name.localeCompare(b.name));
+  // What each waiting receipt's choice costs, worked out here as at approval: never a number the customer sent.
+  const requests = await Promise.all(receipts.map(async (r) => {
+    const state = answer.get(r.id)?.state ?? 'new', asked = r.wish ? JSON.parse(r.wish) : null;
+    const q = asked && state === 'new' && orgOf(r.org_id) ? await offerFor(r.org_id, asked) : null;
+    return { id: r.id, orgId: r.org_id, name: orgOf(r.org_id)?.name ?? '', transaction: r.title, wish: asked, amount: q?.amount ?? null, problem: q?.error ?? null, at: Number(r.created_at), state, note: answer.get(r.id)?.note ?? '' };
+  }));
   const count = (key) => customers.reduce((n, c) => ({ ...n, [c[key] ?? 'none']: (n[c[key] ?? 'none'] ?? 0) + 1 }), {});
   res.json({
     totals: { customers: customers.length, states: count('state'), plans: count('plan'), buses: customers.reduce((n, c) => n + c.buses, 0) },
     customers,
-    requests: receipts.map((r) => ({ id: r.id, orgId: r.org_id, name: orgOf(r.org_id)?.name ?? '', transaction: r.title, wish: r.wish ? JSON.parse(r.wish) : null, at: Number(r.created_at), state: answer.get(r.id)?.state ?? 'new', note: answer.get(r.id)?.note ?? '' })),
+    requests,
     log: entries.map((e) => ({ at: Number(e.at), what: e.what, name: e.org_id ? orgOf(Number(e.org_id))?.name ?? '' : '', detail: e.detail })),
     plans: Object.keys(PLANS),
   });

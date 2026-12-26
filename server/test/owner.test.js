@@ -81,5 +81,6 @@ test('a receipt says what was paid for, and the owner sees it', async () => {
   assert.equal((await send('title=NEW1&plan=daily&buses=2&days=1')).status, 201);
   const [newest, older] = (await call('GET', '/owner/overview', owner)).data.requests;
   assert.deepEqual([newest.wish.plan, newest.wish.buses, newest.wish.days], ['daily', 2, 1]);
+  assert.equal(newest.amount, 36, 'two vehicles, one day');
   assert.equal(older.wish, null);
 });
